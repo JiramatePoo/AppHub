@@ -94,7 +94,7 @@ No motion when `SPI_GETCLIENTAREAANIMATION` is off or in a Remote Desktop sessio
 | App row (Entry) | as a list row, plus a 32 dp app icon (or letter plate: secondaryContainer, corner 8, titleMedium) 16 dp before the text; title labelLarge one line, detail bodyMedium one line in onSurfaceVariant, both with an ellipsis; short app name as title (`core::names`), full name in the detail |
 | List row (Item, StepRow) | min 48 (density -2 for a desktop window), padding 16 x 10; consecutive rows form a group: 2 dp gaps, outer corners 16, inner 4; container surfaceContainer; a row with empty text is just its buttons |
 | Banner | tonal card, corner 16, icon 24 + bodyMedium |
-| Text field | outlined, corner 4, 1 dp outline, 2 dp primary when focused (fades on effects fast), bodyLarge |
+| Text field | outlined, corner 4, 1 dp outline, 2 dp primary when focused (fades on effects fast), bodyLarge; optional filled button right after it on the same row, same height (Search) |
 | Progress | value glides on a spring 1.0 / 50 (Compose ProgressAnimationSpec); 4 dp track + 4 dp gap + 4 dp stop dot; wavy (amplitude 3, wavelength 40) while running without a percentage |
 | Tiles | plate corner 23 % of the icon, state layers, ≤ 2 dp spring lift on hover |
 | Sort (`Node::Sort`) | "Sort by: <choice> ▾" row button (tonal, small) right-aligned above a list; opens the menu under it, current choice checked (primary). Lists sort only their display order: row buttons keep the item's index |

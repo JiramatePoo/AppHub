@@ -620,7 +620,12 @@ fn content(s: &mut State, p: &P, x: i32, mut y: i32, width: i32) -> i32 {
                     (prev_same, next_same),
                 );
             }
-            Node::TextBox { id, initial, width: bw } => y = text_box(s, p, *id, initial, *bw, x, y, width),
+            Node::TextBox {
+                id,
+                initial,
+                width: bw,
+                button,
+            } => y = text_box(s, p, (*id, initial, *bw, button.as_ref()), x, y, width),
             Node::Segmented { items, selected } => y = segmented(s, p, items, *selected, x, y, width),
             Node::Sort { id, options, selected } => y = sort_button(s, p, (*id, options, *selected), x, y, width),
             Node::Gap(px) => y += s.sc(*px),
@@ -958,10 +963,24 @@ fn progress(s: &mut State, p: &P, x0: i32, x1: i32, cy: i32, pct: Option<u8>) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn text_box(s: &mut State, p: &P, id: u32, initial: &str, bw: i32, x: i32, y: i32, width: i32) -> i32 {
+fn text_box(
+    s: &mut State,
+    p: &P,
+    (id, initial, bw, btn): (u32, &str, i32, Option<&(u32, String, bool)>),
+    x: i32,
+    y: i32,
+    width: i32,
+) -> i32 {
     let t = s.theme;
     let h = s.sc(tk::BUTTON_H);
-    let w2 = s.sc(bw).min(width);
+    let f = s.fonts.get(Type::LabelLarge);
+    let pad = s.sc(tk::BUTTON_PAD);
+    // Room for the button on the same row (8 dp gap).
+    let btn_w = btn.map_or(0, |(_, l, _)| text_width(p.hdc, f, l) + 2 * pad);
+    let w2 = s
+        .sc(bw)
+        .min(width - if btn_w > 0 { btn_w + s.sc(8) } else { 0 })
+        .max(s.sc(80));
     let edit = match s.edits.iter_mut().find(|e| e.0 == id) {
         Some(e) => {
             e.2 = true;
@@ -1000,6 +1019,23 @@ fn text_box(s: &mut State, p: &P, id: u32, initial: &str, bw: i32, x: i32, y: i3
             eh,
             SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
         );
+    }
+    if let Some((bid, label, enabled)) = btn {
+        let bx = x + w2 + s.sc(8);
+        let r = rect(bx, y, bx + btn_w, y + h);
+        let hit = Hit::Button(*bid);
+        button(s, p, r, hit, *enabled, t.s.primary, t.s.on_primary);
+        let on = if *enabled {
+            t.s.on_primary
+        } else {
+            t.disabled(t.s.surface)
+        };
+        draw_text(p.hdc, f, on, label, r, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+        s.items.push(Item {
+            hit,
+            rect: r,
+            enabled: *enabled,
+        });
     }
     y + h + s.sc(12)
 }

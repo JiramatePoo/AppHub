@@ -75,6 +75,8 @@ pub enum Node {
         id: u32,
         initial: String,
         width: i32,
+        /// Button right after the box on the same row: (id, label, enabled), e.g. Search.
+        button: Option<(u32, String, bool)>,
     },
     /// A list row: wrapped text on the left, small buttons on the right (ids come back in [`App::action`]). Rows that
     /// follow each other form one rounded group.

@@ -535,11 +535,8 @@ impl AppsPage {
                     id: SEARCH_BOX,
                     initial: self.query.clone(),
                     width: 420,
+                    button: Some((SEARCH_GO, "Search".into(), idle && !self.query.trim().is_empty())),
                 });
-                v.push(item(
-                    String::new(),
-                    vec![(SEARCH_GO, "Search".into(), idle && !self.query.trim().is_empty())],
-                ));
                 match &self.results {
                     Some(Ok(r)) if r.is_empty() => v.push(Node::Muted("No results.".into())),
                     Some(Ok(r)) => {
