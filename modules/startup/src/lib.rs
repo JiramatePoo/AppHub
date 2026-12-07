@@ -324,19 +324,25 @@ impl StartupPage {
             selected: self.sort,
         });
         // Display order only: buttons keep the entry's index in `list`.
-        let mut order: Vec<usize> = (0..list.len()).collect();
-        let name = |i: usize| display_name(&list[i].name).to_lowercase();
-        let status = |i: usize| match list[i].enabled {
-            Some(true) => 0,
-            Some(false) => 1,
-            None => 2,
-        };
-        match self.sort {
-            SORT_STATUS => order.sort_by_cached_key(|&i| (status(i), name(i))),
-            SORT_SOURCE => order.sort_by_cached_key(|&i| (list[i].source.word(), name(i))),
-            _ => order.sort_by_cached_key(|&i| name(i)),
-        }
-        for i in order {
+        let keys: Vec<String> = list
+            .iter()
+            .map(|e| {
+                let name = display_name(&e.name).to_lowercase();
+                match self.sort {
+                    SORT_STATUS => {
+                        let status = match e.enabled {
+                            Some(true) => 0,
+                            Some(false) => 1,
+                            None => 2,
+                        };
+                        format!("{status}\u{1}{name}")
+                    }
+                    SORT_SOURCE => format!("{}\u{1}{name}", e.source.word()),
+                    _ => name,
+                }
+            })
+            .collect();
+        for i in apphub_core::names::order_by(&keys, false) {
             let e = &list[i];
             let state = match e.enabled {
                 Some(true) => "on",

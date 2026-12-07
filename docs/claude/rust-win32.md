@@ -66,6 +66,9 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
 - Long pages: every frame lays out the whole page. Rows outside `State::clip` are measured, not painted (and load no
   icons); `text_width`/`text_height` are cached (`paint::MEASURES`, cleared with the fonts). 400 app rows: 13.6 ms ->
   3.8 ms per frame. Icon arrivals repaint at most every 100 ms. Stress check: `crates/ui/examples/long_list.rs`.
+- Exe size: each `sort_by_cached_key` call with its own key type compiles its own copy of the sort (~5 KB each;
+  2026-12-07, ten list sorts took the exe from 1,017 KB to 1,070 KB, over the gate). Sort lists through
+  `apphub_core::names::order_by(keys, reverse)` with string keys (compound keys joined by `\u{1}`).
 - Exe size: `std::process::Command` (spawn path, env map, PATH search) cost ~59 KB; replaced by `win::spawn`
   (2026-12-07: 1,050,112 -> 990,720 B). Find the next big item with the link map (`cargo rustc --release -p apphub
   --bin AppHub -- -C link-arg=/MAP:<file>`, sort symbols by size). Small ones: `OnceLock`, iterator chains,

@@ -395,12 +395,12 @@ impl UpdatesPage {
         if !d.apps.is_empty() {
             v.push(self.sort_node("updates_apps", SORT_APPS));
         }
-        let mut order: Vec<usize> = (0..d.apps.len()).collect();
-        order.sort_by_cached_key(|&i| apphub_core::names::short_app_name(&d.apps[i].name).to_lowercase());
-        if self.sort_apps == U_ZA {
-            order.reverse();
-        }
-        for i in order {
+        let keys: Vec<String> = d
+            .apps
+            .iter()
+            .map(|a| apphub_core::names::short_app_name(&a.name).to_lowercase())
+            .collect();
+        for i in apphub_core::names::order_by(&keys, self.sort_apps == U_ZA) {
             let a = &d.apps[i];
             let pin = d.pins.iter().find(|p| p.id.eq_ignore_ascii_case(&a.id));
             let state = pin

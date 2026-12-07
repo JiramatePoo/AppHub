@@ -545,15 +545,15 @@ impl AppsPage {
                     Some(Ok(r)) => {
                         v.push(self.sort_node("apps_search", SORT_SEARCH));
                         // Display order only: buttons keep the row's index in `r`.
-                        let mut order: Vec<usize> = (0..r.len()).collect();
-                        match self.sort_search {
-                            S_NAME => order.sort_by_cached_key(|&i| r[i].name.to_lowercase()),
-                            S_SOURCE => {
-                                order.sort_by_cached_key(|&i| (r[i].source.to_lowercase(), r[i].name.to_lowercase()))
-                            }
-                            _ => {}
-                        }
-                        for i in order {
+                        let keys: Vec<String> = r
+                            .iter()
+                            .map(|x| match self.sort_search {
+                                S_NAME => x.name.to_lowercase(),
+                                S_SOURCE => format!("{}\u{1}{}", x.source.to_lowercase(), x.name.to_lowercase()),
+                                _ => String::new(), // winget's own order (stable sort keeps it)
+                            })
+                            .collect();
+                        for i in apphub_core::names::order_by(&keys, false) {
                             let s = &r[i];
                             let b = vec![(ADD_RESULT + i as u32, "Add to queue".into(), rows::is_safe_id(&s.id))];
                             let short = apphub_core::names::short_app_name(&s.name);
@@ -580,17 +580,23 @@ impl AppsPage {
                 match &self.installed {
                     Some(Ok(l)) => {
                         v.push(self.sort_node("apps_installed", SORT_INSTALLED));
-                        let mut order: Vec<usize> = (0..l.len()).collect();
-                        let name = |i: usize| apphub_core::names::short_app_name(&l[i].name).to_lowercase();
-                        match self.sort_installed {
-                            I_ZA => order.sort_by_cached_key(|&i| std::cmp::Reverse(name(i))),
-                            I_UPDATES => order.sort_by_cached_key(|&i| (l[i].available.is_empty(), name(i))),
-                            // Not from winget last.
-                            I_SOURCE => order
-                                .sort_by_cached_key(|&i| (l[i].source.is_empty(), l[i].source.to_lowercase(), name(i))),
-                            _ => order.sort_by_cached_key(|&i| name(i)),
-                        }
-                        for i in order {
+                        let keys: Vec<String> = l
+                            .iter()
+                            .map(|x| {
+                                let name = apphub_core::names::short_app_name(&x.name).to_lowercase();
+                                match self.sort_installed {
+                                    I_UPDATES => format!("{}\u{1}{name}", u8::from(x.available.is_empty())),
+                                    // Not from winget last.
+                                    I_SOURCE => format!(
+                                        "{}\u{1}{}\u{1}{name}",
+                                        u8::from(x.source.is_empty()),
+                                        x.source.to_lowercase()
+                                    ),
+                                    _ => name,
+                                }
+                            })
+                            .collect();
+                        for i in apphub_core::names::order_by(&keys, self.sort_installed == I_ZA) {
                             let r = &l[i];
                             let upd = if r.available.is_empty() {
                                 String::new()

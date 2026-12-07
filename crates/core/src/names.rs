@@ -113,9 +113,29 @@ pub fn count(n: u64, noun: &str) -> String {
     }
 }
 
+/// Indexes `0..keys.len()` in key order (stable; `reverse` = descending). Every sorted list goes through this one
+/// non-generic function: a `sort_by_cached_key` per list and key type cost ~5 KB of exe each (2026-12-07).
+/// Compound keys are joined strings, e.g. `format!("{status}\u{1}{name}")`.
+pub fn order_by(keys: &[String], reverse: bool) -> Vec<usize> {
+    let mut idx: Vec<usize> = (0..keys.len()).collect();
+    idx.sort_by(|&a, &b| keys[a].cmp(&keys[b]));
+    if reverse {
+        idx.reverse();
+    }
+    idx
+}
+
 #[cfg(test)]
 mod tests {
     use super::short_app_name as s;
+
+    #[test]
+    fn ordering() {
+        let k: Vec<String> = ["b", "a", "c", "a"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(super::order_by(&k, false), vec![1, 3, 0, 2]);
+        assert_eq!(super::order_by(&k, true), vec![2, 0, 3, 1]);
+        assert!(super::order_by(&[], false).is_empty());
+    }
 
     #[test]
     fn counts() {

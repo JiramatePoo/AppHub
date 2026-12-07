@@ -308,13 +308,20 @@ impl DiskPage {
         // The 60 biggest folders, then in the chosen order.
         kids.truncate(60);
         if self.sort == D_NAME {
-            kids.sort_by_cached_key(|&k| {
-                s.dirs[k]
-                    .path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_lowercase())
-                    .unwrap_or_default()
-            });
+            let keys: Vec<String> = kids
+                .iter()
+                .map(|&k| {
+                    s.dirs[k]
+                        .path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_lowercase())
+                        .unwrap_or_default()
+                })
+                .collect();
+            kids = apphub_core::names::order_by(&keys, false)
+                .into_iter()
+                .map(|o| kids[o])
+                .collect();
         }
         if !kids.is_empty() {
             v.push(self.sort_node("disk", SORT_KIDS));
