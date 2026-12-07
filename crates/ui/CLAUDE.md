@@ -32,7 +32,8 @@ as `Vec<Node>` and gets callbacks through `App`.
 - Colors only from `Theme`/`Scheme` roles; never hard-coded. High contrast: system colors, no translucent layers.
 - No per-frame GDI object without its delete; big areas via GDI fills, not antialiased GDI+ fills (ms per frame).
 - A GDI+ `Graphics` restores the DC state on delete: set/clear DC clips around its lifetime (see `paint::paint`).
-- Page content is cached (`State::nodes`); `dirty` is set after every app callback / text change.
+- Page content is cached (`State::nodes`); `dirty` is set after every app callback / text change, and the
+  window invalidated with it (a dirty page without a repaint showed stale buttons).
 - `State::follow(key, target, spec)` animates any value toward a new target (segmented selection, progress fill,
   text field focus); first sight shows the target at once; cleared on page change.
 - Long pages: rows outside `State::clip` are laid out but not painted; text measurements are cached (cleared when

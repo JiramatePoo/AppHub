@@ -1527,6 +1527,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     let text = edit_text(lp as HWND);
                     s.app.text_changed(id, &text);
                     s.dirty = true;
+                    // Repaint now: buttons that depend on the text (Search) must enable as you type, not at the
+                    // next unrelated repaint.
+                    InvalidateRect(hwnd, std::ptr::null(), 0);
                     return 0;
                 }
                 if (code == EN_SETFOCUS || code == EN_KILLFOCUS) && s.edits.iter().any(|e| e.0 == id) {
