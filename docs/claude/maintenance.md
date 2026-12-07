@@ -21,7 +21,8 @@ the user window, so `tools/ui-shots.ps1` captures them; since ADR 0012 the sign-
 - Windows has no restore-point count limit, only System Protection disk space (oldest dropped when full; Windows 11
   also drops points after 60 days). App Hub keeps the newest N itself with `SRRemoveRestorePoint(seq)` (SrClient.dll;
   Microsoft advises LoadLibrary + GetProcAddress, not a load-time import). `MaxShadowCopies` (VSS) was rejected: it
-  caps every volume snapshot, not only restore points (2026-12-08). Sources: learn.microsoft.com
+  caps every volume snapshot, not only restore points (2026-12-08). CI runners (Windows Server 2025) have no
+  SrClient.dll (System Restore is client-only): the load fails with 126; tests must allow that (CI failed 2026-12-08). Sources: learn.microsoft.com
   `nf-srrestoreptapi-srremoverestorepoint`, `windows/configuration/point-in-time-restore`.
 - `MpCmdRun -Scan` returns only 0 or 2; `-ReturnHR` gives the HRESULT. New threats: WMI `MSFT_MpThreatDetection`
   with `InitialDetectionTime >= <CIM datetime>`.

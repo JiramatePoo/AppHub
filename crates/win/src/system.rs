@@ -201,6 +201,11 @@ mod tests {
     fn remove_restore_point_loads_srclient_and_refuses_an_unknown_point() {
         // Never a real point (sequence numbers count up from 1): proves the on-demand load and the export lookup.
         let r = remove_restore_point(u32::MAX);
+        if !crate::paths::system_dir().join("srclient.dll").exists() {
+            // Windows Server (CI runners) has no System Restore: the load fails cleanly with "module not found".
+            assert!(matches!(r, Err(WinError(126))), "{r:?}");
+            return;
+        }
         // Not "module not found" (126) or "procedure not found" (127): the call itself answered.
         assert!(matches!(r, Err(WinError(c)) if c != 126 && c != 127), "{r:?}");
     }
