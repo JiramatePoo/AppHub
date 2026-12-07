@@ -1,6 +1,6 @@
 # Plan: AppHub, one lightweight Windows 11 app (full rewrite), single-session runbook
 
-Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-12 done (self-update tested 0.0.1-test → 0.0.2-test through the UI, 2026-12-07); Step 11 skipped by the owner; added 2026-12-07: display name "App Hub", Maintenance settings. Next: Step 13 (cutover).**
+Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-13 done; v1.0.0 installed through the self-update (2026-12-07); Step 11 skipped by the owner. Next: Step 14 (owner reboot checks).**
 Goal of this layout: one Claude Code session builds everything from Step 1 to Step 14 without stopping for decisions.
 All decisions and approvals are collected in **Part A** at the start; Part B is the ordered runbook; Part C is reference.
 
@@ -123,8 +123,12 @@ References like (C5.2) point to Part C.
   restored) are unit-tested. Test releases and tags deleted. ed25519-compact + CNG SHA-256 instead of dalek (-67 KB, ADR 0008).
 - [x] **Added 2026-12-07 (owner):** display name "App Hub" (internal ids unchanged); Maintenance settings in the admin window:
   per-step schedule (default daily, can be off), volume (default 10 %), Temp age, drive warning limits, reset to defaults.
-- [ ] **Step 13. Cutover.** Tag `v1.0.0`, release, **deploy point 5** (UAC), switch Start menu shortcuts (A2.8), old scripts per D8,
+- [x] **Step 13. Cutover.** Tag `v1.0.0`, release, **deploy point 5** (UAC), switch Start menu shortcuts (A2.8), old scripts per D8,
   move `LastCrashCheck` from the old HKLM value; uninstall the D7 test apps; final footprint check on this PC (hard limits, C9).
+  *Done 2026-12-07:* v1.0.0 released and installed through the self-update from 0.0.2-test (no UAC needed, so deploy point 5
+  was not used); Start menu: "App Hub" (all users); old "Claude Code"/"Maintenance" shortcuts moved next to their scripts as
+  "(old)" and the scripts renamed "(old)" (undo: rename back, move the shortcut to the Start menu). LastCrashCheck already
+  migrated by the first run; D7 apps already removed. Footprint on this PC: window 40 ms, private RAM 3.3-4.0 MB, exe 944 KB.
 - [ ] **Step 14. Reboot checks (you, A3).** Sign out/in and Shut down + power on with the auto-run task; afterwards `claude --continue`:
   Claude reads the run history and closes the plan.
 
