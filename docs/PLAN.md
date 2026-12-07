@@ -1,6 +1,6 @@
 # Plan: AppHub, one lightweight Windows 11 app (full rewrite), single-session runbook
 
-Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-1 done; Part A answered 2026-12-07. Next: Step 2 (core shell, install).**
+Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-2 done; Part A answered 2026-12-07. Next: Step 3 (launcher).**
 Goal of this layout: one Claude Code session builds everything from Step 1 to Step 14 without stopping for decisions.
 All decisions and approvals are collected in **Part A** at the start; Part B is the ordered runbook; Part C is reference.
 
@@ -89,7 +89,7 @@ References like (C5.2) point to Part C.
   Record the Step 0 gotchas in `docs/claude/rust-win32.md`: `BOOL` not found under `Win32::Foundation` in `windows-sys` 0.101 (use `i32`);
   Rust 2024 refuses `format!` on a `static mut` (copy to a local first).
   *Done when:* CI is green on GitHub for the first push.
-- [ ] **Step 2. Core shell, widget kit basics, install.** `crates/core`, `crates/ui`, `crates/win`; dark window < 60 ms, < 5 MB private RAM;
+- [x] **Step 2. Core shell, widget kit basics, install.** Done 2026-12-07: exe 344 KB, first paint ~30 ms, 2.7 MB private; deploy point 1 passed (task runs from the normal token with no SD change; unknown/smuggled ids refused and logged; UIPI blocks posted input, error 5); fixed elevated logging into the user folder (incident in docs/claude/rust-win32.md); auto-run task registered disabled until Step 7. `crates/core`, `crates/ui`, `crates/win`; dark window < 60 ms, < 5 MB private RAM;
   `--install` / `--uninstall` (Program Files, Start menu, uninstall entry, **both scheduled tasks registered here**, AppHub Admin task with
   the page-id allow-list (C3.3)); elevated environment rebuild (C3.3); single instance per mode.
   *Done when:* **deploy point 1** (UAC): installed, Start menu opens the window, AppHub Admin task opens an empty admin page with no prompt,

@@ -35,6 +35,12 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
 - Task XML `<Priority>` defaults to 7 (below normal): AppHub sets 5 (admin) / 6 (auto-run) so windows stay responsive.
 - An elevated process started through UAC reports the requesting process as its parent: `install` skips its parent
   when stopping running copies (the waiting non-elevated copy restarts the UI afterwards).
+- **Incident (deploy point 1, 2026-12-07):** an elevated process with refused arguments picked its log by mode and wrote
+  into the user's `%LOCALAPPDATA%` log (an elevated write into a user-controlled file = link attack). Rule: choose
+  admin vs user places by `is_elevated()`, never by the parsed mode.
+- Verified on the dev PC (Home 26H2, classic UAC): a medium process can `IRegisteredTask::Run` the HighestAvailable
+  interactive task registered by `--install` (no security descriptor change needed); UIPI rejects PostMessage/SendMessage
+  from medium to the admin window with error 5; a medium process cannot terminate it.
 - `ProgramData` lets normal users create folders: `%ProgramData%\AppHub` is trusted only when owned by Administrators or
   SYSTEM and not a reparse point (`secure_dir`).
 

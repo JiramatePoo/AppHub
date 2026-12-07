@@ -18,13 +18,11 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let exe = paths::current_exe();
     let parsed = mode::parse(&args);
-    let elevated_mode = matches!(
-        parsed,
-        Ok(Mode::Admin(_) | Mode::Auto | Mode::Install | Mode::Uninstall)
-    );
     let elevated = token::is_elevated();
 
-    if elevated && elevated_mode {
+    // Any elevated process, whatever its arguments (also refused ones), writes only to admin-owned places: appending
+    // to a log in the user's folder would let a planted link redirect an elevated write (found at deploy point 1).
+    if elevated {
         prepare_elevated();
     } else {
         prepare_user_log();
@@ -52,6 +50,7 @@ fn main() {
 
 /// Elevated start (ADR 0003): trusted admin folders first, then a clean environment built from OS facts.
 fn prepare_elevated() {
+    // No log at all when the admin folders cannot be trusted (never fall back to the user log).
     if install::ensure_data_dirs().is_ok() {
         log::init(admin_log_dir().join("admin.log"));
     }
