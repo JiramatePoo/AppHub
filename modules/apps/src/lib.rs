@@ -701,16 +701,12 @@ impl AppsPage {
                 }
             }
         }
-        {
+        // The queue shows only while it holds something (owner 2026-12-07).
+        if !self.queue.is_empty() {
             v.push(Node::Header {
                 text: "Install queue".into(),
                 dim: false,
             });
-            if self.queue.is_empty() {
-                v.push(Node::Muted(
-                    "The queue is empty. Add apps from Search, Installed or an app set.".into(),
-                ));
-            }
             for (i, q) in self.queue.iter().enumerate() {
                 let what = match &q.action {
                     Action::Install { version, .. } => format!(
