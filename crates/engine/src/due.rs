@@ -6,14 +6,8 @@
 //! interval in the future means the clock was wrong before, and the step is due once.
 
 /// D2 default intervals (days) per step id; unknown ids run every day.
-pub fn default_interval_days(step_id: &str) -> u32 {
-    match step_id {
-        "cleanup" => 3,
-        "do_cache" | "dism_cleanup" => 7,
-        // Restore point: Windows itself skips creation within 24 h of the last one.
-        _ => 1,
-    }
-}
+/// Default interval for every step: daily (owner's choice 2026-12-07; each step's interval is a setting).
+pub const DEFAULT_INTERVAL_DAYS: u32 = 1;
 
 const HOUR: i64 = 3600;
 
@@ -71,11 +65,6 @@ mod tests {
 
     #[test]
     fn defaults_follow_d2() {
-        assert_eq!(default_interval_days("cleanup"), 3);
-        assert_eq!(default_interval_days("dism_cleanup"), 7);
-        assert_eq!(default_interval_days("do_cache"), 7);
-        assert_eq!(default_interval_days("winget"), 1);
-        assert_eq!(default_interval_days("zero_guard"), 1);
         assert!(is_due(Some(T0), 0, T0 + DAY), "interval 0 is treated as 1 day");
     }
 }

@@ -10,6 +10,21 @@ pub struct Config {
     pub crash_first_days: u32,
     /// winget ids never updated by the run (Updates module, admin-stored).
     pub excluded_apps: Vec<String>,
+    /// Cleanup deletes Temp files older than this many days.
+    pub temp_age_days: u32,
+    /// Per-step interval in days (0 = off); steps not listed run daily (owner's default, 2026-12-07).
+    pub schedule: Vec<(String, u32)>,
+}
+
+impl Config {
+    /// Interval of a step in days; 0 = turned off.
+    pub fn interval(&self, id: &str) -> u32 {
+        self.schedule
+            .iter()
+            .find(|(k, _)| k == id)
+            .map(|(_, d)| *d)
+            .unwrap_or(apphub_engine::due::DEFAULT_INTERVAL_DAYS)
+    }
 }
 
 impl Default for Config {
@@ -21,6 +36,8 @@ impl Default for Config {
             max_wear_percent: 80,
             crash_first_days: 7,
             excluded_apps: Vec::new(),
+            temp_age_days: 1,
+            schedule: Vec::new(),
         }
     }
 }

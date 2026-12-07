@@ -70,7 +70,7 @@ impl AdminUi {
 
 impl App for AdminUi {
     fn title(&self) -> String {
-        format!("AppHub admin · {}", self.page.title())
+        format!("App Hub admin · {}", self.page.title())
     }
 
     fn nav(&self) -> Vec<String> {
@@ -158,7 +158,7 @@ impl App for AdminUi {
 
     fn can_close(&mut self, _ctx: &mut Ctx) -> bool {
         if self.update.is_busy() {
-            self.message = Some("AppHub is updating itself: wait until it has finished.".into());
+            self.message = Some("App Hub is updating itself: wait until it has finished.".into());
             return false;
         }
         if self.maint.is_running() || self.apps.is_running() {
@@ -188,9 +188,9 @@ impl AutoUi {
 impl App for AutoUi {
     fn title(&self) -> String {
         if self.done {
-            "AppHub · What changed".into()
+            "App Hub · What changed".into()
         } else {
-            "AppHub · Maintenance running".into()
+            "App Hub · Maintenance running".into()
         }
     }
 

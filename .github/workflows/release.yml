@@ -69,7 +69,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          $ghArgs = @('release', 'create', $tag, '--draft', '--verify-tag', '--title', "AppHub $env:APPHUB_VERSION", '--generate-notes')
+          $ghArgs = @('release', 'create', $tag, '--draft', '--verify-tag', '--title', "App Hub $env:APPHUB_VERSION", '--generate-notes')
           if ($tag.Contains('-')) { $ghArgs += '--prerelease' }
           gh @ghArgs
           if ($LASTEXITCODE) { exit 1 }

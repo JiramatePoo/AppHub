@@ -163,7 +163,7 @@ pub fn run_action(a: &Action) -> (QState, Option<String>) {
         match o.code {
             0 => Ok(()),
             // A user-scope package while elevated: winget refuses (0x8A15007D, verified 2026-12-07).
-            0x8A15_007D => Err("installed for your user only: change it from the normal AppHub window".into()),
+            0x8A15_007D => Err("installed for your user only: change it from the normal App Hub window".into()),
             c => Err(format!("{} (0x{c:08X})", last_line(&o.text))),
         }
     };
@@ -175,7 +175,7 @@ pub fn run_action(a: &Action) -> (QState, Option<String>) {
         },
         Action::Rollback { id, source, version } => {
             let _com = Com::init_mta();
-            let rp = match system::create_restore_point(&format!("AppHub roll back {id}")) {
+            let rp = match system::create_restore_point(&format!("App Hub roll back {id}")) {
                 Ok(_) => "restore point ok",
                 Err(_) => "no restore point",
             };
@@ -374,7 +374,7 @@ impl AppsPage {
                     self.message = Some(match r {
                         Ok(p) => (
                             BannerKind::Ok,
-                            format!("App set saved: {p}. It also works without AppHub: winget import -i \"{p}\""),
+                            format!("App set saved: {p}. It also works without App Hub: winget import -i \"{p}\""),
                         ),
                         Err(e) => (BannerKind::Error, format!("Could not save the app set: {e}")),
                     });
@@ -658,7 +658,7 @@ impl AppsPage {
                 self.ensure_installed();
             }
             SAVE_SET => {
-                if let Some(path) = dialog::pick_json(ctx.hwnd(), "Save app set", true, "AppHub app set.json") {
+                if let Some(path) = dialog::pick_json(ctx.hwnd(), "Save app set", true, "App Hub app set.json") {
                     let pins = current_pins();
                     self.send(Job::Export(path, pins), "Saving the app set");
                 }

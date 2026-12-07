@@ -36,7 +36,9 @@ pub fn all_steps(cfg: &Config) -> Vec<Arc<dyn Step>> {
             excluded: cfg.excluded_apps.clone(),
         }),
         Arc::new(defender::Defender),
-        Arc::new(cleanup::Cleanup),
+        Arc::new(cleanup::Cleanup {
+            temp_age_days: cfg.temp_age_days,
+        }),
         Arc::new(do_cache::DoCache),
         Arc::new(dism::Dism),
     ]

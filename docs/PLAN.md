@@ -1,6 +1,6 @@
 # Plan: AppHub, one lightweight Windows 11 app (full rewrite), single-session runbook
 
-Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-10 done (deploy point 3 and its batched tests passed 2026-12-07); Step 11 skipped by the owner; Part A answered 2026-12-07. Next: Step 12 (self-update).**
+Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-12 done (self-update tested 0.0.1-test → 0.0.2-test through the UI, 2026-12-07); Step 11 skipped by the owner; added 2026-12-07: display name "App Hub", Maintenance settings. Next: Step 13 (cutover).**
 Goal of this layout: one Claude Code session builds everything from Step 1 to Step 14 without stopping for decisions.
 All decisions and approvals are collected in **Part A** at the start; Part B is the ordered runbook; Part C is reference.
 
@@ -114,9 +114,15 @@ References like (C5.2) point to Part C.
   admin window.
 - [-] **Step 11. Shell features** (C5.7): tray, hotkey, Ctrl+K command box; app sets carrying AppHub settings.
   *Skipped 2026-12-07 by the owner (not needed). C5.7 stays as a possible later feature; D5 (tray) no longer applies.*
-- [ ] **Step 12. Self-update** (C5.9): keygen tool, hand-off of the key (A3), release workflow, Check for updates / Update now / Update from file,
+- [x] **Step 12. Self-update** (C5.9): keygen tool, hand-off of the key (A3), release workflow, Check for updates / Update now / Update from file,
   swap + rollback. Tests: bad signature, wrong hash, older version, new version that fails its start check (test releases, A2.7, deleted after).
   *Done when:* **deploy point 4** (UAC); update from `v0.0.1-test` to `v0.0.2-test` works through the UI.
+  *Done 2026-12-07:* key made locally, pasted by the owner, file deleted. Release workflow signed v0.0.1-test and v0.0.2-test;
+  deploy point 4 installed v0.0.1-test (byte-identical to the release); the owner updated to v0.0.2-test in the admin window
+  (verify, swap, `--post-update` ok). Bad signature, wrong hash, older version, tag mismatch and failed start check (old exe
+  restored) are unit-tested. Test releases and tags deleted. ed25519-compact + CNG SHA-256 instead of dalek (-67 KB, ADR 0008).
+- [x] **Added 2026-12-07 (owner):** display name "App Hub" (internal ids unchanged); Maintenance settings in the admin window:
+  per-step schedule (default daily, can be off), volume (default 10 %), Temp age, drive warning limits, reset to defaults.
 - [ ] **Step 13. Cutover.** Tag `v1.0.0`, release, **deploy point 5** (UAC), switch Start menu shortcuts (A2.8), old scripts per D8,
   move `LastCrashCheck` from the old HKLM value; uninstall the D7 test apps; final footprint check on this PC (hard limits, C9).
 - [ ] **Step 14. Reboot checks (you, A3).** Sign out/in and Shut down + power on with the auto-run task; afterwards `claude --continue`:

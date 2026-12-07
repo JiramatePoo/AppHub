@@ -102,7 +102,7 @@ impl HomePage {
                 format!("Restart needed: {}.", reasons.join("; ")),
             ));
             v.push(item(
-                "Save your work first. AppHub never restarts by itself.".into(),
+                "Save your work first. App Hub never restarts by itself.".into(),
                 vec![(RESTART, "Restart now".into(), true)],
             ));
         }

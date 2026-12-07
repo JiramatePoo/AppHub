@@ -145,7 +145,7 @@ impl UpdatePage {
         match &self.found {
             None => {}
             Some(Err(e)) => v.push(Node::Banner(BannerKind::Warn, e.clone())),
-            Some(Ok(None)) => v.push(Node::Text("AppHub is up to date.".into())),
+            Some(Ok(None)) => v.push(Node::Text("App Hub is up to date.".into())),
             Some(Ok(Some(r))) => {
                 v.push(Node::Text(format!("Version {} is available.", r.version)));
                 if !r.notes.trim().is_empty() {
@@ -193,10 +193,10 @@ impl UpdatePage {
                 let Some(r) = self.found().cloned() else { return true };
                 if self.busy.is_none()
                     && ctx.confirm(
-                        "Update AppHub?",
+                        "Update App Hub?",
                         &format!(
-                            "Update AppHub from {} to {}?\n\nThe new version is downloaded, its signature and contents \
-                             are checked, then it replaces the installed one. Other AppHub windows keep running the \
+                            "Update App Hub from {} to {}?\n\nThe new version is downloaded, its signature and contents \
+                             are checked, then it replaces the installed one. Other App Hub windows keep running the \
                              old version until you open them again.",
                             apphub_core::VERSION,
                             r.version
@@ -214,7 +214,7 @@ impl UpdatePage {
                 if self.busy.is_some() {
                     return true;
                 }
-                let Some(dir) = dialog::pick_folder(ctx.hwnd(), "Folder with the AppHub release files") else {
+                let Some(dir) = dialog::pick_folder(ctx.hwnd(), "Folder with the App Hub release files") else {
                     return true;
                 };
                 match read_folder(&dir) {
@@ -227,8 +227,11 @@ impl UpdatePage {
                             Err(e) => self.message = Some((BannerKind::Error, format!("Not installed: {e}."))),
                             Ok(ver) => {
                                 if ctx.confirm(
-                                    "Update AppHub?",
-                                    &format!("Update AppHub from {} to {ver} from this folder?", apphub_core::VERSION),
+                                    "Update App Hub?",
+                                    &format!(
+                                        "Update App Hub from {} to {ver} from this folder?",
+                                        apphub_core::VERSION
+                                    ),
                                 ) {
                                     log::info(&format!("selfupdate: update from folder to {ver} confirmed"));
                                     self.message = None;
@@ -289,7 +292,7 @@ fn install(f: &release::Files, tag: Option<&str>) -> Result<String, String> {
     })?;
     log::info(&format!("selfupdate: now at {}", m.version));
     Ok(format!(
-        "Updated to {}. Close AppHub windows and open AppHub again to use it.",
+        "Updated to {}. Close App Hub windows and open App Hub again to use it.",
         m.version
     ))
 }

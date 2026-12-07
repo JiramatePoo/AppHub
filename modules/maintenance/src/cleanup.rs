@@ -1,11 +1,13 @@
-//! Cleanup (every 3 days): Temp files older than 1 day (user Temp and Windows\Temp), the thumbnail cache (files in use
+//! Cleanup: Temp files older than `temp_age_days` (setting, default 1) (user Temp and Windows\Temp), the thumbnail cache (files in use
 //! skipped), Recycle Bin. All deletes through the link-safe delete (`apphub_win::safe_delete`).
 
 use crate::util::format_size;
 use apphub_engine::{Needs, Step, StepCtx, StepResult};
 use apphub_win::{paths, safe_delete, system};
 
-pub struct Cleanup;
+pub struct Cleanup {
+    pub temp_age_days: u32,
+}
 
 impl Step for Cleanup {
     fn id(&self) -> &'static str {
@@ -24,9 +26,10 @@ impl Step for Cleanup {
         let dry = ctx.dry_run();
         let stop = || ctx.cancelled();
         let (mut parts, mut notes, mut freed) = (Vec::new(), Vec::new(), 0u64);
-        let day_ago = safe_delete::cutoff_days_ago(1.0);
+        let days = self.temp_age_days.max(1);
+        let day_ago = safe_delete::cutoff_days_ago(days as f64);
 
-        ctx.progress(Some(5), "Temp files older than 1 day...");
+        ctx.progress(Some(5), format!("Temp files older than {days} day(s)..."));
         let profile = paths::user_profile().ok();
         let mut temp = 0u64;
         match &profile {

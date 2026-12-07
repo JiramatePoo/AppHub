@@ -7,7 +7,9 @@ pub const TASK_ADMIN: &str = "AppHub Admin";
 pub const TASK_AUTO: &str = "AppHub Auto-run";
 pub const HKLM_KEY: &str = r"SOFTWARE\AppHub";
 pub const UNINSTALL_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AppHub";
-pub const SHORTCUT_NAME: &str = "AppHub.lnk";
+pub const SHORTCUT_NAME: &str = "App Hub.lnk";
+/// Shortcut name before the display name became "App Hub" (removed by install and uninstall).
+pub const OLD_SHORTCUT_NAME: &str = "AppHub.lnk";
 pub const CLASS_MAIN: &str = "AppHubMain";
 pub const CLASS_ADMIN: &str = "AppHubAdmin";
 pub const CLASS_AUTO: &str = "AppHubAuto";

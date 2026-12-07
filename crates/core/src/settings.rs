@@ -153,7 +153,7 @@ fn quote(s: &str) -> String {
 
 /// Serialises settings (known keys first, then unknown keys verbatim).
 pub fn render(st: &Settings) -> String {
-    let mut o = String::from("# AppHub user settings. Edited by AppHub; unknown keys are kept.\n");
+    let mut o = String::from("# App Hub user settings. Edited by App Hub; unknown keys are kept.\n");
     let roots: Vec<String> = st.roots.iter().map(|p| quote(&p.to_string_lossy())).collect();
     o.push_str(&format!("roots = [{}]\n", roots.join(", ")));
     if let Some(p) = &st.last_page {

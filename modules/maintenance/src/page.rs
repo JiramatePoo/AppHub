@@ -25,6 +25,94 @@ pub const ACT_DRY: u32 = 202;
 pub const ACT_STOP: u32 = 203;
 pub const ACT_RESTART: u32 = 204;
 pub const ACT_AUTO_TOGGLE: u32 = 205;
+/// Settings buttons: `ACT_SET + 2*i` = lower, `+ 1` = raise; i = step index, then the `NUMBERS` rows.
+const ACT_SET: u32 = 300;
+const ACT_SET_END: u32 = 399;
+const ACT_DEFAULTS: u32 = 206;
+
+const SCHEDULE_KEY: &str = r"SOFTWARE\AppHub\Schedule";
+const SETTINGS_KEY: &str = r"SOFTWARE\AppHub";
+/// Interval choices in days (0 = off).
+const INTERVALS: [u32; 7] = [0, 1, 2, 3, 7, 14, 30];
+
+/// Number settings: registry value, label, unit, choices (default first is not implied: see `Config::default`).
+struct NumberSetting {
+    value: &'static str,
+    label: &'static str,
+    unit: &'static str,
+    choices: &'static [u32],
+}
+
+const NUMBERS: [NumberSetting; 5] = [
+    NumberSetting {
+        value: "TargetVolume",
+        label: "Volume after each run",
+        unit: "%",
+        choices: &[0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100],
+    },
+    NumberSetting {
+        value: "TempAgeDays",
+        label: "Delete Temp files older than",
+        unit: " day(s)",
+        choices: &[1, 2, 3, 7, 14, 30],
+    },
+    NumberSetting {
+        value: "MinFreePercent",
+        label: "Warn when a drive has less free space than",
+        unit: "%",
+        choices: &[5, 10, 15, 20, 25, 30],
+    },
+    NumberSetting {
+        value: "MaxDriveTempC",
+        label: "Warn when a drive is hotter than",
+        unit: " °C",
+        choices: &[50, 55, 60, 65, 70, 75, 80],
+    },
+    NumberSetting {
+        value: "MaxWearPercent",
+        label: "Warn when SSD wear reaches",
+        unit: "%",
+        choices: &[50, 60, 70, 80, 90],
+    },
+];
+
+fn number_get(c: &Config, i: usize) -> u32 {
+    match i {
+        0 => c.target_volume as u32,
+        1 => c.temp_age_days,
+        2 => c.min_free_percent as u32,
+        3 => c.max_drive_temp_c as u32,
+        _ => c.max_wear_percent as u32,
+    }
+}
+
+fn number_set(c: &mut Config, i: usize, v: u32) {
+    match i {
+        0 => c.target_volume = v.min(100) as u8,
+        1 => c.temp_age_days = v.clamp(1, 365),
+        2 => c.min_free_percent = v.clamp(1, 90) as u8,
+        3 => c.max_drive_temp_c = v.clamp(30, 100) as u8,
+        _ => c.max_wear_percent = v.clamp(10, 100) as u8,
+    }
+}
+
+/// Next value in `choices` below/above `cur` (a hand-written value between choices moves to the neighbour).
+fn step_choice(choices: &[u32], cur: u32, up: bool) -> u32 {
+    if up {
+        choices.iter().copied().find(|c| *c > cur).unwrap_or(cur)
+    } else {
+        choices.iter().rev().copied().find(|c| *c < cur).unwrap_or(cur)
+    }
+}
+
+fn interval_text(days: u32) -> String {
+    match days {
+        0 => "off".into(),
+        1 => "daily".into(),
+        7 => "weekly".into(),
+        d => format!("every {d} days"),
+    }
+}
 
 const LAST_RUN_KEY: &str = r"SOFTWARE\AppHub\LastRun";
 
@@ -105,6 +193,8 @@ pub struct Page {
     message: Option<(BannerKind, String)>,
     /// Auto-run task state, read when the page is created and after a change (never while painting).
     auto_on: Option<bool>,
+    /// Settings section (admin window only, not the auto-run window).
+    show_settings: bool,
 }
 
 /// Last run time of a step (Unix seconds) from HKLM.
@@ -118,21 +208,50 @@ pub fn due_ids(cfg: &Config) -> Vec<&'static str> {
     all_steps(cfg)
         .iter()
         .map(|s| s.id())
-        .filter(|id| due::is_due(last_run(id), due::default_interval_days(id), now))
+        .filter(|id| is_due_now(cfg, id, now))
         .collect()
 }
 
-/// Maintenance settings from HKLM (admin-write only); defaults where unset.
+/// Maintenance settings from HKLM (admin-write only); defaults where unset, out-of-range values clamped.
 pub fn load_config() -> Config {
     let mut c = Config::default();
-    let k = r"SOFTWARE\AppHub";
-    if let Some(v) = reg::get_dword(Root::LocalMachine, k, "TargetVolume") {
-        c.target_volume = v.min(100) as u8;
+    for (i, n) in NUMBERS.iter().enumerate() {
+        if let Some(v) = reg::get_dword(Root::LocalMachine, SETTINGS_KEY, n.value) {
+            number_set(&mut c, i, v);
+        }
     }
-    if let Some(list) = reg::get_multi(Root::LocalMachine, k, "ExcludedApps") {
+    if let Some(list) = reg::get_multi(Root::LocalMachine, SETTINGS_KEY, "ExcludedApps") {
         c.excluded_apps = list;
     }
+    for s in all_steps(&Config::default()) {
+        if let Some(d) = reg::get_dword(Root::LocalMachine, SCHEDULE_KEY, s.id()) {
+            c.schedule.push((s.id().to_string(), d.min(365)));
+        }
+    }
     c
+}
+
+/// Row text before a run: schedule, due state, last run.
+fn row_detail(cfg: &Config, id: &str, last: Option<i64>, now: i64) -> String {
+    let days = cfg.interval(id);
+    if days == 0 {
+        return "Off (Settings below)".into();
+    }
+    let sched = interval_text(days);
+    match last {
+        Some(t) => format!(
+            "{} · {sched} · last run {}",
+            if is_due_now(cfg, id, now) { "Due" } else { "Not due" },
+            iso_utc(t)
+        ),
+        None => format!("Due · {sched} · never run"),
+    }
+}
+
+/// Due now: turned on and its interval passed.
+fn is_due_now(cfg: &Config, id: &str, now: i64) -> bool {
+    let days = cfg.interval(id);
+    days > 0 && due::is_due(last_run(id), days, now)
 }
 
 impl Page {
@@ -142,11 +261,7 @@ impl Page {
             .iter()
             .map(|s| {
                 let last = last_run(s.id());
-                let is_due = due::is_due(last, due::default_interval_days(s.id()), now);
-                let detail = match last {
-                    Some(t) => format!("{} · last run {}", if is_due { "Due" } else { "Not due" }, iso_utc(t)),
-                    None => "Due · never run".into(),
-                };
+                let detail = row_detail(&cfg, s.id(), last, now);
                 Row {
                     id: s.id(),
                     title: s.title(),
@@ -171,6 +286,7 @@ impl Page {
             restart: Vec::new(),
             message: None,
             auto_on: tasks::on_mta(|| tasks::enabled(TASK_AUTO)),
+            show_settings: !auto,
         }
     }
 
@@ -192,7 +308,7 @@ impl Page {
         let steps = all_steps(&self.cfg);
         let due: Vec<bool> = steps
             .iter()
-            .map(|s| all || due::is_due(last_run(s.id()), due::default_interval_days(s.id()), now))
+            .map(|s| self.cfg.interval(s.id()) > 0 && (all || is_due_now(&self.cfg, s.id(), now)))
             .collect();
         if !due.iter().any(|d| *d) {
             self.message = Some((
@@ -214,6 +330,11 @@ impl Page {
             r.pct = None;
             r.detail = "Waiting".into();
         }
+        let off: Vec<&'static str> = steps
+            .iter()
+            .map(|s| s.id())
+            .filter(|id| self.cfg.interval(id) == 0)
+            .collect();
         let (tx, rx) = channel();
         self.rx = Some(rx);
         let auto = kind == Kind::Auto;
@@ -246,7 +367,9 @@ impl Page {
                 .into_iter()
                 .zip(due)
                 .map(|(s, d)| -> Arc<dyn Step> {
-                    let why = if !d {
+                    let why = if !d && off.contains(&s.id()) {
+                        Some(Skip::NotApplicable("turned off in Settings".into()))
+                    } else if !d {
                         Some(Skip::NotDue)
                     } else if s.needs().network && net == Net::Offline {
                         Some(Skip::Offline)
@@ -537,6 +660,9 @@ impl Page {
                 enabled: self.phase != Phase::Running,
             });
         }
+        if self.show_settings {
+            self.settings_nodes(&mut v);
+        }
         let recent = history::load_recent(&data_dir().join("history"), 5);
         if !recent.is_empty() {
             v.push(Node::Header {
@@ -561,9 +687,128 @@ impl Page {
         v
     }
 
+    fn settings_nodes(&self, v: &mut Vec<Node>) {
+        let idle = self.phase != Phase::Running;
+        v.push(Node::Header {
+            text: "Settings".into(),
+            dim: false,
+        });
+        v.push(Node::Muted(
+            "Saved for this PC right away; used from the next run. Use − and + to change a value.".into(),
+        ));
+        let buttons = |i: usize| {
+            let b = ACT_SET + 2 * i as u32;
+            vec![(b, "−".to_string(), idle), (b + 1, "+".to_string(), idle)]
+        };
+        let steps = all_steps(&self.cfg);
+        for (i, s) in steps.iter().enumerate() {
+            v.push(Node::Item {
+                text: format!("{}: {}", s.title(), interval_text(self.cfg.interval(s.id()))),
+                muted: self.cfg.interval(s.id()) == 0,
+                buttons: buttons(i),
+            });
+        }
+        for (j, n) in NUMBERS.iter().enumerate() {
+            v.push(Node::Item {
+                text: format!("{}: {}{}", n.label, number_get(&self.cfg, j), n.unit),
+                muted: false,
+                buttons: buttons(steps.len() + j),
+            });
+        }
+        v.push(Node::Muted(
+            "Apps never updated by the run: Updates page (Exclude).".into(),
+        ));
+        v.push(Node::Button {
+            id: ACT_DEFAULTS,
+            label: "Reset settings to defaults".into(),
+            primary: false,
+            enabled: idle,
+        });
+    }
+
+    fn change_setting(&mut self, id: u32) {
+        let k = ((id - ACT_SET) / 2) as usize;
+        let up = (id - ACT_SET) % 2 == 1;
+        let steps = all_steps(&self.cfg);
+        let r = if let Some(s) = steps.get(k) {
+            let sid = s.id();
+            let new = step_choice(&INTERVALS, self.cfg.interval(sid), up);
+            let r = reg::set_dword(Root::LocalMachine, SCHEDULE_KEY, sid, new);
+            if r.is_ok() {
+                self.cfg.schedule.retain(|(x, _)| x != sid);
+                self.cfg.schedule.push((sid.to_string(), new));
+                log::info(&format!("maintenance: setting {sid} = {}", interval_text(new)));
+            }
+            r
+        } else if let Some(n) = NUMBERS.get(k - steps.len()) {
+            let j = k - steps.len();
+            let new = step_choice(n.choices, number_get(&self.cfg, j), up);
+            let r = reg::set_dword(Root::LocalMachine, SETTINGS_KEY, n.value, new);
+            if r.is_ok() {
+                number_set(&mut self.cfg, j, new);
+                log::info(&format!("maintenance: setting {} = {new}", n.value));
+            }
+            r
+        } else {
+            return;
+        };
+        if let Err(e) = r {
+            self.message = Some((BannerKind::Error, format!("Could not save the setting ({e}).")));
+        }
+        self.refresh_rows();
+    }
+
+    fn reset_settings(&mut self) {
+        for s in all_steps(&self.cfg) {
+            let _ = reg::delete_value(Root::LocalMachine, SCHEDULE_KEY, s.id());
+        }
+        for n in &NUMBERS {
+            let _ = reg::delete_value(Root::LocalMachine, SETTINGS_KEY, n.value);
+        }
+        self.cfg = load_config();
+        let d = Config::default();
+        let numbers_default = (0..NUMBERS.len()).all(|j| number_get(&self.cfg, j) == number_get(&d, j));
+        if self.cfg.schedule.is_empty() && numbers_default {
+            log::info("maintenance: settings reset to defaults");
+        } else {
+            self.message = Some((BannerKind::Error, "Some settings could not be reset.".into()));
+        }
+        self.refresh_rows();
+    }
+
+    /// Re-reads each row's schedule text (outside a run).
+    fn refresh_rows(&mut self) {
+        if self.phase == Phase::Running {
+            return;
+        }
+        let now = now_unix();
+        for r in &mut self.rows {
+            r.detail = row_detail(&self.cfg, r.id, last_run(r.id), now);
+            r.state = RowState::Waiting;
+            r.pct = None;
+        }
+    }
+
     /// Handles page actions; returns true when the id was one of the page's.
     pub fn action(&mut self, id: u32, ctx: &mut Ctx) -> bool {
         match id {
+            ACT_SET..=ACT_SET_END if self.show_settings => {
+                if self.phase != Phase::Running {
+                    self.message = None;
+                    self.change_setting(id);
+                }
+            }
+            ACT_DEFAULTS if self.show_settings => {
+                if self.phase != Phase::Running
+                    && ctx.confirm(
+                        "Reset settings?",
+                        "Set every step back to daily and the numbers to their defaults (volume 10 %)?",
+                    )
+                {
+                    self.message = None;
+                    self.reset_settings();
+                }
+            }
             ACT_RUN_DUE => self.start(Kind::Manual, false),
             ACT_RUN_ALL => self.start(Kind::Manual, true),
             ACT_DRY => self.start(Kind::Dry, true),
@@ -597,5 +842,61 @@ impl Page {
             _ => return false,
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn choices_step_and_stop_at_the_ends() {
+        assert_eq!(step_choice(&INTERVALS, 1, false), 0);
+        assert_eq!(step_choice(&INTERVALS, 0, false), 0);
+        assert_eq!(step_choice(&INTERVALS, 3, true), 7);
+        assert_eq!(step_choice(&INTERVALS, 30, true), 30);
+        assert_eq!(
+            step_choice(&INTERVALS, 5, true),
+            7,
+            "hand-written value moves to a neighbour"
+        );
+        assert_eq!(step_choice(&INTERVALS, 5, false), 3);
+    }
+
+    #[test]
+    fn defaults_are_daily_and_volume_10() {
+        let c = Config::default();
+        assert_eq!(c.target_volume, 10);
+        for s in all_steps(&c) {
+            assert_eq!(c.interval(s.id()), 1, "{}", s.id());
+        }
+        assert_eq!(interval_text(0), "off");
+        assert_eq!(interval_text(7), "weekly");
+    }
+
+    #[test]
+    fn number_settings_clamp_and_round_trip() {
+        let mut c = Config::default();
+        for (j, n) in NUMBERS.iter().enumerate() {
+            let v = n.choices[0];
+            number_set(&mut c, j, v);
+            assert_eq!(number_get(&c, j), v, "{}", n.value);
+        }
+        number_set(&mut c, 0, 500);
+        assert_eq!(c.target_volume, 100);
+        number_set(&mut c, 1, 0);
+        assert_eq!(c.temp_age_days, 1);
+    }
+
+    #[test]
+    fn off_and_due_rules() {
+        let mut c = Config::default();
+        c.schedule.push(("dism_cleanup".into(), 0));
+        assert_eq!(c.interval("dism_cleanup"), 0);
+        assert!(!is_due_now(&c, "dism_cleanup", 1_796_601_600));
+        assert_eq!(
+            row_detail(&c, "dism_cleanup", None, 1_796_601_600),
+            "Off (Settings below)"
+        );
     }
 }

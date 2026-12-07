@@ -39,7 +39,7 @@ impl Page {
             Page::Updates => "Updates",
             Page::Apps => "Apps",
             Page::Startup => "Startup apps",
-            Page::Update => "AppHub update",
+            Page::Update => "App Hub update",
         }
     }
 

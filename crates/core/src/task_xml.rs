@@ -63,7 +63,7 @@ fn task(description: &str, triggers: &str, user: &str, settings: &str, actions: 
 /// second page request reaches the running admin window (the new instance forwards and exits).
 pub fn admin(exe: &Path, user: &str) -> String {
     task(
-        "Opens an AppHub admin page. It only opens a window; every change needs a click in that window.",
+        "Opens an App Hub admin page. It only opens a window; every change needs a click in that window.",
         "<Triggers/>",
         user,
         &settings("Parallel", true, 5),
@@ -78,7 +78,7 @@ pub fn auto(exe: &Path, user: &str, enabled: bool) -> String {
         esc(user)
     );
     task(
-        "Runs the due AppHub maintenance steps after sign-in and shows what changed.",
+        "Runs the due App Hub maintenance steps after sign-in and shows what changed.",
         &triggers,
         user,
         &settings("IgnoreNew", enabled, 6),

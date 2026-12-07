@@ -35,7 +35,7 @@ impl std::fmt::Display for VerifyError {
         match self {
             VerifyError::BadSignature => write!(
                 f,
-                "the signature does not match AppHub's key (file not from the AppHub release)"
+                "the signature does not match App Hub's key (file not from the App Hub release)"
             ),
             VerifyError::BadManifest(m) => write!(f, "the release description is not valid ({m})"),
             VerifyError::WrongSize | VerifyError::WrongHash => {

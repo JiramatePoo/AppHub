@@ -127,16 +127,20 @@ fn install_with(source: &Path, stop_others: bool) -> Result<(), (i32, String)> {
     let programs = step("start menu folder", paths::common_programs()).map_err(fail)?;
     step(
         "start menu shortcut",
-        shortcut::create(&programs.join(SHORTCUT_NAME), &target, "AppHub"),
+        shortcut::create(&programs.join(SHORTCUT_NAME), &target, "App Hub"),
     )
     .map_err(fail)?;
+    let old_lnk = programs.join(OLD_SHORTCUT_NAME);
+    if old_lnk.exists() && std::fs::remove_file(&old_lnk).is_ok() {
+        log::info("install: removed the old AppHub shortcut");
+    }
 
     let s = |n: &str, v: &str| reg::set_string(Root::LocalMachine, UNINSTALL_KEY, n, v);
     let d = |n: &str, v: u32| reg::set_dword(Root::LocalMachine, UNINSTALL_KEY, n, v);
     let quoted = format!("\"{}\"", target.display());
     step(
         "uninstall entry",
-        s("DisplayName", "AppHub")
+        s("DisplayName", "App Hub")
             .and(s("DisplayVersion", crate::VERSION))
             .and(s("Publisher", "JiramatePoo"))
             .and(s("InstallLocation", &dir.to_string_lossy()))
@@ -192,6 +196,7 @@ pub fn uninstall(running: &Path) -> Result<(), (i32, String)> {
         note("task AppHub Auto-run", tasks::delete(TASK_AUTO));
     }
     if let Ok(p) = paths::common_programs() {
+        let _ = std::fs::remove_file(p.join(OLD_SHORTCUT_NAME));
         let lnk = p.join(SHORTCUT_NAME);
         if lnk.exists() {
             note(

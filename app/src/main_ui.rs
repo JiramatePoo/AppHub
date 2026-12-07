@@ -119,7 +119,7 @@ impl MainUi {
             Err(OpenError::Cancelled) => (BannerKind::Info, "Cancelled at the Windows prompt.".into()),
             Err(OpenError::NotInstalled) => (
                 BannerKind::Warn,
-                "AppHub is not installed yet. Use Settings > Install / repair first.".into(),
+                "App Hub is not installed yet. Use Settings > Install / repair first.".into(),
             ),
             Err(OpenError::Failed(e)) => (BannerKind::Error, format!("Could not open the admin window: {e}")),
         });
@@ -167,7 +167,7 @@ impl MainUi {
         }
 
         v.push(Node::Header {
-            text: "AppHub".into(),
+            text: "App Hub".into(),
             dim: false,
         });
         let installed = layout::installed_exe();
@@ -192,11 +192,11 @@ impl MainUi {
             enabled: true,
         });
         v.push(Node::Header {
-            text: "Updates for AppHub".into(),
+            text: "Updates for App Hub".into(),
             dim: false,
         });
         v.push(Node::Muted(
-            "AppHub checks only when you press the button. Updates are installed in the admin window.".into(),
+            "App Hub checks only when you press the button. Updates are installed in the admin window.".into(),
         ));
         v.extend(self.update.nodes());
     }
@@ -204,7 +204,7 @@ impl MainUi {
 
 impl App for MainUi {
     fn title(&self) -> String {
-        format!("AppHub · {}", NAV[self.selected])
+        format!("App Hub · {}", NAV[self.selected])
     }
 
     fn nav(&self) -> Vec<String> {

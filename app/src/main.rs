@@ -200,7 +200,7 @@ fn run_install(exe: &Path, elevated: bool) -> i32 {
             }
             Ok(c) if c == exit::AUTO_RUNNING as u32 => {
                 window::message_box(
-                    "AppHub",
+                    "App Hub",
                     "The maintenance auto-run is working. Install again when it has finished.",
                     true,
                 );
@@ -209,7 +209,7 @@ fn run_install(exe: &Path, elevated: bool) -> i32 {
             Ok(c) => {
                 let log = admin_log_dir().join("admin.log");
                 window::message_box(
-                    "AppHub",
+                    "App Hub",
                     &format!("Install failed (code {c}).\nDetails: {}", log.display()),
                     true,
                 );
@@ -220,7 +220,7 @@ fn run_install(exe: &Path, elevated: bool) -> i32 {
                 1223
             }
             Err(e) => {
-                window::message_box("AppHub", &format!("Could not start the installer: {e}"), true);
+                window::message_box("App Hub", &format!("Could not start the installer: {e}"), true);
                 1
             }
         };
@@ -244,19 +244,23 @@ fn run_uninstall(exe: &Path, elevated: bool) -> i32 {
         return match process::run_elevated_and_wait(exe, &["--uninstall"]) {
             Ok(0) => {
                 window::message_box(
-                    "AppHub",
-                    "AppHub was removed. Its folder is deleted at the next restart.",
+                    "App Hub",
+                    "App Hub was removed. Its folder is deleted at the next restart.",
                     false,
                 );
                 0
             }
             Ok(c) => {
-                window::message_box("AppHub", &format!("Uninstall finished with problems (code {c})."), true);
+                window::message_box(
+                    "App Hub",
+                    &format!("Uninstall finished with problems (code {c})."),
+                    true,
+                );
                 c as i32
             }
             Err(e) if e.0 == 1223 => 1223,
             Err(e) => {
-                window::message_box("AppHub", &format!("Could not start the uninstaller: {e}"), true);
+                window::message_box("App Hub", &format!("Could not start the uninstaller: {e}"), true);
                 1
             }
         };

@@ -27,7 +27,7 @@ pub fn swap(
     if old.exists() && std::fs::remove_file(&old).is_err() {
         let _ = std::fs::remove_file(&new);
         return Err(
-            "An earlier AppHub copy is still running: close all AppHub windows (or restart) and try again.".into(),
+            "An earlier App Hub copy is still running: close all App Hub windows (or restart) and try again.".into(),
         );
     }
     if let Err(e) = files::replace(&target, &old) {

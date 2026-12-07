@@ -69,7 +69,7 @@ impl Step for RestorePoint {
             return StepResult::ok(format!("Would create a restore point (System Protection: {state})."));
         }
         ctx.progress(None, "Creating restore point...");
-        match system::create_restore_point("AppHub (before updates)") {
+        match system::create_restore_point("App Hub (before updates)") {
             Ok(seq) if before.is_none_or(|(old, _)| seq != old) => {
                 StepResult::ok("Restore point created.").with_change("Restore point created")
             }

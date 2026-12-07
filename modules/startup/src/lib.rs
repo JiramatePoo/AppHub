@@ -162,7 +162,7 @@ pub fn list() -> Vec<Entry> {
 /// Turns an entry on or off. Returns a log line.
 pub fn set(e: &Entry, on: bool) -> Result<String, String> {
     if e.protected {
-        return Err("AppHub's auto-run is turned on/off in Maintenance".into());
+        return Err("App Hub's auto-run is turned on/off in Maintenance".into());
     }
     if e.enabled.is_none() {
         return Err("unknown on/off format: use Settings > Apps > Startup".into());
@@ -239,7 +239,7 @@ impl StartupPage {
                 vec![]
             };
             let note = if e.protected {
-                " · AppHub auto-run: change it in Maintenance"
+                " · App Hub auto-run: change it in Maintenance"
             } else if e.source.machine() && !self.admin {
                 " · change in the admin window"
             } else {
