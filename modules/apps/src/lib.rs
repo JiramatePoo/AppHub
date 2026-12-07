@@ -1,32 +1,24 @@
-//! Apps (docs/PLAN.md C5.4): Search | Installed | App sets. The user window installs, uninstalls and rolls back
+//! Apps (docs/PLAN.md C5.4): Search | Installed. The user window installs, uninstalls and rolls back
 //! through a queue that runs one item at a time (Windows Installer runs one MSI at a time), with a result per item and
 //! retry (ADR 0009: winget refuses per-user packages elevated; installers for all users show their own Windows prompt).
 //! Install queues and set files are built and chosen inside the window that runs them, never passed in from outside.
 #![forbid(unsafe_code)]
 
-pub mod sets;
-
 use apphub_core::log;
 use apphub_ui::{BannerKind, Ctx, Node, Waker};
-use apphub_win::{dialog, process, system, tasks::Com};
+use apphub_win::{process, system, tasks::Com};
 use apphub_winget::args::{self, PinKind};
 use apphub_winget::rows::{self, ListRow, SearchRow};
 use apphub_winget::{Outcome, classify, codes::mentions_restart, run};
-use sets::{AppSet, SetPin};
-use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 const TAB_SEARCH: u32 = 10;
 const TAB_INSTALLED: u32 = 11;
-const TAB_SETS: u32 = 12;
 pub const SEARCH_BOX: u32 = 100;
 const SEARCH_GO: u32 = 101;
 const RUN_QUEUE: u32 = 102;
 const CLEAR_QUEUE: u32 = 103;
-const SAVE_SET: u32 = 104;
-const OPEN_SET: u32 = 105;
-const SET_ADD: u32 = 106;
 const REFRESH: u32 = 107;
 const ADD_RESULT: u32 = 1000;
 const UNINSTALL: u32 = 2000;
@@ -71,7 +63,6 @@ const SORT_LISTS: [(&str, SortOpts); 2] = [
 enum Tab {
     Search,
     Installed,
-    Sets,
 }
 
 /// What one queue item does.
@@ -129,7 +120,6 @@ enum Job {
     Search(String),
     List,
     Versions(String, String),
-    Export(PathBuf, Vec<SetPin>),
     Run(Vec<(usize, Action)>),
 }
 
@@ -137,7 +127,6 @@ enum Msg {
     Search(Result<Vec<SearchRow>, String>),
     List(Result<Vec<ListRow>, String>),
     Versions(String, Vec<String>),
-    Exported(Result<String, String>),
     Item(usize, QState),
     /// A restart is needed before the rest can install: the queue stops here.
     Paused(String),
@@ -280,29 +269,6 @@ fn worker(jobs: Receiver<Job>, tx: Sender<Msg>, waker: Waker) {
                         .unwrap_or_default();
                     send(Msg::Versions(id, v))
                 }
-                Job::Export(path, pins) => {
-                    let tmp = apphub_core::layout::user_dir()
-                        .unwrap_or_else(std::env::temp_dir)
-                        .join("export.tmp.json");
-                    let a: Vec<String> = [
-                        "export",
-                        "-o",
-                        &tmp.to_string_lossy(),
-                        "--accept-source-agreements",
-                        "--disable-interactivity",
-                    ]
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect();
-                    let r = winget_run(&a, 300)
-                        .and_then(|_| std::fs::read_to_string(&tmp).map_err(|e| format!("export file: {e}")))
-                        .and_then(|t| sets::add_extras(&t, &pins))
-                        .and_then(|t| {
-                            std::fs::write(&path, t).map_err(|e| format!("couldn't write {}: {e}", path.display()))
-                        });
-                    let _ = std::fs::remove_file(&tmp);
-                    send(Msg::Exported(r.map(|_| path.display().to_string())))
-                }
                 Job::Run(items) => {
                     let mut alive = true;
                     for (i, a) in items {
@@ -331,7 +297,6 @@ pub struct AppsPage {
     results: Option<Result<Vec<SearchRow>, String>>,
     installed: Option<Result<Vec<ListRow>, String>>,
     versions: Option<(String, String, Vec<String>)>,
-    set: Option<(PathBuf, AppSet)>,
     queue: Vec<QItem>,
     running: bool,
     busy: Option<&'static str>,
@@ -358,7 +323,6 @@ impl AppsPage {
             results: None,
             installed: None,
             versions: None,
-            set: None,
             queue: Vec::new(),
             running: false,
             busy: None,
@@ -459,16 +423,6 @@ impl AppsPage {
                     }
                     self.busy = None;
                 }
-                Msg::Exported(r) => {
-                    self.busy = None;
-                    self.message = Some(match r {
-                        Ok(p) => (
-                            BannerKind::Ok,
-                            format!("App set saved: {p}. It also works without App Hub: winget import -i \"{p}\""),
-                        ),
-                        Err(e) => (BannerKind::Error, format!("Couldn't save the app set: {e}")),
-                    });
-                }
                 Msg::Item(i, st) => {
                     if let Some(q) = self.queue.get_mut(i) {
                         q.state = st;
@@ -510,15 +464,10 @@ impl AppsPage {
             v.push(Node::Banner(*k, m.clone()));
         }
         v.push(Node::Segmented {
-            items: vec![
-                (TAB_SEARCH, "Search".into()),
-                (TAB_INSTALLED, "Installed".into()),
-                (TAB_SETS, "App sets".into()),
-            ],
+            items: vec![(TAB_SEARCH, "Search".into()), (TAB_INSTALLED, "Installed".into())],
             selected: match self.tab {
                 Tab::Search => TAB_SEARCH,
                 Tab::Installed => TAB_INSTALLED,
-                Tab::Sets => TAB_SETS,
             },
         });
         if let Some(b) = self.busy {
@@ -662,50 +611,6 @@ impl AppsPage {
                     None => v.push(Node::Muted("Loading installed apps…".into())),
                 }
             }
-            Tab::Sets => {
-                v.push(item(
-                    "".into(),
-                    vec![
-                        (SAVE_SET, "Save set from this PC…".into(), idle),
-                        (OPEN_SET, "Open set…".into(), idle),
-                    ],
-                ));
-                if let Some((p, s)) = &self.set {
-                    v.push(Node::Header {
-                        text: format!("Set: {}", p.display()),
-                        dim: false,
-                    });
-                    for pr in &s.problems {
-                        v.push(Node::Banner(BannerKind::Warn, pr.clone()));
-                    }
-                    let installed: Vec<&str> = match &self.installed {
-                        Some(Ok(l)) => l.iter().map(|r| r.id.as_str()).collect(),
-                        _ => vec![],
-                    };
-                    for p in &s.packages {
-                        let have = installed.iter().any(|i| i.eq_ignore_ascii_case(&p.id));
-                        v.push(Node::Muted(format!(
-                            "{} ({}){}{}",
-                            p.id,
-                            p.source,
-                            p.version.as_deref().map(|x| format!(" {x}")).unwrap_or_default(),
-                            if have { " · already installed" } else { "" }
-                        )));
-                    }
-                    for pin in &s.pins {
-                        v.push(Node::Muted(format!(
-                            "Pin after install: {} {}{}",
-                            pin.id,
-                            pin.kind,
-                            pin.range.as_deref().map(|r| format!(" {r}")).unwrap_or_default()
-                        )));
-                    }
-                    v.push(item(
-                        "".into(),
-                        vec![(SET_ADD, "Add missing apps and pins to the queue".into(), idle)],
-                    ));
-                }
-            }
         }
         // The queue shows only while it holds something (owner 2026-12-07).
         if !self.queue.is_empty() {
@@ -780,10 +685,6 @@ impl AppsPage {
                 self.tab = Tab::Installed;
                 self.ensure_installed();
             }
-            TAB_SETS => {
-                self.tab = Tab::Sets;
-                self.ensure_installed();
-            }
             SEARCH_BOX | SEARCH_GO => {
                 if self.busy.is_none() && !self.query.trim().is_empty() {
                     let q = self.query.clone();
@@ -793,60 +694,6 @@ impl AppsPage {
             REFRESH => {
                 self.installed = None;
                 self.ensure_installed();
-            }
-            SAVE_SET => {
-                if let Some(path) = dialog::pick_json(ctx.hwnd(), "Save app set", true, "App Hub app set.json") {
-                    let pins = current_pins();
-                    self.send(Job::Export(path, pins), "Saving the app set");
-                }
-            }
-            OPEN_SET => {
-                if let Some(path) = dialog::pick_json(ctx.hwnd(), "Open app set", false, "") {
-                    match std::fs::read_to_string(&path)
-                        .map_err(|e| e.to_string())
-                        .and_then(|t| sets::parse_set(&t))
-                    {
-                        Ok(s) => {
-                            self.message = None;
-                            self.set = Some((path, s));
-                        }
-                        Err(e) => self.message = Some((BannerKind::Error, e)),
-                    }
-                }
-            }
-            SET_ADD => {
-                if let Some((_, s)) = self.set.clone() {
-                    let installed: Vec<String> = match &self.installed {
-                        Some(Ok(l)) => l.iter().map(|r| r.id.to_lowercase()).collect(),
-                        _ => vec![],
-                    };
-                    for p in s.packages.iter().filter(|p| !installed.contains(&p.id.to_lowercase())) {
-                        self.enqueue(
-                            p.id.clone(),
-                            Action::Install {
-                                id: p.id.clone(),
-                                source: p.source.clone(),
-                                version: p.version.clone(),
-                            },
-                        );
-                    }
-                    // Pins last, so the Unity/App Installer blocks carry over after the installs.
-                    for pin in &s.pins {
-                        let kind = match pin.kind.as_str() {
-                            "Blocking" => PinKind::Blocking,
-                            "Gating" => PinKind::Gating(pin.range.clone().unwrap_or_default()),
-                            _ => PinKind::Pinning,
-                        };
-                        self.enqueue(
-                            pin.id.clone(),
-                            Action::Pin {
-                                id: pin.id.clone(),
-                                source: pin.source.clone(),
-                                kind,
-                            },
-                        );
-                    }
-                }
             }
             RUN_QUEUE => {
                 let items: Vec<(usize, Action)> = self
@@ -961,21 +808,4 @@ impl AppsPage {
         }
         true
     }
-}
-
-/// The current winget pins as set entries (saved with an app set).
-fn current_pins() -> Vec<SetPin> {
-    let Ok(o) = winget_run(&args::pin_list(), 120) else {
-        return Vec::new();
-    };
-    rows::parse_pins(&o.text)
-        .into_iter()
-        .filter(|p| rows::is_safe_id(&p.id))
-        .map(|p| SetPin {
-            id: p.id,
-            source: if p.source.is_empty() { "winget".into() } else { p.source },
-            kind: format!("{:?}", p.pin_type),
-            range: (p.pin_type == rows::PinType::Gating).then_some(p.pinned_version),
-        })
-        .collect()
 }

@@ -18,7 +18,7 @@ Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
   auto-run on; later repairs keep the user's choice.
 - `settings.rs`: user `settings.toml` (TOML subset: strings, string lists, comments, BOM). Known keys `roots`,
   `last_page`, `sort_<list>` (`Settings::sort`/`set_sort`: startup, apps_search, apps_installed, updates_apps, disk); unknown keys kept verbatim; bad lines reported, never fatal; atomic save. User mode only.
-- `json.rs`: small JSON reader/writer (app sets): strict, depth 32, 4 MB, keys kept in order, BOM allowed.
+- `json.rs`: small JSON reader/writer (self-update manifest and GitHub answers): strict, depth 32, 4 MB, keys kept in order, BOM allowed.
 - `layout.rs`: fixed names (tasks, classes, keys) and folders (`run_dir()` = `%ProgramData%\AppHub\run`).
 - `install.rs`: `maintenance_running()` (admin mutexes "Auto"/"Run"): install, uninstall and self-update refuse then.
 - `log.rs`: line log; user `%LOCALAPPDATA%\AppHub\logs\apphub.log`, elevated `%ProgramData%\AppHub\logs\admin.log`.

@@ -58,17 +58,6 @@ jobs:
           }
           "First paint ms, private bytes, working set bytes:" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           $rows | ForEach-Object { "- $_" } | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
-      - name: Fresh Windows - app set import (informational)
-        # docs/PLAN.md Step 9: a clean runner stands in for a new PC (Windows Sandbox is not on Home). winget may be
-        # missing from the image; then this only reports that.
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $wg = Get-Command winget -ErrorAction SilentlyContinue
-          if (-not $wg) { "winget not on this runner image" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY; exit 0 }
-          winget --version | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
-          winget import -i modules/apps/tests/fixtures/set_jq.json --ignore-unavailable --accept-package-agreements --accept-source-agreements --disable-interactivity
-          "winget import exit: $LASTEXITCODE" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: AppHub-${{ github.sha }}

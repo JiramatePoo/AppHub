@@ -15,7 +15,7 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - `env.rs`: clean environment for elevated modes (`clean_vars` pure + tests, `gather`, `apply`).
 - `process.rs`: UAC relaunch (`run_elevated_and_wait`, `start_elevated`), `spawn`, `shell_open` (ShellExecute: App
   Execution Aliases like `wt.exe`, folders), find/stop running copies (skips own parent), `quote_arg`.
-- `dialog.rs`: folder picker, JSON open/save dialogs (`pick_json`).
+- `dialog.rs`: folder picker.
 - `package.rs`: files inside MSIX packages by family (`winget_exe()`), newest version, only under WindowsApps.
 - `safe_delete.rs`: link-safe delete (handle-based real-path check, root 8.3 names expanded first, no reparse points, no hard links, `\\?\` paths) +
   security tests (junction swap race, redirected root, hard links, read-only, locked, >260 chars).

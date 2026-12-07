@@ -200,6 +200,9 @@ References like (C5.2) point to Part C.
   token `startup.*` still parses (old windows) but the helper answers that Startup apps left App Hub. C5.0, C5.5 and C5.6
   below describe the removed pages.
 
+- [x] **Removed 2026-12-07 (owner): App sets** (Apps tab, `sets.rs`, export job, `dialog::pick_json`, the CI import step
+  and its fixture). The App sets parts of C5.4 below describe the removed feature.
+
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
 
