@@ -72,6 +72,9 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
   `Duration::from_secs_f64` cost hundreds of bytes each in hot UI code.
 
 ## Build
+- Cargo never deletes old test executables: each change leaves `target\<profile>\build\<crate>\<hash>\out\*.exe` + pdb
+  (~10 GB in one day, 2026-12-07). `tools/clean-stale.ps1` runs `cargo clean -p` for our crates only (deps stay; next
+  release build ~7 s). No stable Cargo GC for target dirs yet (cargo #17843 closed as duplicate of #17453).
 - Static CRT through `.cargo/config.toml` (`+crt-static`): needed so the exe runs without the VC++ redistributable.
 - `opt-level` "z" and "s" give the same exe size for the tile window; "s" is used (marginally faster).
 - An empty `fn main` with std and static CRT is ~200 KB: std is most of the size budget's floor.

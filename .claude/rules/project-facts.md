@@ -14,7 +14,7 @@
 - **Install:** `C:\Program Files\AppHub\AppHub.exe` only (tasks run it elevated; never a user-writable path). Admin settings
   `HKLM\SOFTWARE\AppHub`; user settings `%LOCALAPPDATA%\AppHub\settings.toml`. Elevated code never reads user-writable state (one exception: the light/dark theme DWORD, read as a bool; ADR 0003 amendment).
 - **Layout:** `app/` (exe), `crates/{core,ui,win,engine,winget}`, `modules/{home,launcher,maintenance,updates,apps,startup,diskspace,selfupdate}`,
-  `tools/keygen` (release signing, never shipped), `tools/icons` (icon font subsets), `tools/ui-shots.ps1` (screenshots), `docs/`. Each crate/module folder gets a `CLAUDE.md` map once it has real code; gotchas go to `docs/claude/<area>.md`.
+  `tools/keygen` (release signing, never shipped), `tools/icons` (icon font subsets), `tools/ui-shots.ps1` (screenshots), `tools/clean-stale.ps1` (stale build output), `docs/`. Each crate/module folder gets a `CLAUDE.md` map once it has real code; gotchas go to `docs/claude/<area>.md`.
 - **Step check (every runbook step):** `cargo build --release`, `cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`, footprint gate, maps/docs updated, box ticked in `docs/PLAN.md`, commit + push, CI green.
 - **Repo:** `JiramatePoo/AppHub`, public, `main`. Secret scanning + push protection on. Commits use the GitHub noreply email (repo-local

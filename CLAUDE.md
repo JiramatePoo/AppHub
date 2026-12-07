@@ -9,7 +9,8 @@ and after every context summary.
 - `crates/`: `core` (shell, modes, settings, install), `ui` (widget kit), `win` (safe Win32 wrappers), `engine` (step scheduler),
   `winget` (winget adapter).
 - `modules/`: one crate per feature page; adding a feature = one new folder + one line in `app/`.
-- `tools/`: `keygen` (release signing), `icons` (Material Symbols subsets), `ui-shots.ps1` (page screenshots).
+- `tools/`: `keygen` (release signing), `icons` (Material Symbols subsets), `ui-shots.ps1` (page screenshots),
+  `clean-stale.ps1` (deletes stale build output of our crates; run before the final build of each change).
 - `docs/decisions/`: ADRs (index `README.md`). `docs/claude/`: area gotchas (`rust-win32.md` first).
 - `.github/workflows/ci.yml`: build, clippy, fmt, tests, exe size gate, cargo-audit.
 

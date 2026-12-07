@@ -65,6 +65,7 @@ Maintenance schedule (D2), due times stored as UTC in HKLM:
 9. **Trying a change** (owner, 2026-12-07, replaces "always tag"): when a change is done, build, push, and open the local
    build (`target\release\AppHub.exe`, after closing the running App Hub). Tag `vX.Y.Z` and publish a release only when
    the owner asks (annotated "App Hub X.Y.Z: <summary>" on a green-CI commit, then watch `release.yml`).
+   Before that final build: `tools/clean-stale.ps1` (stale build output of our crates; it cannot delete an exe that is open).
 
 ## A3. What only you can do (Claude prepares each one with exact instructions and waits)
 
