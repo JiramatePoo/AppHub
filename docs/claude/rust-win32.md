@@ -26,6 +26,11 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
   red from Step 7 to Step 10 unnoticed. Expand with `GetLongPathNameW` first. Always `gh run watch` after each push.
 - COM from window callbacks: call through `tasks::on_mta` (short MTA thread + join). An STA call can pump messages
   and re-enter the window procedure while its state is borrowed. Never call COM while painting.
+- Incident 2026-12-08 (v1.3.0): reordering `install_with` moved the `Com` guard below the Start menu shortcut, which
+  then failed with 0x800401F0 (CO_E_NOTINITIALIZED); the self-update's start check rolled every update back. No test
+  covers the elevated install, so: wrappers that need COM make their own guard (`Com::init` is a no-op on a thread
+  that has one; `shortcut::create` does), with a test on a fresh thread; before tagging an install/self-update change,
+  run `--install` from the local build once (one UAC prompt).
 
 ## Drawing and fonts (Material restyle, 2026-12-07)
 - **A GDI+ `Graphics` made from an HDC restores that DC's state when deleted.** A clip set with `IntersectClipRect` and

@@ -36,7 +36,7 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - `files.rs`: replace/move, delete-on-reboot, `write_atomic` (temp + POSIX-semantics rename: works while readers hold
   the old file with delete sharing; else MoveFileEx with retries).
 - `tasks.rs`: Task Scheduler COM (root folder): register from XML, run with `$(Arg0)`, enable, `runs_highest`, delete. `Com` guard.
-- `shortcut.rs`: `.lnk` via IShellLinkW.
+- `shortcut.rs`: `.lnk` via IShellLinkW (makes its own COM guard; test on a fresh thread).
 - `window.rs`: focus another instance, `wake_all(class)` (posts the widget kit's wake-up; elevated → user window is
   allowed by UIPI), message box.
 

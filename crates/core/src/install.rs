@@ -118,6 +118,9 @@ fn install_with(source: &Path, stop_others: bool) -> Result<(), (i32, String)> {
 
     step("data folders", ensure_data_dirs()).map_err(fail)?;
 
+    // COM for the shortcut (IShellLinkW) and the tasks below: one apartment for the whole install (1.3.0 created it
+    // after the shortcut, which then failed with CO_E_NOTINITIALIZED and every self-update to 1.3.0 rolled back).
+    let _com = tasks::Com::init();
     let programs = step("start menu folder", paths::common_programs()).map_err(fail)?;
     step(
         "start menu shortcut",
@@ -162,7 +165,6 @@ fn install_with(source: &Path, stop_others: bool) -> Result<(), (i32, String)> {
     // Tasks last: a self-update whose start check fails earlier puts the old exe back, and the old exe must still
     // find the task it registered (an old exe with the new normal-rights sign-in task refuses `--auto`).
     let user = token::session_user().ok_or_else(|| fail("cannot read the signed-in user".into()))?;
-    let _com = tasks::Com::init();
     // The auto-run is on after the first install that configures it; later repairs keep whatever the user chose.
     let configured = reg::get_dword(Root::LocalMachine, HKLM_KEY, "AutoRunConfigured") == Some(1);
     let auto_on = if configured {
