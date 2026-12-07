@@ -112,7 +112,8 @@ References like (C5.2) point to Part C.
 - [ ] **Step 10. Home dashboard + Startup apps + Disk space finder** (C5.0, C5.5, C5.6). StartupApproved toggle verified against Settings
   (A2.6) before writes are enabled. *Done when:* **deploy point 3** (UAC); UIPI test: a normal-rights test program cannot click/type into the
   admin window.
-- [ ] **Step 11. Shell features** (C5.7): tray, hotkey, Ctrl+K command box; app sets carrying AppHub settings.
+- [-] **Step 11. Shell features** (C5.7): tray, hotkey, Ctrl+K command box; app sets carrying AppHub settings.
+  *Skipped 2026-12-07 by the owner (not needed). C5.7 stays as a possible later feature; D5 (tray) no longer applies.*
 - [ ] **Step 12. Self-update** (C5.9): keygen tool, hand-off of the key (A3), release workflow, Check for updates / Update now / Update from file,
   swap + rollback. Tests: bad signature, wrong hash, older version, new version that fails its start check (test releases, A2.7, deleted after).
   *Done when:* **deploy point 4** (UAC); update from `v0.0.1-test` to `v0.0.2-test` works through the UI.
@@ -397,7 +398,7 @@ Known rebuildable folders get a "can be cleared" tag with what it costs:
 - Other well-known caches (shown, cleared only on request): package manager caches (npm, NuGet, pip), crash dumps, old Windows Update downloads (handled by Maintenance).
 Scan results are cached with their date; a rescan is explicit.
 
-### C5.7 Shell features (all modules)
+### C5.7 Shell features (all modules) (not built: Step 11 skipped 2026-12-07)
 
 - **Tray icon** (optional, D5): AppHub stays loaded (~3 MB private RAM measured for the base window) for instant open; menu: Open, Run maintenance, Updates, Exit. Re-added when Explorer restarts (`TaskbarCreated`). New icons go to the overflow on Windows 11 until you drag them out.
 - **Global hotkey** (D4): `RegisterHotKey` with `MOD_NOREPEAT`; "already registered" (error 1409) = tell you and offer another.
