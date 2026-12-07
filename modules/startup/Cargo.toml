@@ -1,10 +1,15 @@
 [package]
 name = "apphub-startup"
-description = "Startup apps manager (Step 10)."
+description = "Startup apps: Run keys, Startup folders and logon tasks, with on/off the same way Settings and Task Manager do it."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[dependencies]
+apphub-core.workspace = true
+apphub-ui.workspace = true
+apphub-win.workspace = true
 
 [lints]
 workspace = true

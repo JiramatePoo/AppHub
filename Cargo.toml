@@ -22,6 +22,9 @@ apphub-engine = { path = "crates/engine" }
 apphub-maintenance = { path = "modules/maintenance" }
 apphub-updates = { path = "modules/updates" }
 apphub-apps = { path = "modules/apps" }
+apphub-startup = { path = "modules/startup" }
+apphub-diskspace = { path = "modules/diskspace" }
+apphub-home = { path = "modules/home" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

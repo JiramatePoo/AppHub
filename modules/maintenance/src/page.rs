@@ -103,6 +103,8 @@ pub struct Page {
     net_note: Option<String>,
     restart: Vec<String>,
     message: Option<(BannerKind, String)>,
+    /// Auto-run task state, read when the page is created and after a change (never while painting).
+    auto_on: Option<bool>,
 }
 
 /// Last run time of a step (Unix seconds) from HKLM.
@@ -168,6 +170,7 @@ impl Page {
             net_note: None,
             restart: Vec::new(),
             message: None,
+            auto_on: tasks::on_mta(|| tasks::enabled(TASK_AUTO)),
         }
     }
 
@@ -514,7 +517,7 @@ impl Page {
             text: "Auto-run".into(),
             dim: false,
         });
-        let on = tasks::enabled(TASK_AUTO);
+        let on = self.auto_on;
         v.push(Node::Text(match on {
             Some(true) => {
                 "On: due steps run 2 minutes after you sign in; the window stays open with what changed.".into()
@@ -580,9 +583,10 @@ impl Page {
                 }
             }
             ACT_AUTO_TOGGLE => {
-                let _com = tasks::Com::init();
-                let on = tasks::enabled(TASK_AUTO).unwrap_or(false);
-                match tasks::set_enabled(TASK_AUTO, !on) {
+                let on = self.auto_on.unwrap_or(false);
+                let r = tasks::on_mta(|| tasks::set_enabled(TASK_AUTO, !on));
+                self.auto_on = tasks::on_mta(|| tasks::enabled(TASK_AUTO));
+                match r {
                     Ok(()) => log::info(&format!(
                         "maintenance: auto-run turned {}",
                         if on { "off" } else { "on" }

@@ -24,7 +24,10 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
   (Recycle Bin, fixed drives, System Protection, restore point, volume).
 - `net.rs` (internet + metered via Network List Manager), `power.rs` (pending-restart reasons, `restart_now`).
 - `reg.rs` also: `get_multi`/`set_multi`, `key_missing` (not found) vs `key_exists` (openable).
-- COM on worker threads: `tasks::Com::init_mta()`.
+- COM on worker threads: `tasks::Com::init_mta()`. COM from window callbacks: `tasks::on_mta(|| ...)` (never
+  call COM on the UI thread inside a callback or while painting: re-entrancy). `tasks::logon_tasks()` lists logon tasks.
+- `reg.rs` also `enum_values`, `get_binary`/`set_binary`, `data_to_string`; `files.rs` also `on_disk_size`
+  (placeholders, never opened), `recycle` (Recycle Bin only); `paths.rs` also Startup folders.
 - `files.rs`: replace/move, delete-on-reboot.
 - `tasks.rs`: Task Scheduler COM (root folder): register from XML, run with `$(Arg0)`, enable, delete. `Com` guard.
 - `shortcut.rs`: `.lnk` via IShellLinkW.

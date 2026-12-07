@@ -23,6 +23,7 @@ ADR 0002. One top-level window per mode; the app describes its page as `Vec<Node
 - `Node::Item` (list row: wrapped text + small right-aligned buttons; use it for lists, not one `Button` per line).
 - `Node::StepRow` (state mark, title, detail, progress bar), `Ctx::flash` (taskbar, no focus), `Ctx::confirm` (Yes/No).
 - `App::can_close` is asked on close button, Alt+F4 and Esc (Esc posts WM_CLOSE): pages with work in progress say no.
+- Text helpers return early on empty strings (an empty Vec's pointer crashed DrawTextW; `docs/claude/rust-win32.md`).
 - GDI+ is started once and never shut down (workers may still be decoding). Screenshot tests: `docs/claude/launcher.md`.
 
 Last verified: 2026-12-07

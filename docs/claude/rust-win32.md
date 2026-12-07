@@ -18,6 +18,12 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
 - Public functions taking `HWND` (a raw pointer in windows-sys) trip clippy `not_unsafe_ptr_arg_deref`: take `isize`.
 - Check the API surface in the local source when unsure: `%USERPROFILE%\.cargo\registry\src\*\windows-0.101.0\src\Windows\...`.
 
+- **Crash (Step 10):** `DrawTextW` with an empty `Vec<u16>` (dangling pointer, count 0) crashed in USER32
+  (0xC000041D inside the window procedure). Never pass an empty Vec's pointer to Win32, whatever the length: return
+  early (the ui text helpers do).
+- COM from window callbacks: call through `tasks::on_mta` (short MTA thread + join). An STA call can pump messages
+  and re-enter the window procedure while its state is borrowed. Never call COM while painting.
+
 ## Build
 - Static CRT through `.cargo/config.toml` (`+crt-static`): needed so the exe runs without the VC++ redistributable.
 - `opt-level` "z" and "s" give the same exe size for the tile window; "s" is used (marginally faster).

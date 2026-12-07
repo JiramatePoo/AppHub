@@ -5,7 +5,10 @@ use apphub_core::admin::{self, OpenError, Opened};
 use apphub_core::layout;
 use apphub_core::mode::Page;
 use apphub_core::settings::{self, Settings};
+use apphub_diskspace::DiskPage;
+use apphub_home::HomePage;
 use apphub_launcher::{Launcher, Outcome};
+use apphub_startup::StartupPage;
 use apphub_ui::{App, BannerKind, Ctx, Node, Waker};
 use apphub_updates::UpdatesPage;
 use apphub_win::{dialog, process, token};
@@ -38,6 +41,9 @@ pub struct MainUi {
     updates_started: bool,
     apps: AppsPage,
     apps_started: bool,
+    home: HomePage,
+    startup: StartupPage,
+    disk: DiskPage,
 }
 
 impl MainUi {
@@ -47,7 +53,7 @@ impl MainUi {
             .last_page
             .as_deref()
             .and_then(|p| NAV.iter().position(|n| *n == p))
-            .unwrap_or(PAGE_CLAUDE);
+            .unwrap_or(0);
         let launcher = Launcher::new(&settings.roots);
         Self {
             selected,
@@ -60,11 +66,20 @@ impl MainUi {
             updates_started: false,
             apps: AppsPage::new(false),
             apps_started: false,
+            home: HomePage::new(),
+            startup: StartupPage::new(false),
+            disk: DiskPage::new(),
         }
     }
 
     /// Starts the Updates page's worker the first time the page is shown (no winget/WU calls on every start).
     fn ensure_updates(&mut self) {
+        if self.selected == 0 {
+            self.home.refresh();
+        }
+        if self.selected == 5 && !self.startup.loaded() {
+            self.startup.load();
+        }
         if self.selected == 3
             && !self.updates_started
             && let Some(w) = self.waker
@@ -160,10 +175,6 @@ impl MainUi {
     }
 }
 
-fn coming(step: &str) -> Node {
-    Node::Muted(format!("This page arrives in {step} of the plan (docs/PLAN.md)."))
-}
-
 impl App for MainUi {
     fn title(&self) -> String {
         format!("AppHub · {}", NAV[self.selected])
@@ -190,6 +201,7 @@ impl App for MainUi {
     fn started(&mut self, waker: Waker) {
         self.waker = Some(waker);
         self.launcher.start_icons(waker);
+        self.disk.set_waker(waker);
         self.ensure_updates();
     }
 
@@ -197,6 +209,7 @@ impl App for MainUi {
         self.launcher.wake();
         self.updates.wake();
         self.apps.wake();
+        self.disk.wake();
     }
 
     fn text_changed(&mut self, id: u32, text: &str) {
@@ -226,7 +239,7 @@ impl App for MainUi {
                     "Run maintenance, see what changed and turn the auto-run on or off in the admin window.".into(),
                 )),
                 Page::Apps => v.extend(self.apps.nodes()),
-                Page::Startup => v.push(coming("Step 10")),
+                Page::Startup => v.extend(self.startup.nodes()),
             }
             return v;
         }
@@ -243,7 +256,8 @@ impl App for MainUi {
                 v.extend(self.launcher.nodes());
             }
             PAGE_SETTINGS => self.settings_nodes(&mut v),
-            0 | 6 => v.push(coming("Step 10")),
+            0 => v.extend(self.home.nodes()),
+            6 => v.extend(self.disk.nodes()),
             _ => {}
         }
         v
@@ -259,6 +273,26 @@ impl App for MainUi {
         }
         if self.selected == 4 && self.apps.action(id, ctx) {
             return;
+        }
+        if self.selected == 5 && self.startup.action(id) {
+            return;
+        }
+        if self.selected == 6 && self.disk.action(id, ctx) {
+            return;
+        }
+        if self.selected == 0 {
+            if self.home.action(id, ctx) {
+                return;
+            }
+            let target = match id {
+                apphub_home::GO_UPDATES => Some(3),
+                apphub_home::GO_MAINTENANCE => Some(2),
+                _ => None,
+            };
+            if let Some(t) = target {
+                self.select(t, ctx);
+                return;
+            }
         }
         if Launcher::handles(id) {
             if self.elevated {

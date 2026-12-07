@@ -246,6 +246,80 @@ pub fn multi_string_values(root: Root, key: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// Every value of a key as (name, type, raw data); `None` when the key cannot be opened or read.
+pub fn enum_values(root: Root, key: &str) -> Option<Vec<(String, u32, Vec<u8>)>> {
+    let k = wz(key);
+    let mut out = Vec::new();
+    // SAFETY: key handle closed below; buffers sized per call (data up to 64 KB).
+    unsafe {
+        let mut h: HKEY = null_mut();
+        if RegOpenKeyExW(root.hkey(), k.as_ptr(), 0, KEY_READ | KEY_WOW64_64KEY, &mut h) != ERROR_SUCCESS {
+            return None;
+        }
+        let mut i = 0u32;
+        loop {
+            let mut name = vec![0u16; 16_384];
+            let mut name_len = name.len() as u32;
+            let mut ty = 0u32;
+            let mut data = vec![0u8; 65_536];
+            let mut data_len = data.len() as u32;
+            let rc = RegEnumValueW(
+                h,
+                i,
+                name.as_mut_ptr(),
+                &mut name_len,
+                null_mut(),
+                &mut ty,
+                data.as_mut_ptr(),
+                &mut data_len,
+            );
+            if rc == windows_sys::Win32::Foundation::ERROR_NO_MORE_ITEMS {
+                break;
+            }
+            if rc != ERROR_SUCCESS {
+                RegCloseKey(h);
+                return None;
+            }
+            data.truncate(data_len as usize);
+            out.push((String::from_utf16_lossy(&name[..name_len as usize]), ty, data));
+            i += 1;
+        }
+        RegCloseKey(h);
+    }
+    Some(out)
+}
+
+/// UTF-16 registry string data (REG_SZ/REG_EXPAND_SZ) to text, NUL-trimmed.
+pub fn data_to_string(data: &[u8]) -> String {
+    let w: Vec<u16> = data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
+    from_wide(&w)
+}
+
+/// Reads a REG_BINARY. `None` when missing.
+pub fn get_binary(root: Root, key: &str, name: &str) -> Option<Vec<u8>> {
+    enum_values(root, key)?
+        .into_iter()
+        .find(|(n, t, _)| n.eq_ignore_ascii_case(name) && *t == REG_BINARY)
+        .map(|(_, _, d)| d)
+}
+
+/// Writes a REG_BINARY, creating the key if needed.
+pub fn set_binary(root: Root, key: &str, name: &str, data: &[u8]) -> Result<()> {
+    let (k, n) = (wz(key), wz(name));
+    // SAFETY: data pointer valid for its length.
+    let rc = unsafe {
+        RegSetKeyValueW(
+            root.hkey(),
+            k.as_ptr(),
+            n.as_ptr(),
+            REG_BINARY,
+            data.as_ptr().cast(),
+            data.len() as u32,
+        )
+    };
+    ok(rc)
+}
+
 /// Number of values in a key (`None` when it cannot be opened).
 pub fn value_count(root: Root, key: &str) -> Option<u32> {
     let k = wz(key);

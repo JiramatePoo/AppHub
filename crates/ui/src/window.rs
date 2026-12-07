@@ -443,6 +443,10 @@ fn wide(s: &str) -> Vec<u16> {
 
 /// Measures wrapped text height for a width.
 fn text_height(hdc: HDC, font: HFONT, text: &str, width: i32) -> i32 {
+    // Empty text: DrawTextW would get an empty Vec's dangling pointer and read it (crash seen 2026-12-07).
+    if text.is_empty() {
+        return 0;
+    }
     let mut t = wide(text);
     let mut r = RECT {
         left: 0,
@@ -465,6 +469,9 @@ fn text_height(hdc: HDC, font: HFONT, text: &str, width: i32) -> i32 {
 }
 
 fn text_width(hdc: HDC, font: HFONT, text: &str) -> i32 {
+    if text.is_empty() {
+        return 0;
+    }
     let mut t = wide(text);
     let mut r = RECT {
         left: 0,
@@ -487,6 +494,9 @@ fn text_width(hdc: HDC, font: HFONT, text: &str) -> i32 {
 }
 
 fn draw_text(hdc: HDC, font: HFONT, color: u32, text: &str, mut r: RECT, flags: u32) {
+    if text.is_empty() {
+        return;
+    }
     let mut t = wide(text);
     // SAFETY: DC valid; text buffer mutable as DrawTextW may require.
     unsafe {

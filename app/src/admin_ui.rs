@@ -4,6 +4,7 @@ use apphub_apps::AppsPage;
 use apphub_core::log;
 use apphub_core::mode::Page;
 use apphub_maintenance::page::{self as maint, Kind};
+use apphub_startup::StartupPage;
 use apphub_ui::{App, BannerKind, Ctx, Node, Waker};
 use apphub_updates::UpdatesPage;
 
@@ -15,6 +16,7 @@ pub struct AdminUi {
     updates_started: bool,
     apps: AppsPage,
     apps_started: bool,
+    startup: StartupPage,
     waker: Option<Waker>,
 }
 
@@ -28,6 +30,7 @@ impl AdminUi {
             updates_started: false,
             apps: AppsPage::new(true),
             apps_started: false,
+            startup: StartupPage::new(true),
             waker: None,
         }
     }
@@ -35,6 +38,9 @@ impl AdminUi {
 
 impl AdminUi {
     fn ensure_updates(&mut self) {
+        if self.page == Page::Startup && !self.startup.loaded() {
+            self.startup.load();
+        }
         if self.page == Page::Updates
             && !self.updates_started
             && let Some(w) = self.waker
@@ -97,16 +103,7 @@ impl App for AdminUi {
             Page::Maintenance => v.extend(self.maint.nodes()),
             Page::Updates => v.extend(self.updates.nodes()),
             Page::Apps => v.extend(self.apps.nodes()),
-            _ => {
-                v.push(Node::Banner(
-                    BannerKind::Info,
-                    "This window runs with administrator rights. It changes nothing until you click a button here."
-                        .into(),
-                ));
-                v.push(Node::Muted(
-                    "The tools for this page arrive in a later step of the plan (docs/PLAN.md).".into(),
-                ));
-            }
+            Page::Startup => v.extend(self.startup.nodes()),
         }
         v
     }
@@ -123,7 +120,9 @@ impl App for AdminUi {
             Page::Apps => {
                 self.apps.action(id, ctx);
             }
-            _ => {}
+            Page::Startup => {
+                self.startup.action(id);
+            }
         }
     }
 

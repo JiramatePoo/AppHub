@@ -32,8 +32,7 @@ pub fn open(page: Page) -> Result<Opened, OpenError> {
         return Err(OpenError::NotInstalled);
     }
     if !token::admin_protection_on() {
-        let _com = tasks::Com::init();
-        match tasks::run(TASK_ADMIN, page.id()) {
+        match tasks::on_mta(|| tasks::run(TASK_ADMIN, page.id())) {
             Ok(()) => {
                 log::info(&format!("admin: task started for page {}", page.id()));
                 return Ok(Opened::Task);

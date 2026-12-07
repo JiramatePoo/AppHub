@@ -216,6 +216,15 @@ impl UpdatesPage {
             match m {
                 Msg::Loaded(d) => {
                     self.busy = d.wu_pending;
+                    if !d.wu_pending && !self.admin {
+                        // Home shows these counts without calling winget or Windows Update itself.
+                        apphub_home::write_updates_cache(&apphub_home::UpdatesCache {
+                            when: apphub_core::time::now_unix(),
+                            apps: d.apps.len(),
+                            windows: d.wu.len(),
+                            blocks: d.pins.len() + d.wu_hidden.len() + d.excluded.len(),
+                        });
+                    }
                     self.data = Some(*d);
                 }
                 Msg::Done(r) => {
