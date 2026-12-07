@@ -21,6 +21,14 @@ fn main() {
     let nodes: Vec<Node> = h.nodes().into_iter().skip(skip).collect();
     eprintln!("showing {} nodes", nodes.len());
     let measure = Some(std::env::temp_dir().join("home_probe_measure.txt"));
-    apphub_ui::run(Box::new(A(nodes)), RunOptions { class: "HomeProbe", size: (900, 600), show: Show::Normal, measure });
+    apphub_ui::run(
+        Box::new(A(nodes)),
+        RunOptions {
+            class: "HomeProbe",
+            size: (900, 600),
+            show: Show::Normal,
+            measure,
+        },
+    );
     eprintln!("window closed normally");
 }

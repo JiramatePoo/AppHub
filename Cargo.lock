@@ -16,6 +16,7 @@ dependencies = [
  "apphub-ui",
  "apphub-updates",
  "apphub-win",
+ "apphub-winget",
 ]
 
 [[package]]

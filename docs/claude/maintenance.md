@@ -31,3 +31,13 @@ the admin log and the user's eyes.
 User Temp and thumbnails then belong to the hidden admin account's profile; winget pins differ (ADR 0007).
 
 Last verified: 2026-12-07
+
+## Deploy point 3 self-test (2026-12-07, `--selftest`)
+- Drive health via the association: "Samsung SSD 990 PRO ... Healthy, 49 C, wear 0%" (counters work).
+- Drivers policy and version hold: written and removed cleanly, policy key left as found. `PolicyState` showed no change after a
+  WU search for either, so the drivers check is "registry written" only; the version hold is treated as unsupported on this
+  Home PC (`HKLM\SOFTWARE\AppHub\FeatureHoldUnsupported=1`, control hidden).
+- WU hide/unhide by UpdateID: pass (an optional driver update).
+- winget per-user packages fail elevated with 0x8A15007D: the maintenance winget step reports them as "installed for you
+  only" (ADR 0009). Unelevated queue round trip passed (`modules/apps/examples/queue.rs`).
+- Startup: AMDNoiseSuppression off wrote `03`+FILETIME and Settings showed Off; on wrote `02`+zeros.

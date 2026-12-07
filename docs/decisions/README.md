@@ -12,3 +12,4 @@ Nygard format (context, decision, consequences). Supersede, never delete: a repl
 | [0006](0006-startupapproved-format.md) | Undocumented StartupApproved format (risk accepted) | accepted |
 | [0007](0007-admin-task-without-uac-prompt.md) | Admin pages through an on-demand task, Administrator Protection fallback | accepted |
 | [0008](0008-self-update-signed-manifest.md) | Self-update with an Ed25519-signed manifest, manual check | accepted |
+| [0009](0009-apps-queue-in-user-window.md) | Apps queue in the user window (winget refuses per-user packages elevated) | accepted |

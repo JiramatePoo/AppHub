@@ -72,6 +72,7 @@ impl Step for WingetApps {
         }
         let n = queue.len();
         let (mut ok, mut fails, mut changes, mut restart) = (0, Vec::new(), Vec::new(), None);
+        let mut user_only: Vec<String> = Vec::new();
         for (i, r) in queue.iter().enumerate() {
             if ctx.cancelled() {
                 fails.push(format!("{}: skipped (stopped)", r.name));
@@ -115,6 +116,7 @@ impl Step for WingetApps {
                 Outcome::InUse => fails.push(format!("{}: in use, close it and run again", r.name)),
                 Outcome::VersionGone => fails.push(format!("{}: version no longer offered, check again", r.name)),
                 Outcome::HashMismatch => fails.push(format!("{}: installer hash mismatch (not installed)", r.name)),
+                Outcome::UserScope => user_only.push(r.name.clone()),
                 _ => fails.push(format!(
                     "{}: {} ({})",
                     r.name,
@@ -128,7 +130,15 @@ impl Step for WingetApps {
         } else {
             String::new()
         };
-        let msg = format!("{ok} of {n} updated.{skipped}");
+        let user_note = if user_only.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " Installed for you only (update them from Apps in the normal window): {}.",
+                user_only.join(", ")
+            )
+        };
+        let msg = format!("{ok} of {n} updated.{skipped}{user_note}");
         let mut res = if fails.is_empty() {
             StepResult::ok(msg)
         } else {

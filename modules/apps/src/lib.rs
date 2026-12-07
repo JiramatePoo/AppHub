@@ -34,6 +34,7 @@ const ROLLBACK: u32 = 3000;
 const ROLL_TO: u32 = 4000;
 const RETRY: u32 = 5000;
 const SETTINGS_UNINSTALL: u32 = 6000;
+const UPDATE: u32 = 7000;
 const RANGE: u32 = 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,7 +129,7 @@ fn last_line(t: &str) -> String {
 }
 
 /// Runs one queue action; `Err(Some(reason))` with the restart text pauses the queue.
-fn run_action(a: &Action) -> (QState, Option<String>) {
+pub fn run_action(a: &Action) -> (QState, Option<String>) {
     let install = |id: &str, source: &str, version: Option<&str>| -> (QState, Option<String>) {
         let args = match args::install(id, source, version, None) {
             Ok(a) => a,
@@ -159,10 +160,11 @@ fn run_action(a: &Action) -> (QState, Option<String>) {
     let uninstall = |id: &str, source: &str| -> Result<(), String> {
         let args = args::uninstall(id, source).map_err(|e| format!("{e:?}"))?;
         let o = winget_run(&args, 30 * 60)?;
-        if o.code == 0 {
-            Ok(())
-        } else {
-            Err(format!("{} (0x{:08X})", last_line(&o.text), o.code))
+        match o.code {
+            0 => Ok(()),
+            // A user-scope package while elevated: winget refuses (0x8A15007D, verified 2026-12-07).
+            0x8A15_007D => Err("installed for your user only: change it from the normal AppHub window".into()),
+            c => Err(format!("{} (0x{c:08X})", last_line(&o.text))),
         }
     };
     match a {
@@ -449,15 +451,11 @@ impl AppsPage {
                     Some(Ok(r)) if r.is_empty() => v.push(Node::Muted("No results.".into())),
                     Some(Ok(r)) => {
                         for (i, s) in r.iter().enumerate() {
-                            let b = if self.admin {
-                                vec![(
-                                    ADD_RESULT + i as u32,
-                                    "Add to install queue".into(),
-                                    rows::is_safe_id(&s.id),
-                                )]
-                            } else {
-                                vec![]
-                            };
+                            let b = vec![(
+                                ADD_RESULT + i as u32,
+                                "Add to install queue".into(),
+                                rows::is_safe_id(&s.id),
+                            )];
                             v.push(item(format!("{} ({}) {} · {}", s.name, s.id, s.version, s.source), b));
                         }
                     }
@@ -477,11 +475,17 @@ impl AppsPage {
                             };
                             let mut b = Vec::new();
                             if r.managed() {
-                                if self.admin {
-                                    let protected = r.id.eq_ignore_ascii_case("Microsoft.AppInstaller");
-                                    b.push((UNINSTALL + i as u32, "Uninstall".into(), idle && !protected));
-                                    b.push((ROLLBACK + i as u32, "Roll back...".into(), idle && !protected));
+                                let protected = r.id.eq_ignore_ascii_case("Microsoft.AppInstaller");
+                                if !r.available.is_empty() {
+                                    // `winget install` of an installed app upgrades it (verified 2026-12-07, winget 1.29).
+                                    b.push((
+                                        UPDATE + i as u32,
+                                        format!("Update to {}", r.available),
+                                        idle && !protected,
+                                    ));
                                 }
+                                b.push((UNINSTALL + i as u32, "Uninstall".into(), idle && !protected));
+                                b.push((ROLLBACK + i as u32, "Roll back...".into(), idle && !protected));
                             } else {
                                 b.push((SETTINGS_UNINSTALL + i as u32, "Uninstall in Settings".into(), true));
                             }
@@ -561,16 +565,14 @@ impl AppsPage {
                             pin.range.as_deref().map(|r| format!(" {r}")).unwrap_or_default()
                         )));
                     }
-                    if self.admin {
-                        v.push(item(
-                            "".into(),
-                            vec![(SET_ADD, "Add missing apps and pins to the queue".into(), idle)],
-                        ));
-                    }
+                    v.push(item(
+                        "".into(),
+                        vec![(SET_ADD, "Add missing apps and pins to the queue".into(), idle)],
+                    ));
                 }
             }
         }
-        if self.admin {
+        {
             v.push(Node::Header {
                 text: "Install queue".into(),
                 dim: false,
@@ -611,11 +613,12 @@ impl AppsPage {
                     (CLEAR_QUEUE, "Clear finished".into(), !self.running),
                 ],
             ));
-        } else {
-            v.push(Node::Muted(
-                "Installs, uninstalls and roll backs run in the admin window (Open Apps (admin)).".into(),
-            ));
         }
+        v.push(Node::Muted(if self.admin {
+            "Admin window: for apps installed for all users. Apps installed only for you must be changed in the normal window (winget refuses them here).".into()
+        } else {
+            "Apps installed only for you change here without admin rights; installers for all users may show a Windows prompt.".into()
+        }));
         v
     }
 
@@ -674,7 +677,7 @@ impl AppsPage {
                     }
                 }
             }
-            SET_ADD if self.admin => {
+            SET_ADD => {
                 if let Some((_, s)) = self.set.clone() {
                     let installed: Vec<String> = match &self.installed {
                         Some(Ok(l)) => l.iter().map(|r| r.id.to_lowercase()).collect(),
@@ -708,7 +711,7 @@ impl AppsPage {
                     }
                 }
             }
-            RUN_QUEUE if self.admin => {
+            RUN_QUEUE => {
                 let items: Vec<(usize, Action)> = self
                     .queue
                     .iter()
@@ -739,7 +742,7 @@ impl AppsPage {
                 .queue
                 .retain(|q| matches!(q.state, QState::Waiting | QState::Running)),
             _ => {
-                if let Some(i) = idx(ADD_RESULT).filter(|_| self.admin) {
+                if let Some(i) = idx(ADD_RESULT) {
                     if let Some(Ok(r)) = &self.results
                         && let Some(s) = r.get(i).cloned()
                     {
@@ -752,7 +755,20 @@ impl AppsPage {
                             },
                         );
                     }
-                } else if let Some(i) = idx(UNINSTALL).filter(|_| self.admin) {
+                } else if let Some(i) = idx(UPDATE) {
+                    if let Some(Ok(l)) = &self.installed
+                        && let Some(r) = l.get(i).cloned()
+                    {
+                        self.enqueue(
+                            r.name.clone(),
+                            Action::Install {
+                                id: r.id,
+                                source: r.source,
+                                version: None,
+                            },
+                        );
+                    }
+                } else if let Some(i) = idx(UNINSTALL) {
                     if let Some(Ok(l)) = &self.installed
                         && let Some(r) = l.get(i).cloned()
                         && ctx.confirm("Uninstall?", &format!("Uninstall {} ({})?", r.name, r.id))
@@ -765,14 +781,14 @@ impl AppsPage {
                             },
                         );
                     }
-                } else if let Some(i) = idx(ROLLBACK).filter(|_| self.admin) {
+                } else if let Some(i) = idx(ROLLBACK) {
                     if let Some(Ok(l)) = &self.installed
                         && let Some(r) = l.get(i).cloned()
                     {
                         self.versions = Some((r.id.clone(), r.source.clone(), Vec::new()));
                         self.send(Job::Versions(r.id, r.source), "Loading versions");
                     }
-                } else if let Some(j) = idx(ROLL_TO).filter(|_| self.admin) {
+                } else if let Some(j) = idx(ROLL_TO) {
                     if let Some((id, source, vers)) = self.versions.clone() {
                         let current = match &self.installed {
                             Some(Ok(l)) => l

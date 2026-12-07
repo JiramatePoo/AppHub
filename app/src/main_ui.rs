@@ -222,15 +222,21 @@ impl App for MainUi {
             v.push(Node::Banner(*k, m.clone()));
         }
         if let Some(page) = self.admin_page() {
-            v.push(Node::Text(format!(
-                "{} changes need administrator rights. They happen in a separate admin window, which opens without a \
-                 prompt and changes nothing until you click inside it.",
-                page.title()
-            )));
+            v.push(Node::Text(if page == Page::Apps {
+                "Apps installed for you change here. Apps installed for all users can also be changed in the admin \
+                 window, which opens without a prompt and changes nothing until you click inside it."
+                    .to_string()
+            } else {
+                format!(
+                    "{} changes need administrator rights. They happen in a separate admin window, which opens \
+                     without a prompt and changes nothing until you click inside it.",
+                    page.title()
+                )
+            }));
             v.push(Node::Button {
                 id: ACT_OPEN_ADMIN,
                 label: format!("Open {} (admin)", page.title()),
-                primary: true,
+                primary: page != Page::Apps,
                 enabled: true,
             });
             match page {

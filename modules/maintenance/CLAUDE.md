@@ -8,7 +8,8 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - `drive_health.rs`, `crashes.rs` (HKLM `SOFTWARE\AppHub\LastCrashCheckUtc`, migrates the old value), `volume.rs` (Audio).
 - `windows_update.rs` (CbsServicing + DeliveryOptCache / restore_point), never killed.
 - `store.rs` (AppPackages / restore_point): store CLI, MDM scan fallback; `parse_store_output`.
-- `winget_apps.rs` (AppPackages + MsiInstall / restore_point): App Installer last, excluded ids skipped.
+- `winget_apps.rs` (AppPackages + MsiInstall / restore_point): App Installer last, excluded ids skipped,
+  per-user apps (`UserScope`) listed as "installed for you only", not failed (ADR 0009).
 - `defender.rs` (Defender / windows_update): MpCmdRun from the newest Platform folder; threats from WMI.
 - `cleanup.rs` (every 3 days), `do_cache.rs` (DeliveryOptCache, weekly), `dism.rs` (CbsServicing / windows_update, weekly).
 - `util.rs`: `Config` (old defaults, D6 = 10 %), sizes, CIM/round-trip time parsing.

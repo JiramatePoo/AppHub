@@ -1,6 +1,6 @@
 # modules/apps: Apps page
 
-Docs/PLAN.md C5.4. Safe Rust only. `AppsPage` in the user window (view only) and the admin window (queue).
+Docs/PLAN.md C5.4. Safe Rust only. `AppsPage` with the queue in both windows (user window = default; ADR 0009).
 
 ## Files
 - `lib.rs`: tabs Search | Installed | App sets; worker jobs (search, `winget list`, versions, export, queue run);
@@ -14,6 +14,9 @@ Docs/PLAN.md C5.4. Safe Rust only. `AppsPage` in the user window (view only) and
 - `winget import` ignores the `AppHub` key (verified 2026-12-07, winget 1.29): sets work without AppHub.
 - Never `--force` / `--ignore-security-hash` on installs; App Installer cannot be uninstalled or rolled back here.
 - Local-only apps (`ARP\...`, `MSIX\...`, no source) get "Uninstall in Settings" instead.
+- Elevated winget refuses per-user packages (0x8A15007D, `Outcome::UserScope`): change them from the user window.
+- "Update to X" queues `Action::Install` without a version (winget install upgrades an installed app).
+- `examples/queue.rs`: unelevated round trip (jq rollback + pin, fd install/uninstall).
 - Under Administrator Protection, per-user installs from the admin window land in the hidden admin profile (ADR 0007).
 
 Last verified: 2026-12-07

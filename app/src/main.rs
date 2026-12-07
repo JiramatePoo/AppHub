@@ -4,6 +4,8 @@
 
 mod admin_ui;
 mod main_ui;
+#[cfg(debug_assertions)]
+mod selftest;
 
 use apphub_core::install::{self, exit};
 use apphub_core::layout::*;
@@ -39,6 +41,10 @@ fn main() {
         Mode::User { measure } => run_user(measure),
         Mode::Admin(page) => run_admin(page, elevated),
         Mode::Auto => run_auto(elevated),
+        #[cfg(debug_assertions)]
+        Mode::SelfTest => selftest::run(elevated),
+        #[cfg(not(debug_assertions))]
+        Mode::SelfTest => 64,
         Mode::Install => run_install(&exe, elevated),
         Mode::Uninstall => run_uninstall(&exe, elevated),
     };

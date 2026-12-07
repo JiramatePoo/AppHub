@@ -24,6 +24,8 @@ pub enum Outcome {
     SourceError,
     /// Hash mismatch: never bypassed.
     HashMismatch,
+    /// Installed for the user only, while running elevated: winget refuses it here (seen 2026-12-07).
+    UserScope,
     Other,
 }
 
@@ -45,6 +47,7 @@ pub fn classify(code: u32) -> Outcome {
         | 0x8A15_0046 | 0x8A15_004B => Outcome::SourceError,
         // INSTALLER_HASH_MISMATCH.
         0x8A15_0011 => Outcome::HashMismatch,
+        0x8A15_007D => Outcome::UserScope,
         _ => Outcome::Other,
     }
 }
@@ -70,6 +73,11 @@ mod tests {
         assert_eq!(classify(0), Outcome::Ok);
         assert_eq!(classify(0x8A15_0109), Outcome::OkRestart);
         assert_eq!(classify(0x8A15_0068), Outcome::Pinned);
+        assert_eq!(
+            classify(0x8A15_007D),
+            Outcome::UserScope,
+            "uninstall of a user-scope package, elevated"
+        );
         assert_eq!(classify(1), Outcome::Other);
     }
 

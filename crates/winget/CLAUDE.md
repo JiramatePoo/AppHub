@@ -15,7 +15,8 @@ ADR 0005 (+ amendment: CLI only in v1). Safe Rust only. Shared by Apps, Updates 
 - `table.rs`: first table split by header label positions in display width; `None` when labels are missing
   (localized Windows) → `rows::token_rows` fallback for upgrades.
 - `text.rs`: ANSI/spinner/progress clean-up, `char_width` (Thai marks 0, East Asian wide 2).
-- `codes.rs`: exit code → `Outcome` (verified list in the file header).
+- `codes.rs`: exit code → `Outcome` (verified list in the file header). `UserScope` (0x8A15007D): per-user package
+  while elevated; change it from the user window (ADR 0009).
 - `tests/fixtures/`: real captures (winget 1.29.379) + one synthetic upgrade table (README explains).
 
 ## Invariants

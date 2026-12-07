@@ -50,6 +50,8 @@ pub enum Mode {
     Auto,
     Install,
     Uninstall,
+    /// Debug builds only: runs the admin test sequence (needs a UAC-elevated start; never in release builds).
+    SelfTest,
 }
 
 /// Why the command line was refused (logged; never echoed into an elevated action).
@@ -83,6 +85,7 @@ pub fn parse(args: &[String]) -> Result<Mode, Refused> {
         ["--auto"] => Ok(Mode::Auto),
         ["--install"] => Ok(Mode::Install),
         ["--uninstall"] => Ok(Mode::Uninstall),
+        ["--selftest"] if cfg!(debug_assertions) => Ok(Mode::SelfTest),
         _ => Err(Refused::BadArguments(args.iter().take(8).map(|s| clip(s)).collect())),
     }
 }
