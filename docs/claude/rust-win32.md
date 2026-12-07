@@ -53,6 +53,13 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
   with `FileRenameInfoEx` + POSIX semantics (flags 1|2, not in windows-sys) replaces it (`files::write_atomic`, tested).
 - Elevated code listing startup entries must not call `startup::list()` (it reads HKCU and the user's Startup folder):
   `list_machine()`. The old admin window did (fixed with ADR 0011).
+- Animation frames: `SetTimer(16)` gives ~60 fps at best (15.6 ms tick, `WM_TIMER` lowest priority) and looked choppy
+  at 120 Hz. `vsync.rs` waits on `DCompositionWaitForCompositorClock` (runtime lookup, System32 only; Windows 11) or
+  `DwmFlush`; both return at once with the monitor asleep or nothing composed, so a short wait sleeps one period.
+  `DWM_TIMING_INFO.qpcRefreshPeriod` has been seen absurd (Chromium): use `rateRefresh`, sanity-checked. Only one frame
+  message in the queue at a time (`pending` flag), so slow paints drop frames instead of piling up.
+- The exe is ~1 KB under the 1 MB gate (2026-12-07): `OnceLock`, iterator chains and `Duration::from_secs_f64` each
+  cost hundreds of bytes in hot UI code; check the size after every UI change.
 
 ## Build
 - Static CRT through `.cargo/config.toml` (`+crt-static`): needed so the exe runs without the VC++ redistributable.

@@ -160,7 +160,13 @@ References like (C5.2) point to Part C.
   (`runner.rs`) and publish `run\state` (the sign-in window too); update from folder removed. Windows open centered on
   the monitor under the mouse; per-monitor DPI v2 manifest embedded (the exe had none: it was DPI-unaware).
   Exe 1,041,408 B (7 KB under the gate: the next feature must make room). First paint 43 ms, private 4.1 MB.
-  **Pending:** deploy (install/repair or a release) and check every action on the installed copy (ADR 0011 checks).
+  Deployed as v1.1.0 (released and self-updated 2026-12-07). **Pending:** check every action on the installed copy
+  (ADR 0011 checks).
+
+- [x] **Added 2026-12-07 (owner): smoother feel.** Frames paced by the display (`vsync.rs`, 121 frames/s measured at
+  120 Hz; was a 16 ms timer, ~60 fps at best), smooth wheel/keyboard scrolling with the Windows lines-per-notch setting,
+  edge bounce, Page Up/Down/Home/End, draggable scrollbar, press ripples, page fade-in (ADR 0010 amendment).
+  Exe 1,047,552 B (1 KB under the gate: the next feature must make room first).
 
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).

@@ -127,6 +127,38 @@ impl P<'_> {
         }
     }
 
+    /// Press ripple: a circle growing from the press point, clipped to the shape, fading with the press state.
+    fn ripple(&self, s: &State, hit: Hit, r: RECT, radius: i32, content: Argb) {
+        if s.theme.hc {
+            return;
+        }
+        let fade = s
+            .anim
+            .value(Key::Press(hit), if s.pressed == Some(hit) { 1.0 } else { 0.0 });
+        // Fully grown once its spring ended, for as long as the press fades out.
+        let grow = s.anim.value(Key::Ripple(hit), if fade > 0.001 { 1.0 } else { 0.0 });
+        if grow <= 0.001 || fade <= 0.001 {
+            return;
+        }
+        let (cx, cy) = (
+            s.ripple_at.0.clamp(r.left, r.right) as f32,
+            s.ripple_at.1.clamp(r.top, r.bottom) as f32,
+        );
+        // Reach the farthest corner from the press point.
+        let dx = (cx - r.left as f32).max(r.right as f32 - cx);
+        let dy = (cy - r.top as f32).max(r.bottom as f32 - cy);
+        let far = (dx * dx + dy * dy).sqrt();
+        let alpha = 0.14 * fade.clamp(0.0, 1.0);
+        self.g.ripple(
+            tuple(&r),
+            radius,
+            cx,
+            cy,
+            far * grow.clamp(0.0, 1.0),
+            with_alpha(content, alpha),
+        );
+    }
+
     /// Keyboard focus ring (Material Web): 3 dp in secondary, 2 dp outside the shape.
     fn ring(&self, s: &State, r: RECT, radius: i32) {
         let (gap, w) = (s.sc(tk::FOCUS_GAP), s.sc(tk::FOCUS_RING).max(2));
@@ -177,6 +209,11 @@ pub(crate) fn paint(s: &mut State, hdc: HDC, w: i32, h: i32) {
         let from = s.anim.value(Key::Nav, s.nav_shown as f32);
         s.animate(Key::Nav, from, sel as f32, tk::SPATIAL_DEFAULT);
         s.nav_shown = sel;
+        // The new page fades in and slides up a little (Material fade-through, incoming half).
+        if !s.theme.reduce_motion && !s.theme.hc {
+            s.anim.kick(Key::Page, 0.0, 1.0, tk::EFFECTS_SLOW);
+            s.ensure_frames();
+        }
     }
     s.items.clear();
     s.grids.clear();
@@ -215,9 +252,15 @@ pub(crate) fn paint(s: &mut State, hdc: HDC, w: i32, h: i32) {
     s.view_height = pane.bottom - pane.top;
     let x = pane.left + s.sc(tk::PAGE_MARGIN);
     let width = ((pane.right - s.sc(tk::PAGE_MARGIN)) - x).clamp(s.sc(80), s.sc(1000));
-    let start_y = pane.top + s.sc(tk::PAGE_TOP) - s.scroll;
+    let page = s.anim.value(Key::Page, 1.0).clamp(0.0, 1.0);
+    let slide = ((1.0 - page) * s.sc(tk::PAGE_SLIDE) as f32).round() as i32;
+    let bounce = s.anim.value(Key::Overscroll, 0.0).round() as i32;
+    let start_y = pane.top + s.sc(tk::PAGE_TOP) - crate::window::drawn_scroll(s) - bounce + slide;
     let y_end = content(s, &p, x, start_y, width);
     s.content_height = y_end - start_y + s.sc(tk::PAGE_TOP) + s.sc(8);
+    if page < 0.999 {
+        p.g.fill_rect_alpha(tuple(&pane), with_alpha(s.theme.s.surface, 1.0 - page));
+    }
 
     // Text boxes not on this page are hidden (they keep their text for when the page comes back).
     for e in &s.edits {
@@ -233,8 +276,8 @@ pub(crate) fn paint(s: &mut State, hdc: HDC, w: i32, h: i32) {
     // Springs of things no longer on the page.
     let items: Vec<Hit> = s.items.iter().map(|i| i.hit).collect();
     s.anim.retain(|k| match k {
-        Key::Hover(h) | Key::Press(h) => items.contains(h),
-        Key::Nav | Key::Scrollbar => true,
+        Key::Hover(h) | Key::Press(h) | Key::Ripple(h) => items.contains(h),
+        Key::Nav | Key::Scrollbar | Key::Scroll | Key::Overscroll | Key::Page => true,
     });
 }
 
@@ -303,6 +346,7 @@ fn rail(s: &mut State, p: &P, sel: usize, w: i32, h: i32) -> i32 {
             t.s.on_surface_variant
         };
         p.layer(s, shape, sr, content, amount(s, hit, true));
+        p.ripple(s, hit, shape, sr, content);
         let icon = s.app.nav_icon(i);
         let label = s.nav.get(i).cloned().unwrap_or_default();
         if expanded {
@@ -517,6 +561,9 @@ fn button(s: &State, p: &P, r: RECT, hit: Hit, enabled: bool, container: Argb, o
         p.g.stroke_round(tuple(&r), radius, if enabled { on } else { t.disabled(fill) }, 1.0);
     }
     p.layer(s, r, radius, on, amount(s, hit, enabled));
+    if enabled {
+        p.ripple(s, hit, r, radius, on);
+    }
     if focused(s, hit) && enabled {
         p.ring(s, r, radius);
     }
@@ -857,6 +904,7 @@ fn segmented(s: &mut State, p: &P, items: &[(u32, String)], selected: u32, x: i3
         if !t.hc && a > 0.001 {
             p.g.fill_corners(tuple(&r), corners, with_alpha(on, a));
         }
+        p.ripple(s, hit, r, (h / 2).min(s.sc(tk::CORNER_S)), on);
         let mut lx = r.left + pad;
         if on_sel && check > 0 {
             p.icon(s, Icon::Check, false, 20, rect(lx, r.top, lx + s.sc(18), r.bottom), on);
@@ -909,6 +957,7 @@ fn paint_tiles(s: &mut State, p: &P, tiles: &[Tile], x: i32, y: i32, width: i32)
             .anim
             .value(Key::Hover(hit), if s.hover == Some(hit) { 1.0 } else { 0.0 });
         p.layer(s, rc, radius, t.s.on_surface, amount(s, hit, true));
+        p.ripple(s, hit, rc, radius, t.s.on_surface);
         if focused(s, hit) {
             p.ring(s, rc, radius);
         }
@@ -962,9 +1011,10 @@ fn paint_tiles(s: &mut State, p: &P, tiles: &[Tile], x: i32, y: i32, width: i32)
 }
 
 /// Thin scrollbar at the pane's right edge; fades in while scrolling.
-fn scrollbar(s: &State, p: &P, pane: RECT) {
+fn scrollbar(s: &mut State, p: &P, pane: RECT) {
     let h = pane.bottom - pane.top;
     if s.content_height <= h {
+        s.scrollbar = None;
         return;
     }
     let a = if s.theme.hc {
@@ -972,15 +1022,25 @@ fn scrollbar(s: &State, p: &P, pane: RECT) {
     } else {
         s.anim.value(Key::Scrollbar, 0.0).clamp(0.0, 1.0)
     };
-    if a < 0.01 {
-        return;
-    }
     let m = s.sc(8);
     let track = h - 2 * m;
     let thumb = (track * h / s.content_height.max(1)).max(s.sc(32));
     let max = (s.content_height - h).max(1);
-    let ty = pane.top + m + (track - thumb) * s.scroll.clamp(0, max) / max;
+    let ty = pane.top + m + (track - thumb) * crate::window::drawn_scroll(s).clamp(0, max) / max;
     let w = s.sc(tk::SCROLL_W);
+    // Grab area for dragging (also while the thumb is faded out: hovering there shows it).
+    s.scrollbar = Some((
+        pane.right - m / 2 - w,
+        pane.top + m,
+        pane.right - m / 2,
+        pane.top + m + track,
+        thumb,
+    ));
+    if a < 0.01 {
+        return;
+    }
+    // Wider while dragged or hovered (desktop scrollbars grow under the pointer).
+    let w = if a > 0.99 { w + s.sc(2) } else { w };
     let r = rect(pane.right - m / 2 - w, ty, pane.right - m / 2, ty + thumb);
     p.g.fill_round(tuple(&r), w / 2, with_alpha(s.theme.s.on_surface_variant, 0.7 * a));
 }

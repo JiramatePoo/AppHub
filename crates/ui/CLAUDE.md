@@ -8,7 +8,7 @@ as `Vec<Node>` and gets callbacks through `App`.
 - `window.rs`: `run(app, RunOptions)` (window centered on the work area of the monitor under the mouse, size clamped),
   `State`, message loop, mouse/keyboard focus (Tab, Enter/Space, grid arrows, nav Up/Down, menu key, Esc closes),
   owner-drawn context menu, theme-change messages (debounced into `WM_LOOK`, also re-read
-  on `WM_ACTIVATE`), animation clock (timer 2 at 16 ms, runs only while something moves), kept back buffer, `--measure`,
+  on `WM_ACTIVATE`), smooth scrolling (`scroll_to`: spring + edge bounce, wheel/PgUp/PgDn/Home/End, thumb drag), press ripples, kept back buffer, `--measure`,
   `APPHUB_TEST_DPI` / `APPHUB_FRAME_STATS` (debug only).
 - `paint.rs`: layout + painting per frame: nav rail (expanded >= 840 dp, else collapsed), rounded content pane, every
   `Node` component, state layers, focus rings, wavy progress, scrollbar.
@@ -16,6 +16,8 @@ as `Vec<Node>` and gets callbacks through `App`.
 - `math.rs`: own `ln/exp/pow/sin_cos/atan2` (the CRT versions cost ~45 KB of exe).
 - `system.rs`: `Look` (light/dark DWORD, DWM accent, high contrast, animations, Remote Desktop), caption tint,
   `APPHUB_TEST_LOOK/ACCENT/MOTION` (debug only). `theme.rs`: runtime `Theme` + disabled/state-layer blends.
+- `vsync.rs`: `FrameClock`, a thread posting `WM_FRAME` once per display refresh (compositor clock, else `DwmFlush`)
+  while something moves; dropped when everything rests.
 - `tokens.rs`: shapes, spacing, type roles, springs, component sizes. `motion.rs`: `Spring`, `Anim<Key>`.
 - `fonts.rs`: type-scale fonts (Segoe UI Variable, fallback Segoe UI) + icon fonts. `icons.rs`: `Icon` code points,
   embedded Material Symbols subsets (`assets/`, regenerate with `tools/icons/subset.py`).
@@ -28,7 +30,7 @@ as `Vec<Node>` and gets callbacks through `App`.
 - No per-frame GDI object without its delete; big areas via GDI fills, not antialiased GDI+ fills (ms per frame).
 - A GDI+ `Graphics` restores the DC state on delete: set/clear DC clips around its lifetime (see `paint::paint`).
 - Page content is cached (`State::nodes`); `dirty` is set after every app callback / text change.
-- Animated values are dp or 0..1, never pixels; reduced motion = `Anim::to(.., instant)`.
+- Animated values are dp or 0..1, except `Key::Scroll`/`Overscroll` (pixels: cancelled on DPI change); reduced motion = `Anim::to(.., instant)`.
 - Sizes are 96-DPI dp scaled with `sc()`. The process is per-monitor DPI v2 through `app/AppHub.manifest`
   (embedded by `app/build.rs`); without it Windows would stretch the window. `State` lives in `GWLP_USERDATA`, freed in `WM_NCDESTROY`.
 

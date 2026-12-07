@@ -172,7 +172,8 @@ const WM_LOOK: u32 = WM_APP + 2;
 const WM_DWMCOLORIZATIONCOLORCHANGED: u32 = 0x0320;
 const WM_THEMECHANGED: u32 = 0x031A;
 const TIMER_MEASURE: usize = 1;
-const TIMER_FRAME: usize = 2;
+/// One frame of animation, posted by the vsync clock (`vsync.rs`) once per display refresh while something moves.
+const WM_FRAME: u32 = WM_APP + 3;
 
 /// What a window shows and how it reacts. Pages are rebuilt after every callback.
 pub trait App {
@@ -245,6 +246,14 @@ pub(crate) enum Key {
     /// Navigation indicator position (in items).
     Nav,
     Scrollbar,
+    /// Rendered scroll position (px), springing toward `State::scroll`.
+    Scroll,
+    /// Edge bounce offset (px) after scrolling past the top or bottom.
+    Overscroll,
+    /// New page fade-in (0..1).
+    Page,
+    /// Ripple growth (0..1) on the pressed item.
+    Ripple(Hit),
 }
 
 pub(crate) struct Item {
@@ -287,7 +296,14 @@ pub(crate) struct State {
     pub pressed: Option<Hit>,
     /// Keyboard cues: focus rings show only after keyboard use (or always in high contrast).
     pub cues: bool,
+    /// Scroll target (px); the drawn position springs toward it (`Key::Scroll`).
     pub scroll: i32,
+    /// Where the last press started (ripple origin).
+    pub ripple_at: (i32, i32),
+    /// Scrollbar track as drawn: (left, top, right, bottom, thumb height), for dragging.
+    pub scrollbar: Option<(i32, i32, i32, i32, i32)>,
+    /// Dragging the scrollbar: (mouse y at the start, scroll at the start).
+    drag: Option<(i32, i32)>,
     pub content_height: i32,
     pub view_height: i32,
     tracking: bool,
@@ -297,7 +313,7 @@ pub(crate) struct State {
     pub nav_shown: usize,
     /// Set by paint while something needs frames without a spring (wavy progress).
     pub wants_frames: bool,
-    frames: bool,
+    frames: Option<crate::vsync::FrameClock>,
     last_tick: Instant,
     pub clock: Instant,
     /// Scrollbar fades out after this moment.
@@ -326,20 +342,15 @@ impl State {
     }
 
     pub fn ensure_frames(&mut self) {
-        if !self.frames && !self.hwnd.is_null() {
-            // SAFETY: valid window; the timer is killed when nothing moves.
-            unsafe { SetTimer(self.hwnd, TIMER_FRAME, 16, None) };
-            self.frames = true;
+        if self.frames.is_none() && !self.hwnd.is_null() {
+            // Frames at the display's refresh rate until nothing moves (then the clock is dropped).
+            self.frames = Some(crate::vsync::FrameClock::start(self.hwnd, WM_FRAME));
             self.last_tick = Instant::now();
         }
     }
 
     fn stop_frames(&mut self) {
-        if self.frames {
-            // SAFETY: valid window.
-            unsafe { KillTimer(self.hwnd, TIMER_FRAME) };
-            self.frames = false;
-        }
+        self.frames = None;
     }
 
     fn rebuild_brushes(&mut self) {
@@ -419,6 +430,9 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             pressed: None,
             cues: false,
             scroll: 0,
+            ripple_at: (0, 0),
+            scrollbar: None,
+            drag: None,
             content_height: 0,
             view_height: 0,
             tracking: false,
@@ -426,7 +440,7 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             anim: Anim::default(),
             nav_shown: 0,
             wants_frames: false,
-            frames: false,
+            frames: None,
             last_tick: now,
             clock: now,
             scroll_hide_at: None,
@@ -559,6 +573,8 @@ fn activate(hwnd: HWND, s: &mut State, hit: Hit) {
     match hit {
         Hit::Nav(i) => {
             s.scroll = 0;
+            s.anim.cancel(Key::Scroll);
+            s.anim.cancel(Key::Overscroll);
             s.focus = Some(Hit::Nav(i));
             s.app.select(i, &mut ctx);
         }
@@ -624,23 +640,68 @@ fn show_scrollbar(s: &mut State) {
     s.ensure_frames();
 }
 
+/// The scroll position as drawn (springing toward the target).
+pub(crate) fn drawn_scroll(s: &State) -> i32 {
+    s.anim.value(Key::Scroll, s.scroll as f32).round() as i32
+}
+
+/// Scrolls to `target` (px), smoothly unless `instant`. Past the top or bottom, the content bounces at the edge
+/// (Android 12+ overscroll) instead of stopping dead.
+fn scroll_to(s: &mut State, target: i32, instant: bool) {
+    let max = (s.content_height - s.view_height).max(0);
+    let clamped = target.clamp(0, max);
+    let excess = target - clamped;
+    let from = s.anim.value(Key::Scroll, s.scroll as f32);
+    if clamped != s.scroll {
+        s.scroll = clamped;
+        if instant {
+            s.anim.cancel(Key::Scroll);
+        } else {
+            s.animate(Key::Scroll, from, clamped as f32, tokens::SCROLL);
+        }
+        show_scrollbar(s);
+    }
+    if excess != 0 && !instant && !s.theme.reduce_motion && max > 0 {
+        let lim = s.sc(tokens::OVERSCROLL_MAX) as f32;
+        let cur = s.anim.value(Key::Overscroll, 0.0);
+        let kick = (cur + excess as f32 * 0.35).clamp(-lim, lim);
+        s.anim.kick(Key::Overscroll, kick, 0.0, tokens::OVERSCROLL);
+        s.ensure_frames();
+    }
+}
+
 /// Scrolls so the focused item is fully visible.
 fn reveal(hwnd: HWND, s: &mut State, hit: Hit) {
     if let Some(it) = s.items.iter().find(|i| i.hit == hit) {
         let margin = s.sc(12);
         let (top, bottom) = (it.rect.top, it.rect.bottom);
-        let old = s.scroll;
+        let base = drawn_scroll(s);
         if top < margin && !matches!(hit, Hit::Nav(_)) {
-            s.scroll = (s.scroll - (margin - top)).max(0);
+            scroll_to(s, base - (margin - top), false);
         } else if bottom > s.view_height - margin && !matches!(hit, Hit::Nav(_)) {
-            s.scroll += bottom - (s.view_height - margin);
-        }
-        if s.scroll != old {
-            show_scrollbar(s);
+            scroll_to(s, base + bottom - (s.view_height - margin), false);
         }
     }
     // SAFETY: valid window.
     unsafe { InvalidateRect(hwnd, std::ptr::null(), 0) };
+}
+
+/// Lines Windows scrolls per wheel notch (Settings > Mouse); "one screen at a time" = a page.
+fn wheel_lines() -> Option<u32> {
+    let mut n = 3u32;
+    // SAFETY: out-parameter sized as the API requires.
+    let ok = unsafe { SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, (&mut n as *mut u32).cast(), 0) } != 0;
+    match (ok, n) {
+        (false, _) => Some(3),
+        (true, u32::MAX) => None,
+        (true, n) => Some(n.min(100)),
+    }
+}
+
+/// The mouse is over the scrollbar's grab area.
+fn on_scrollbar(s: &State, x: i32, y: i32) -> bool {
+    s.scrollbar
+        .is_some_and(|(l, t, r, b, _)| x >= l - s.sc(8) && x < r + s.sc(4) && y >= t && y < b)
 }
 
 fn set_hover(s: &mut State, h: Option<Hit>) {
@@ -912,8 +973,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 0
             }
             WM_ERASEBKGND => 1,
-            WM_TIMER if wp == TIMER_FRAME => {
+            WM_FRAME => {
+                if let Some(c) = &s.frames {
+                    c.frame_taken();
+                }
                 on_frame(hwnd, s);
+                // Paint now, not when the queue is empty: the frame belongs to this refresh.
+                UpdateWindow(hwnd);
                 0
             }
             WM_TIMER if wp == TIMER_MEASURE => {
@@ -976,6 +1042,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             WM_DPICHANGED => {
                 s.dpi = (wp & 0xFFFF) as u32;
                 s.fonts = Fonts::new(s.dpi);
+                // Scroll springs hold pixels of the old DPI: jump to the target instead.
+                s.anim.cancel(Key::Scroll);
+                s.anim.cancel(Key::Overscroll);
                 let r = &*(lp as *const RECT);
                 SetWindowPos(
                     hwnd,
@@ -1009,6 +1078,18 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     s.tracking = true;
                 }
                 let (x, y) = lparam_point(lp);
+                if let (Some((y0, s0)), Some((_, t, _, b, thumb))) = (s.drag, s.scrollbar) {
+                    // Dragging the thumb: the page follows the mouse directly.
+                    let max = (s.content_height - s.view_height).max(0);
+                    let track = (b - t - thumb).max(1);
+                    scroll_to(s, s0 + (y - y0) * max / track, true);
+                    show_scrollbar(s);
+                    InvalidateRect(hwnd, std::ptr::null(), 0);
+                    return 0;
+                }
+                if on_scrollbar(s, x, y) {
+                    show_scrollbar(s);
+                }
                 let h = hit_at(s, x, y);
                 if h != s.hover {
                     set_hover(s, h);
@@ -1028,10 +1109,23 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             WM_LBUTTONDOWN => {
                 let (x, y) = lparam_point(lp);
                 s.cues = false;
+                if on_scrollbar(s, x, y) {
+                    s.drag = Some((y, drawn_scroll(s)));
+                    SetCapture(hwnd);
+                    return 0;
+                }
                 s.pressed = hit_at(s, x, y);
                 if let Some(p) = s.pressed {
                     s.focus = Some(p);
                     s.animate(Key::Press(p), 0.0, 1.0, tokens::SPATIAL_FAST);
+                    // Ripple from the press point (instant fill when animations are off).
+                    s.ripple_at = (x, y);
+                    if s.theme.reduce_motion {
+                        s.anim.cancel(Key::Ripple(p));
+                    } else {
+                        s.anim.kick(Key::Ripple(p), 0.0, 1.0, tokens::RIPPLE);
+                        s.ensure_frames();
+                    }
                     SetCapture(hwnd);
                 }
                 InvalidateRect(hwnd, std::ptr::null(), 0);
@@ -1039,6 +1133,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             WM_LBUTTONUP => {
                 let (x, y) = lparam_point(lp);
+                if s.drag.take().is_some() {
+                    ReleaseCapture();
+                    return 0;
+                }
                 let pressed = s.pressed.take();
                 ReleaseCapture();
                 if let Some(p) = pressed {
@@ -1066,13 +1164,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 0
             }
             WM_MOUSEWHEEL => {
+                // 120 per notch from a mouse wheel; precision touchpads send smaller steps (and their own inertia).
                 let delta = ((wp >> 16) & 0xFFFF) as i16 as i32;
-                let max = (s.content_height - s.view_height).max(0);
-                let old = s.scroll;
-                s.scroll = (s.scroll - delta * s.sc(59) / 120).clamp(0, max);
-                if s.scroll != old {
-                    show_scrollbar(s);
-                }
+                let px = match wheel_lines() {
+                    Some(lines) => delta * lines as i32 * s.sc(20) / 120,
+                    None => delta * (s.view_height * 9 / 10) / 120,
+                };
+                scroll_to(s, s.scroll - px, false);
                 InvalidateRect(hwnd, std::ptr::null(), 0);
                 0
             }
@@ -1134,6 +1232,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                             let hit = Hit::Tile(g.ids[n]);
                             s.focus = Some(hit);
                             reveal(hwnd, s, hit);
+                        } else if (k == VK_HOME || k == VK_END) && in_grid(s, s.focus).is_none() {
+                            let end = (s.content_height - s.view_height).max(0);
+                            scroll_to(s, if k == VK_END { end } else { 0 }, false);
                         } else if k == VK_UP || k == VK_DOWN {
                             let n = s.nav.len();
                             if n > 0 {
@@ -1148,6 +1249,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                                 }
                             }
                         }
+                    }
+                    k if k == VK_PRIOR || k == VK_NEXT => {
+                        let page = s.view_height * 9 / 10;
+                        let base = s.scroll;
+                        scroll_to(s, if k == VK_NEXT { base + page } else { base - page }, false);
                     }
                     k if k == VK_ESCAPE => {
                         PostMessageW(hwnd, WM_CLOSE, 0, 0);

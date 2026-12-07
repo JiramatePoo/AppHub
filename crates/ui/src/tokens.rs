@@ -85,6 +85,29 @@ pub const EFFECTS_DEFAULT: SpringSpec = SpringSpec {
     damping: 1.0,
     stiffness: 1600.0,
 };
+pub const EFFECTS_SLOW: SpringSpec = SpringSpec {
+    damping: 1.0,
+    stiffness: 800.0,
+};
+/// Wheel and keyboard scrolling: critically damped, settles in about 200 ms (smooth, never overshoots).
+pub const SCROLL: SpringSpec = SpringSpec {
+    damping: 1.0,
+    stiffness: 900.0,
+};
+/// Edge bounce after scrolling past the top or bottom (Android 12+ stretch), slightly bouncy.
+pub const OVERSCROLL: SpringSpec = SpringSpec {
+    damping: 0.75,
+    stiffness: 420.0,
+};
+/// Ripple growth from the press point (ripple fades with the press state).
+pub const RIPPLE: SpringSpec = SpringSpec {
+    damping: 1.0,
+    stiffness: 260.0,
+};
+/// Most the content moves at an edge bounce (dp).
+pub const OVERSCROLL_MAX: i32 = 48;
+/// New page slides up this far while it fades in (dp).
+pub const PAGE_SLIDE: i32 = 20;
 
 /// Text roles of the M3 type scale, mapped to Segoe UI Variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -14,6 +14,7 @@ mod paint;
 mod system;
 mod theme;
 mod tokens;
+mod vsync;
 mod window;
 
 pub use icons::Icon;

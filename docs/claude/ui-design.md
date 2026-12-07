@@ -72,6 +72,15 @@ State layer = content color at hover 8 %, focus 10 %, pressed 10 %, dragged 16 %
 | Spatial (position, size, shape) | 0.6 / 800 | 0.8 / 380 | 0.8 / 200 |
 | Effects (color, opacity) | 1.0 / 3800 | 1.0 / 1600 | 1.0 / 800 |
 
+| Scroll (wheel, keys, reveal) | 1.0 / 900, critically damped |
+| Overscroll bounce | 0.75 / 420, at most 48 dp, 35 % of the excess |
+| Ripple growth | 1.0 / 260, from the press point to the farthest corner, 14 % content color, fades with the press |
+| Page fade-in | effects slow, 0 to 1, slides up 20 dp |
+
+Frames follow the display refresh (`vsync.rs`: compositor clock, else `DwmFlush`), not a timer. Wheel distance uses the
+Windows setting (lines per notch x 20 dp; "one screen" = 90 % of the view). Page Up/Down scroll 90 %, Home/End go to the
+ends outside tile grids. The scrollbar thumb can be dragged (grab area 8 dp left of it) and grows 2 dp while shown.
+
 No motion when `SPI_GETCLIENTAREAANIMATION` is off or in a Remote Desktop session: values jump to their end.
 
 ## Components
@@ -88,7 +97,7 @@ No motion when `SPI_GETCLIENTAREAANIMATION` is off or in a Remote Desktop sessio
 | Progress | 4 dp track + 4 dp gap + 4 dp stop dot; wavy (amplitude 3, wavelength 40) while running without a percentage |
 | Tiles | plate corner 23 % of the icon, state layers, ≤ 2 dp spring lift on hover |
 | Menu | owner-drawn items 44 tall on surfaceContainer, labelLarge, hover layer (square system menu frame) |
-| Scrollbar | 4 dp thumb, outline color, fades in while scrolling and 1 s after |
+| Scrollbar | 4 dp thumb (6 while shown), outline color, fades in while scrolling or hovered and 1 s after; draggable |
 
 ## Layout and performance
 - Window background (caption tinted to match) = surfaceContainer; content pane = surface, corner 24, 8 dp from the right

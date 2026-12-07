@@ -103,6 +103,29 @@ impl<K: PartialEq + Copy> Anim<K> {
         }
     }
 
+    /// Jumps `key` to `value` (keeping its velocity) and lets it spring to `target` (overscroll bounce, ripple start).
+    pub fn kick(&mut self, key: K, value: f32, target: f32, spec: SpringSpec) {
+        if !value.is_finite() {
+            return;
+        }
+        match self.items.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, s)) => {
+                s.value = value;
+                s.to(target, spec);
+            }
+            None => {
+                let mut s = Spring::new(value);
+                s.to(target, spec);
+                self.items.push((key, s));
+            }
+        }
+    }
+
+    /// Stops animating `key` (its value is then the caller's resting value).
+    pub fn cancel(&mut self, key: K) {
+        self.items.retain(|(k, _)| *k != key);
+    }
+
     /// Advances everything; finished springs are dropped. Returns true while anything moves.
     pub fn step(&mut self, dt: f32) -> bool {
         self.items.retain_mut(|(_, s)| s.step(dt));
