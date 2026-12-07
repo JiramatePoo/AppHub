@@ -1,0 +1,2 @@
+No installed package found matching input criteria.
+1 package(s) have pins that prevent upgrade. Use the 'winget pin' command to view and edit pins. Using the '--include-pinned' argument may show more results.

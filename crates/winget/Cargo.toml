@@ -1,10 +1,13 @@
 [package]
 name = "apphub-winget"
-description = "One winget adapter (CLI table parser + COM) shared by apps, updates and maintenance (Step 5)."
+description = "One winget adapter (CLI): table parser tested on captured outputs, exit codes, argument builders, runner."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[dependencies]
+apphub-win.workspace = true
 
 [lints]
 workspace = true

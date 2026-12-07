@@ -16,6 +16,7 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - `process.rs`: UAC relaunch (`run_elevated_and_wait`, `start_elevated`), `spawn`, `shell_open` (ShellExecute: App
   Execution Aliases like `wt.exe`, folders), find/stop running copies (skips own parent), `quote_arg`.
 - `dialog.rs`: folder picker (IFileOpenDialog).
+- `package.rs`: files inside MSIX packages by family (`winget_exe()`), newest version, only under WindowsApps.
 - `files.rs`: replace/move, delete-on-reboot.
 - `tasks.rs`: Task Scheduler COM (root folder): register from XML, run with `$(Arg0)`, enable, delete. `Com` guard.
 - `shortcut.rs`: `.lnk` via IShellLinkW.

@@ -74,6 +74,9 @@ dependencies = [
 [[package]]
 name = "apphub-winget"
 version = "0.1.0"
+dependencies = [
+ "apphub-win",
+]
 
 [[package]]
 name = "proc-macro2"

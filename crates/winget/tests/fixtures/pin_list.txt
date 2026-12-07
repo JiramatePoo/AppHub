@@ -1,0 +1,12 @@
+Name              Id                     Version       Source Pin type Pinned version
+-------------------------------------------------------------------------------------
+Unity 6000.3.27f2 Unity.Unity.2020       6000.3.27f2   winget Blocking 
+Node.js           OpenJS.NodeJS.LTS      24.22.3       winget Gating   24.*
+Unity Hub         Unity.UnityHub         > 4.0.2.65535 winget Pinning  
+Microsoft Edge    Microsoft.Edge         158.0.4370.61 winget Pinning  
+Steam             Valve.Steam            2.10.91.91    winget Pinning  
+App Installer     Microsoft.AppInstaller 1.29.379.0    winget Blocking 
+Unity 2022        Unity.Unity.2022                     winget Blocking 
+Unity 6000        Unity.Unity.6000                     winget Blocking 
+Unity 2021        Unity.Unity.2021                     winget Blocking 
+Unity 2023        Unity.Unity.2023                     winget Blocking 

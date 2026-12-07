@@ -1,0 +1,14 @@
+Name                       Id                           Version       Available     Source
+------------------------------------------------------------------------------------------
+Git                        Git.Git                      2.56.0        2.56.1        winget
+เกมส์ทดสอบ                  Thai.Game                    1.0           1.1           winget
+Microsoft Visual C++ 2015… Microsoft.VCRedist.2015+.x64 > 14.38.33130 14.44.35211.0 winget
+Windows Terminal           9N0DX20HK701                 1.25.3131.0   1.26.1000.0   msstore
+Some App                   Vendor.SomeApp               Unknown       2.0           winget
+Cut Off                    Vendor.VeryLongIdThatGetsC…  1.0           2.0           winget
+6 upgrades available.
+
+The following packages have an upgrade available, but require explicit targeting for upgrade:
+Name         Id            Version Available Source
+---------------------------------------------------
+Pinned Thing Vendor.Pinned 1.0     2.0       winget

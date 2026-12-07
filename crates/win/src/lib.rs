@@ -7,6 +7,7 @@ pub mod dialog;
 pub mod env;
 pub mod files;
 pub mod instance;
+pub mod package;
 pub mod paths;
 pub mod process;
 pub mod reg;
