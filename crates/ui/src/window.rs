@@ -348,6 +348,9 @@ pub(crate) struct State {
     pub clock: Instant,
     /// Scrollbar fades out after this moment.
     pub scroll_hide_at: Option<Instant>,
+    /// Elastic edge: how far the wheel has pulled past the top (< 0) or bottom (> 0), in pixels, and when it lets go.
+    pull: f32,
+    pull_release_at: Option<Instant>,
     menu_labels: Vec<String>,
     /// Command shown with a check mark in the open menu (sort menus).
     menu_checked: Option<u32>,
@@ -501,6 +504,8 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             last_tick: now,
             clock: now,
             scroll_hide_at: None,
+            pull: 0.0,
+            pull_release_at: None,
             menu_labels: Vec::new(),
             menu_checked: None,
             sort_menus: Vec::new(),
@@ -729,8 +734,19 @@ pub(crate) fn drawn_scroll(s: &State) -> i32 {
     s.anim.value(Key::Scroll, s.scroll as f32).round() as i32
 }
 
-/// Scrolls to `target` (px), smoothly unless `instant`. Past the top or bottom, the content bounces at the edge
-/// (Android 12+ overscroll) instead of stopping dead.
+/// Rubber-band offset for a pull of `x` px with limit `d` (UIScrollView's curve, c = 0.55): grows ever slower and
+/// never passes `d`.
+pub(crate) fn rubber_band(x: f32, d: f32) -> f32 {
+    if d <= 0.0 || !x.is_finite() {
+        return 0.0;
+    }
+    let a = x.abs();
+    (1.0 - 1.0 / (a * 0.55 / d + 1.0)) * d * x.signum()
+}
+
+/// Scrolls to `target` (px), smoothly unless `instant`. Past the top or bottom the content stretches elastically:
+/// each wheel step adds to a pull the content follows with growing resistance (no jumps), and it springs back once
+/// the wheel stops (`on_frame`).
 fn scroll_to(s: &mut State, target: i32, instant: bool) {
     let max = (s.content_height - s.view_height).max(0);
     let clamped = target.clamp(0, max);
@@ -747,10 +763,27 @@ fn scroll_to(s: &mut State, target: i32, instant: bool) {
     }
     if excess != 0 && !instant && !s.theme.reduce_motion && max > 0 {
         let lim = s.sc(tokens::OVERSCROLL_MAX) as f32;
+        // A pull the other way first lets go of the old one.
+        if s.pull != 0.0 && s.pull.signum() != (excess as f32).signum() {
+            s.pull = 0.0;
+        }
+        s.pull = (s.pull + excess as f32).clamp(-lim * 20.0, lim * 20.0);
         let cur = s.anim.value(Key::Overscroll, 0.0);
-        let kick = (cur + excess as f32 * 0.35).clamp(-lim, lim);
-        s.anim.kick(Key::Overscroll, kick, 0.0, tokens::OVERSCROLL);
-        s.ensure_frames();
+        s.animate(Key::Overscroll, cur, rubber_band(s.pull, lim), tokens::SCROLL);
+        s.pull_release_at = Some(Instant::now() + std::time::Duration::from_millis(120));
+    } else if s.pull != 0.0 && excess == 0 && !instant {
+        // Scrolled back into the content: let go at once.
+        release_pull(s);
+    }
+}
+
+/// Lets the elastic edge spring back.
+fn release_pull(s: &mut State) {
+    s.pull = 0.0;
+    s.pull_release_at = None;
+    let cur = s.anim.value(Key::Overscroll, 0.0);
+    if cur != 0.0 {
+        s.animate(Key::Overscroll, cur, 0.0, tokens::OVERSCROLL);
     }
 }
 
@@ -1063,6 +1096,9 @@ fn on_frame(hwnd: HWND, s: &mut State) {
     let dt = now.duration_since(s.last_tick).as_secs_f32();
     s.last_tick = now;
     let moving = s.anim.step(dt);
+    if s.pull_release_at.is_some_and(|at| now >= at) {
+        release_pull(s);
+    }
     if let Some(at) = s.scroll_hide_at
         && now >= at
     {
@@ -1072,7 +1108,7 @@ fn on_frame(hwnd: HWND, s: &mut State) {
     }
     // SAFETY: valid window.
     unsafe { InvalidateRect(hwnd, std::ptr::null(), 0) };
-    if !moving && !s.anim.active() && !s.wants_frames && s.scroll_hide_at.is_none() {
+    if !moving && !s.anim.active() && !s.wants_frames && s.scroll_hide_at.is_none() && s.pull_release_at.is_none() {
         s.stop_frames();
     }
 }
@@ -1523,6 +1559,19 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rubber_band_resists_and_is_bounded() {
+        let d = 48.0;
+        assert_eq!(rubber_band(0.0, d), 0.0);
+        let (a, b, c) = (rubber_band(40.0, d), rubber_band(80.0, d), rubber_band(4000.0, d));
+        assert!(a > 0.0 && b > a && c > b && c < d, "{a} {b} {c}");
+        // Each extra step moves it less (resistance).
+        assert!(b - a < a);
+        assert_eq!(rubber_band(-40.0, d), -a);
+        assert_eq!(rubber_band(f32::NAN, d), 0.0);
+        assert_eq!(rubber_band(10.0, 0.0), 0.0);
+    }
 
     #[test]
     fn first_key_selects_first_tile() {

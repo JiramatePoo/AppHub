@@ -73,7 +73,7 @@ State layer = content color at hover 8 %, focus 10 %, pressed 10 %, dragged 16 %
 | Effects (color, opacity) | 1.0 / 3800 | 1.0 / 1600 | 1.0 / 800 |
 
 | Scroll (wheel, keys, reveal) | 1.0 / 900, critically damped |
-| Overscroll bounce | 0.75 / 420, at most 48 dp, 35 % of the excess |
+| Elastic edge | wheel past the end adds to a pull; offset = rubber band (1 - 1/(x·0.55/48 + 1))·48 dp, followed on the scroll spring; 120 ms after the last step it springs back on 0.9 / 320; scrolling back lets go at once (each step used to jump the offset: stutter) |
 | Ripple growth | 1.0 / 260, from the press point to the farthest corner, 14 % content color, fades with the press |
 | Page fade-in | effects slow, 0 to 1, slides up 20 dp |
 

@@ -94,10 +94,10 @@ pub const SCROLL: SpringSpec = SpringSpec {
     damping: 1.0,
     stiffness: 900.0,
 };
-/// Edge bounce after scrolling past the top or bottom (Android 12+ stretch), slightly bouncy.
+/// Elastic edge springing back after the wheel stops: one soft settle, no wobble.
 pub const OVERSCROLL: SpringSpec = SpringSpec {
-    damping: 0.75,
-    stiffness: 420.0,
+    damping: 0.9,
+    stiffness: 320.0,
 };
 /// Ripple growth from the press point (ripple fades with the press state).
 pub const RIPPLE: SpringSpec = SpringSpec {
