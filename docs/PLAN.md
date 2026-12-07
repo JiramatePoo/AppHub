@@ -1,6 +1,6 @@
 # Plan: AppHub, one lightweight Windows 11 app (full rewrite), single-session runbook
 
-Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-2 done; Part A answered 2026-12-07. Next: Step 3 (launcher).**
+Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-3 done; Part A answered 2026-12-07. Next: Step 4 (engine).**
 Goal of this layout: one Claude Code session builds everything from Step 1 to Step 14 without stopping for decisions.
 All decisions and approvals are collected in **Part A** at the start; Part B is the ordered runbook; Part C is reference.
 
@@ -94,7 +94,7 @@ References like (C5.2) point to Part C.
   the page-id allow-list (C3.3)); elevated environment rebuild (C3.3); single instance per mode.
   *Done when:* **deploy point 1** (UAC): installed, Start menu opens the window, AppHub Admin task opens an empty admin page with no prompt,
   an unknown page id is refused and logged.
-- [ ] **Step 3. Launcher** (C5.1), full parity with `claude-pick.ps1`, unit tests (wt arguments, Unity GUID, Thai letter, cache).
+- [x] **Step 3. Launcher** Done 2026-12-07: parity incl. Unity icons (cold scan 0.5 s after texture-meta filter), multiple roots + missing-root header, right-click menu, real wt runs verified for `[x] a;b & c's`/Thai/emoji/`C:\`; screenshots 100 % and 150 % (debug `APPHUB_TEST_DPI`); 38 ms / 3.2 MB / 484 KB. Not testable here: wt missing (code path only), second monitor DPI change. (C5.1), full parity with `claude-pick.ps1`, unit tests (wt arguments, Unity GUID, Thai letter, cache).
   *Done when:* every edge case in C8 Launcher passes; screenshots at 100 % and 150 % look right.
 - [ ] **Step 4. Engine** (C4.2): phases from locks + `after`, dry-run, progress, cancel, log + run history, per-step due check (D2 schedule).
 - [ ] **Step 5. winget adapter** `crates/winget` (C3.4, C5.4): CLI table parser with captured real outputs (Thai/odd names, `> 3.22`,

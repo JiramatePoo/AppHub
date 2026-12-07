@@ -41,6 +41,11 @@ impl Graphics {
         Graphics(g)
     }
 
+    /// Raw GDI+ graphics pointer for crate-internal drawing helpers.
+    pub(crate) fn raw(&self) -> *mut GpGraphics {
+        self.0
+    }
+
     fn path(x: f32, y: f32, w: f32, h: f32, r: f32) -> *mut GpPath {
         let mut path: *mut GpPath = null_mut();
         let d = (r * 2.0).min(w).min(h).max(1.0);

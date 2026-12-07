@@ -74,6 +74,16 @@ pub fn user_local_appdata() -> Result<PathBuf> {
     known(&FOLDERID_LocalAppData)
 }
 
+/// Current user's Desktop (follows OneDrive redirection and localized names). User-writable.
+pub fn user_desktop() -> Result<PathBuf> {
+    known(&FOLDERID_Desktop)
+}
+
+/// Current user's profile folder (`C:\Users\name`). User-writable.
+pub fn user_profile() -> Result<PathBuf> {
+    known(&FOLDERID_Profile)
+}
+
 /// Current user's Start menu Programs folder. User-writable.
 pub fn user_programs() -> Result<PathBuf> {
     known(&FOLDERID_Programs)

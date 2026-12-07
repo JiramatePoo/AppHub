@@ -67,6 +67,8 @@ fn prepare_user_log() {
 }
 
 fn run_user(measure: Option<PathBuf>) -> i32 {
+    // COM apartment for the UI thread (task start, folder dialog).
+    let _com = apphub_win::tasks::Com::init();
     let _guard = if measure.is_none() {
         match instance::claim_user("Main") {
             Ok(Claim::AlreadyRunning) => {

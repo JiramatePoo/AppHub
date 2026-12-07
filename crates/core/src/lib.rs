@@ -6,6 +6,7 @@ pub mod install;
 pub mod layout;
 pub mod log;
 pub mod mode;
+pub mod settings;
 pub mod task_xml;
 pub mod time;
 

@@ -1,9 +1,12 @@
-//! The top-level window: layout of [`Node`]s, painting, mouse, keyboard focus, DPI changes.
+//! The top-level window: layout of [`Node`]s, painting, mouse, keyboard focus, context menus, DPI changes, wake-ups
+//! from worker threads.
 
 use crate::gfx::{GdiPlus, Graphics};
+use crate::image::{self, TileImage};
 use crate::theme::Theme;
 use std::path::PathBuf;
 use std::ptr::null_mut;
+use std::sync::Arc;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::*;
@@ -14,6 +17,7 @@ use windows_sys::Win32::System::ProcessStatus::{
 };
 use windows_sys::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODS_SELECTED, ODT_MENU};
 use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -27,10 +31,26 @@ pub enum BannerKind {
     Error,
 }
 
+/// One tile of a [`Node::Tiles`] grid.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tile {
+    /// Comes back in [`App::action`] (click/Enter) and [`App::context_menu`] (right-click/menu key).
+    pub id: u32,
+    pub label: String,
+    /// Shown on a plain plate while `image` is `None` (or when no image exists).
+    pub letter: String,
+    pub image: Option<Arc<TileImage>>,
+}
+
 /// One element of a page, laid out top to bottom.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
     Title(String),
+    /// Small section header; `dim` = greyed (e.g. a project root that is missing).
+    Header {
+        text: String,
+        dim: bool,
+    },
     Text(String),
     Muted(String),
     Banner(BannerKind, String),
@@ -41,6 +61,8 @@ pub enum Node {
         primary: bool,
         enabled: bool,
     },
+    /// Grid of tiles (phone-style), keyboard: arrows, Home/End, Enter, menu key.
+    Tiles(Vec<Tile>),
     Gap(i32),
 }
 
@@ -56,11 +78,25 @@ impl Ctx {
     pub fn close(&mut self) {
         self.close = true;
     }
-    /// Raw window handle (for owner windows of dialogs).
+    /// Raw window handle (owner for dialogs).
     pub fn hwnd(&self) -> isize {
         self.hwnd as isize
     }
 }
+
+/// Lets a worker thread ask the UI thread to call [`App::wake`]. Cheap to clone, `Send`.
+#[derive(Debug, Clone, Copy)]
+pub struct Waker(isize);
+
+impl Waker {
+    /// Posts a wake-up; harmless after the window is gone.
+    pub fn wake(&self) {
+        // SAFETY: PostMessageW validates the handle; a stale handle simply fails.
+        unsafe { PostMessageW(self.0 as HWND, WM_WAKE, 0, 0) };
+    }
+}
+
+const WM_WAKE: u32 = WM_APP + 1;
 
 /// What a window shows and how it reacts. Pages are rebuilt after every callback.
 pub trait App {
@@ -75,6 +111,14 @@ pub trait App {
     fn select(&mut self, _index: usize, _ctx: &mut Ctx) {}
     fn content(&self) -> Vec<Node>;
     fn action(&mut self, id: u32, ctx: &mut Ctx);
+    /// Context menu entries `(command id, label)` for a tile; the chosen id comes back in [`App::action`].
+    fn context_menu(&self, _tile: u32) -> Vec<(u32, String)> {
+        Vec::new()
+    }
+    /// Called once after the window exists; keep the waker for worker threads.
+    fn started(&mut self, _waker: Waker) {}
+    /// A worker called [`Waker::wake`]: collect its results.
+    fn wake(&mut self, _ctx: &mut Ctx) {}
     /// A second instance forwarded a string (admin page id). Validate it again: the sender is only checked for
     /// elevation, not trusted with arbitrary input.
     fn forwarded(&mut self, _data: &str, _ctx: &mut Ctx) {}
@@ -105,6 +149,7 @@ pub struct RunOptions {
 enum Hit {
     Nav(usize),
     Button(u32),
+    Tile(u32),
 }
 
 struct Item {
@@ -113,25 +158,38 @@ struct Item {
     enabled: bool,
 }
 
+/// Laid-out tile grid, for arrow-key moves.
+struct Grid {
+    ids: Vec<u32>,
+    cols: usize,
+}
+
 struct State {
     app: Box<dyn App>,
     opts: RunOptions,
     dpi: u32,
     fonts: Fonts,
     items: Vec<Item>,
+    grids: Vec<Grid>,
     focus: Option<Hit>,
     hover: Option<Hit>,
     pressed: Option<Hit>,
     scroll: i32,
     content_height: i32,
+    view_height: i32,
     tracking: bool,
     first_paint_ms: f64,
+    menu_labels: Vec<String>,
+    menu_brush: HBRUSH,
 }
 
 struct Fonts {
     title: HFONT,
     body: HFONT,
     nav: HFONT,
+    small: HFONT,
+    header: HFONT,
+    letter: HFONT,
 }
 
 impl Fonts {
@@ -162,6 +220,9 @@ impl Fonts {
             title: mk(22, 600),
             body: mk(14, 400),
             nav: mk(14, 500),
+            small: mk(12, 400),
+            header: mk(12, 600),
+            letter: mk(27, 600),
         }
     }
 }
@@ -170,9 +231,9 @@ impl Drop for Fonts {
     fn drop(&mut self) {
         // SAFETY: fonts created in new.
         unsafe {
-            DeleteObject(self.title);
-            DeleteObject(self.body);
-            DeleteObject(self.nav);
+            for f in [self.title, self.body, self.nav, self.small, self.header, self.letter] {
+                DeleteObject(f);
+            }
         }
     }
 }
@@ -185,7 +246,8 @@ impl State {
 
 /// Creates the window and runs the message loop until it closes. Returns the loop's exit code.
 pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
-    let _gdiplus = GdiPlus::start();
+    // Never shut GDI+ down: icon workers may still be inside a GDI+ call when the window closes; process exit cleans up.
+    std::mem::forget(GdiPlus::start());
     let class: Vec<u16> = opts.class.encode_utf16().chain(Some(0)).collect();
     let title: Vec<u16> = app.title().encode_utf16().chain(Some(0)).collect();
     // SAFETY: standard window creation; State is boxed and owned by the window (freed in WM_NCDESTROY).
@@ -207,13 +269,17 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             dpi: 96,
             fonts: Fonts::new(96),
             items: Vec::new(),
+            grids: Vec::new(),
             focus: None,
             hover: None,
             pressed: None,
             scroll: 0,
             content_height: 0,
+            view_height: 0,
             tracking: false,
             first_paint_ms: -1.0,
+            menu_labels: Vec::new(),
+            menu_brush: CreateSolidBrush(Theme::MENU_BG),
         });
         let hwnd = CreateWindowExW(
             0,
@@ -232,10 +298,11 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
         if hwnd.is_null() {
             return 1;
         }
-        let dpi = GetDpiForWindow(hwnd);
+        let dpi = test_dpi().unwrap_or_else(|| GetDpiForWindow(hwnd));
         if let Some(s) = state_of(hwnd) {
             s.dpi = dpi;
             s.fonts = Fonts::new(dpi);
+            s.app.started(Waker(hwnd as isize));
         }
         SetWindowPos(
             hwnd,
@@ -260,6 +327,11 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
                 Show::MinimizedNoActivate => SW_SHOWMINNOACTIVE,
             },
         );
+        if opts.show == Show::Normal {
+            // A launcher started minimized (shortcut "Run: Minimized") passes that state to the first window: show it
+            // normally and in front anyway (old picker behaviour).
+            SetForegroundWindow(hwnd);
+        }
         UpdateWindow(hwnd);
 
         let mut msg: MSG = std::mem::zeroed();
@@ -268,6 +340,20 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             DispatchMessageW(&msg);
         }
         msg.wParam as i32
+    }
+}
+
+/// Debug builds only: `APPHUB_TEST_DPI=144` lays the window out as at 150 % for screenshot checks without changing the
+/// system scaling. Release builds ignore it.
+fn test_dpi() -> Option<u32> {
+    if cfg!(debug_assertions) {
+        std::env::var("APPHUB_TEST_DPI")
+            .ok()?
+            .parse()
+            .ok()
+            .filter(|d| (96..=384).contains(d))
+    } else {
+        None
     }
 }
 
@@ -362,6 +448,8 @@ fn paint_into(s: &mut State, hdc: HDC, w: i32, h: i32) {
     }
     let g = Graphics::from_hdc(hdc);
     s.items.clear();
+    s.grids.clear();
+    s.view_height = h;
 
     // Navigation column.
     let nav = s.app.nav();
@@ -443,10 +531,40 @@ fn paint_into(s: &mut State, hdc: HDC, w: i32, h: i32) {
         match node {
             Node::Title(t) => {
                 let th = text_height(hdc, s.fonts.title, &t, width);
+                let r = RECT {
+                    left: x,
+                    top: y,
+                    right: x + width,
+                    bottom: y + th,
+                };
+                draw_text(hdc, s.fonts.title, Theme::TITLE, &t, r, DT_WORDBREAK);
+                y += th + s.sc(12);
+            }
+            Node::Header { text, dim } => {
+                y += s.sc(4);
+                let th = text_height(hdc, s.fonts.header, &text, width);
+                let color = if dim { Theme::DISABLED_TEXT } else { Theme::MUTED };
                 draw_text(
                     hdc,
-                    s.fonts.title,
-                    Theme::TITLE,
+                    s.fonts.header,
+                    color,
+                    &text,
+                    RECT {
+                        left: x,
+                        top: y,
+                        right: x + width,
+                        bottom: y + th,
+                    },
+                    DT_WORDBREAK,
+                );
+                y += th + s.sc(6);
+            }
+            Node::Text(t) => {
+                let th = text_height(hdc, s.fonts.body, &t, width);
+                draw_text(
+                    hdc,
+                    s.fonts.body,
+                    Theme::TEXT,
                     &t,
                     RECT {
                         left: x,
@@ -456,19 +574,14 @@ fn paint_into(s: &mut State, hdc: HDC, w: i32, h: i32) {
                     },
                     DT_WORDBREAK,
                 );
-                y += th + s.sc(12);
+                y += th + s.sc(8);
             }
-            Node::Text(_) | Node::Muted(_) => {
-                let (t, color) = match node {
-                    Node::Muted(t) => (t, Theme::MUTED),
-                    Node::Text(t) => (t, Theme::TEXT),
-                    _ => unreachable!(),
-                };
+            Node::Muted(t) => {
                 let th = text_height(hdc, s.fonts.body, &t, width);
                 draw_text(
                     hdc,
                     s.fonts.body,
-                    color,
+                    Theme::MUTED,
                     &t,
                     RECT {
                         left: x,
@@ -548,11 +661,107 @@ fn paint_into(s: &mut State, hdc: HDC, w: i32, h: i32) {
                 s.items.push(Item { hit, rect: r, enabled });
                 y = r.bottom + s.sc(12);
             }
+            Node::Tiles(tiles) => {
+                y = paint_tiles(s, hdc, &g, &tiles, x, y, width);
+            }
             Node::Gap(px) => y += s.sc(px),
         }
     }
-    s.content_height = y - start_y + s.sc(22);
+    s.content_height = y - start_y + s.sc(22) + s.scroll.min(0);
+    if s.content_height > h {
+        // Thin scroll indicator (dark; a system scrollbar would ignore the dark theme).
+        let track = h - 2 * s.sc(8);
+        let thumb = (track * h / s.content_height.max(1)).max(s.sc(24));
+        let max = (s.content_height - h).max(1);
+        let ty = s.sc(8) + (track - thumb) * s.scroll / max;
+        let r = RECT {
+            left: w - s.sc(7),
+            top: ty,
+            right: w - s.sc(3),
+            bottom: ty + thumb,
+        };
+        g.fill_round(tuple(&r), s.sc(2), Theme::SCROLL_ARGB);
+    }
     drop(g);
+}
+
+/// Paints a tile grid starting at `y`; returns the y below it.
+fn paint_tiles(s: &mut State, hdc: HDC, g: &Graphics, tiles: &[Tile], x: i32, y: i32, width: i32) -> i32 {
+    let (tw, th, gap, icon, icon_top) = (s.sc(100), s.sc(112), s.sc(6), s.sc(60), s.sc(10));
+    let cols = (((width + gap) / (tw + gap)).max(1)) as usize;
+    let mut bottom = y;
+    for (i, t) in tiles.iter().enumerate() {
+        let (c, r) = ((i % cols) as i32, (i / cols) as i32);
+        let rect = RECT {
+            left: x + c * (tw + gap),
+            top: y + r * (th + gap),
+            right: x + c * (tw + gap) + tw,
+            bottom: y + r * (th + gap) + th,
+        };
+        bottom = rect.bottom;
+        let hit = Hit::Tile(t.id);
+        let fill = if s.focus == Some(hit) {
+            Some(Theme::TILE_SEL_ARGB)
+        } else if s.hover == Some(hit) || s.pressed == Some(hit) {
+            Some(Theme::TILE_HOVER_ARGB)
+        } else {
+            None
+        };
+        if let Some(f) = fill {
+            g.fill_round(tuple(&rect), s.sc(10), f);
+        }
+        let ix = rect.left + (tw - icon) / 2;
+        let iy = rect.top + icon_top;
+        match &t.image {
+            Some(img) => image::draw(g.raw(), img, ix, iy, icon),
+            None => {
+                g.fill_round(
+                    (ix, iy, ix + icon, iy + icon),
+                    (icon as f32 * 0.23) as i32,
+                    Theme::PLATE_ARGB,
+                );
+                draw_text(
+                    hdc,
+                    s.fonts.letter,
+                    Theme::TEXT,
+                    &t.letter,
+                    RECT {
+                        left: ix,
+                        top: iy,
+                        right: ix + icon,
+                        bottom: iy + icon,
+                    },
+                    DT_SINGLELINE | DT_CENTER | DT_VCENTER,
+                );
+            }
+        }
+        // Two lines at most, ending in an ellipsis (DT_EDITCONTROL hides a partial third line).
+        let lt = iy + icon + s.sc(6);
+        let lr = RECT {
+            left: rect.left + s.sc(4),
+            top: lt,
+            right: rect.right - s.sc(4),
+            bottom: rect.bottom - s.sc(2),
+        };
+        draw_text(
+            hdc,
+            s.fonts.small,
+            Theme::TEXT,
+            &t.label,
+            lr,
+            DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS,
+        );
+        s.items.push(Item {
+            hit,
+            rect,
+            enabled: true,
+        });
+    }
+    s.grids.push(Grid {
+        ids: tiles.iter().map(|t| t.id).collect(),
+        cols,
+    });
+    bottom + s.sc(14)
 }
 
 fn hit_at(s: &State, x: i32, y: i32) -> Option<Hit> {
@@ -571,9 +780,10 @@ fn activate(hwnd: HWND, s: &mut State, hit: Hit) {
     match hit {
         Hit::Nav(i) => {
             s.scroll = 0;
+            s.focus = Some(Hit::Nav(i));
             s.app.select(i, &mut ctx);
         }
-        Hit::Button(id) => s.app.action(id, &mut ctx),
+        Hit::Button(id) | Hit::Tile(id) => s.app.action(id, &mut ctx),
     }
     after_callback(hwnd, s, ctx);
 }
@@ -591,11 +801,127 @@ fn after_callback(hwnd: HWND, s: &mut State, ctx: Ctx) {
     }
 }
 
+/// Next tile index for an arrow key in a grid of `n` tiles with `cols` columns (old picker rules: first key selects
+/// tile 1; Down from a full row onto a shorter last row lands on its last tile).
+pub(crate) fn grid_move(cur: Option<usize>, key: u16, n: usize, cols: usize) -> Option<usize> {
+    if n == 0 {
+        return None;
+    }
+    let rows = n.div_ceil(cols);
+    let Some(c) = cur else {
+        return Some(if key == VK_END { n - 1 } else { 0 });
+    };
+    Some(match key {
+        k if k == VK_LEFT => c.saturating_sub(1),
+        k if k == VK_RIGHT => (c + 1).min(n - 1),
+        k if k == VK_UP => {
+            if c >= cols {
+                c - cols
+            } else {
+                c
+            }
+        }
+        k if k == VK_DOWN => {
+            if c + cols < n {
+                c + cols
+            } else if c / cols < rows - 1 {
+                n - 1
+            } else {
+                c
+            }
+        }
+        k if k == VK_HOME => 0,
+        k if k == VK_END => n - 1,
+        _ => c,
+    })
+}
+
+/// Scrolls so the focused item is fully visible.
+fn reveal(hwnd: HWND, s: &mut State, hit: Hit) {
+    if let Some(it) = s.items.iter().find(|i| i.hit == hit) {
+        let margin = s.sc(12);
+        let (top, bottom) = (it.rect.top, it.rect.bottom);
+        if top < margin {
+            s.scroll = (s.scroll - (margin - top)).max(0);
+        } else if bottom > s.view_height - margin {
+            s.scroll += bottom - (s.view_height - margin);
+        }
+    }
+    // SAFETY: valid window.
+    unsafe { InvalidateRect(hwnd, std::ptr::null(), 0) };
+}
+
+fn show_menu(hwnd: HWND, s: &mut State, tile: u32, at: Option<POINT>) {
+    let entries = s.app.context_menu(tile);
+    if entries.is_empty() {
+        return;
+    }
+    s.menu_labels = entries.iter().map(|(_, l)| l.clone()).collect();
+    // SAFETY: menu created, shown modally and destroyed here; owner-draw data is the label index.
+    let cmd = unsafe {
+        let menu = CreatePopupMenu();
+        let mi = MENUINFO {
+            cbSize: size_of::<MENUINFO>() as u32,
+            fMask: MIM_BACKGROUND,
+            dwStyle: 0,
+            cyMax: 0,
+            hbrBack: s.menu_brush,
+            dwContextHelpID: 0,
+            dwMenuData: 0,
+        };
+        SetMenuInfo(menu, &mi);
+        for (i, (id, _)) in entries.iter().enumerate() {
+            AppendMenuW(menu, MF_OWNERDRAW, *id as usize, i as *const u16);
+        }
+        let pt = match at {
+            Some(p) => p,
+            None => {
+                let r = s
+                    .items
+                    .iter()
+                    .find(|i| i.hit == Hit::Tile(tile))
+                    .map(|i| i.rect)
+                    .unwrap_or(RECT {
+                        left: 0,
+                        top: 0,
+                        right: 0,
+                        bottom: 0,
+                    });
+                let mut p = POINT {
+                    x: r.left + s.sc(20),
+                    y: r.bottom - s.sc(10),
+                };
+                ClientToScreen(hwnd, &mut p);
+                p
+            }
+        };
+        let cmd = TrackPopupMenuEx(
+            menu,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,
+            pt.x,
+            pt.y,
+            hwnd,
+            null_mut(),
+        );
+        DestroyMenu(menu);
+        cmd
+    };
+    if cmd > 0 {
+        let mut ctx = Ctx { hwnd, close: false };
+        s.app.action(cmd as u32, &mut ctx);
+        after_callback(hwnd, s, ctx);
+    }
+}
+
 /// WM_MOUSELEAVE (not exported by the windows-sys modules enabled here).
 const MOUSE_LEAVE: u32 = 0x02A3;
 
 fn filetime_u64(f: FILETIME) -> u64 {
     (f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64
+}
+
+fn lparam_point(lp: LPARAM) -> (i32, i32) {
+    ((lp & 0xFFFF) as i16 as i32, ((lp >> 16) & 0xFFFF) as i16 as i32)
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -610,6 +936,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             let p = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
             if !p.is_null() {
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                DeleteObject((*p).menu_brush);
                 drop(Box::from_raw(p));
             }
             return DefWindowProcW(hwnd, msg, wp, lp);
@@ -665,6 +992,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 DestroyWindow(hwnd);
                 0
             }
+            WM_WAKE => {
+                let mut ctx = Ctx { hwnd, close: false };
+                s.app.wake(&mut ctx);
+                after_callback(hwnd, s, ctx);
+                0
+            }
             WM_DPICHANGED => {
                 s.dpi = (wp & 0xFFFF) as u32;
                 s.fonts = Fonts::new(s.dpi);
@@ -700,7 +1033,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     TrackMouseEvent(&mut tme);
                     s.tracking = true;
                 }
-                let (x, y) = ((lp & 0xFFFF) as i16 as i32, ((lp >> 16) & 0xFFFF) as i16 as i32);
+                let (x, y) = lparam_point(lp);
                 let h = hit_at(s, x, y);
                 if h != s.hover {
                     s.hover = h;
@@ -717,7 +1050,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 0
             }
             WM_LBUTTONDOWN => {
-                let (x, y) = ((lp & 0xFFFF) as i16 as i32, ((lp >> 16) & 0xFFFF) as i16 as i32);
+                let (x, y) = lparam_point(lp);
                 s.pressed = hit_at(s, x, y);
                 if s.pressed.is_some() {
                     s.focus = s.pressed;
@@ -727,7 +1060,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 0
             }
             WM_LBUTTONUP => {
-                let (x, y) = ((lp & 0xFFFF) as i16 as i32, ((lp >> 16) & 0xFFFF) as i16 as i32);
+                let (x, y) = lparam_point(lp);
                 let pressed = s.pressed.take();
                 ReleaseCapture();
                 if let Some(p) = pressed
@@ -739,23 +1072,40 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 }
                 0
             }
+            WM_RBUTTONUP => {
+                let (x, y) = lparam_point(lp);
+                if let Some(Hit::Tile(id)) = hit_at(s, x, y) {
+                    s.focus = Some(Hit::Tile(id));
+                    InvalidateRect(hwnd, std::ptr::null(), 0);
+                    let mut p = POINT { x, y };
+                    ClientToScreen(hwnd, &mut p);
+                    show_menu(hwnd, s, id, Some(p));
+                }
+                0
+            }
             WM_MOUSEWHEEL => {
                 let delta = ((wp >> 16) & 0xFFFF) as i16 as i32;
-                let mut rc: RECT = std::mem::zeroed();
-                GetClientRect(hwnd, &mut rc);
-                let max = (s.content_height - rc.bottom).max(0);
-                s.scroll = (s.scroll - delta * s.sc(48) / 120).clamp(0, max);
+                let max = (s.content_height - s.view_height).max(0);
+                s.scroll = (s.scroll - delta * s.sc(59) / 120).clamp(0, max);
                 InvalidateRect(hwnd, std::ptr::null(), 0);
                 0
             }
             WM_KEYDOWN => {
                 let key = wp as u16;
                 let shift = GetKeyState(VK_SHIFT as i32) < 0;
-                let list = focusables(s);
-                let pos = s.focus.and_then(|f| list.iter().position(|&x| x == f));
+                let arrows = [VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_HOME, VK_END];
+                let in_grid = |s: &State, f: Option<Hit>| -> Option<(usize, usize)> {
+                    let Some(Hit::Tile(id)) = f else { return None };
+                    s.grids
+                        .iter()
+                        .enumerate()
+                        .find_map(|(gi, g)| g.ids.iter().position(|&x| x == id).map(|p| (gi, p)))
+                };
                 match key {
                     k if k == VK_TAB => {
+                        let list = focusables(s);
                         if !list.is_empty() {
+                            let pos = s.focus.and_then(|f| list.iter().position(|&x| x == f));
                             let n = list.len();
                             let next = match (pos, shift) {
                                 (None, false) => 0,
@@ -764,7 +1114,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                                 (Some(p), true) => (p + n - 1) % n,
                             };
                             s.focus = Some(list[next]);
-                            InvalidateRect(hwnd, std::ptr::null(), 0);
+                            reveal(hwnd, s, list[next]);
                         }
                     }
                     k if k == VK_RETURN || k == VK_SPACE => {
@@ -772,18 +1122,41 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                             activate(hwnd, s, f);
                         }
                     }
-                    k if k == VK_UP || k == VK_DOWN => {
-                        let n = s.app.nav().len();
-                        if n > 0 && matches!(s.focus, Some(Hit::Nav(_)) | None) {
-                            let cur = s.app.selected();
-                            let next = if k == VK_DOWN {
-                                (cur + 1).min(n - 1)
-                            } else {
-                                cur.saturating_sub(1)
-                            };
-                            if next != cur {
-                                s.focus = Some(Hit::Nav(next));
-                                activate(hwnd, s, Hit::Nav(next));
+                    k if k == VK_APPS || (k == VK_F10 && shift) => {
+                        if let Some(Hit::Tile(id)) = s.focus {
+                            show_menu(hwnd, s, id, None);
+                        }
+                    }
+                    k if arrows.contains(&k) => {
+                        if let Some((gi, pos)) = in_grid(s, s.focus) {
+                            let g = &s.grids[gi];
+                            if let Some(n) = grid_move(Some(pos), k, g.ids.len(), g.cols) {
+                                let hit = Hit::Tile(g.ids[n]);
+                                s.focus = Some(hit);
+                                reveal(hwnd, s, hit);
+                            }
+                        } else if !matches!(s.focus, Some(Hit::Nav(_)))
+                            && !s.grids.is_empty()
+                            && !s.grids[0].ids.is_empty()
+                        {
+                            // Nothing selected yet: the first key selects the first tile (End: the last).
+                            let g = &s.grids[0];
+                            let n = grid_move(None, k, g.ids.len(), g.cols).unwrap_or(0);
+                            let hit = Hit::Tile(g.ids[n]);
+                            s.focus = Some(hit);
+                            reveal(hwnd, s, hit);
+                        } else if k == VK_UP || k == VK_DOWN {
+                            let n = s.app.nav().len();
+                            if n > 0 {
+                                let cur = s.app.selected();
+                                let next = if k == VK_DOWN {
+                                    (cur + 1).min(n - 1)
+                                } else {
+                                    cur.saturating_sub(1)
+                                };
+                                if next != cur {
+                                    activate(hwnd, s, Hit::Nav(next));
+                                }
                             }
                         }
                     }
@@ -791,6 +1164,41 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         DestroyWindow(hwnd);
                     }
                     _ => return DefWindowProcW(hwnd, msg, wp, lp),
+                }
+                0
+            }
+            WM_MEASUREITEM => {
+                let mis = &mut *(lp as *mut MEASUREITEMSTRUCT);
+                if mis.CtlType == ODT_MENU {
+                    let label = s.menu_labels.get(mis.itemData).cloned().unwrap_or_default();
+                    let dc = GetDC(hwnd);
+                    mis.itemWidth = (text_width(dc, s.fonts.body, &label) + s.sc(40)) as u32;
+                    ReleaseDC(hwnd, dc);
+                    mis.itemHeight = s.sc(32) as u32;
+                    return 1;
+                }
+                0
+            }
+            WM_DRAWITEM => {
+                let dis = &*(lp as *const DRAWITEMSTRUCT);
+                if dis.CtlType == ODT_MENU {
+                    let selected = dis.itemState & ODS_SELECTED != 0;
+                    let b = CreateSolidBrush(if selected { Theme::MENU_HOT } else { Theme::MENU_BG });
+                    FillRect(dis.hDC, &dis.rcItem, b);
+                    DeleteObject(b);
+                    SetBkMode(dis.hDC, TRANSPARENT as i32);
+                    let label = s.menu_labels.get(dis.itemData).cloned().unwrap_or_default();
+                    let mut r = dis.rcItem;
+                    r.left += s.sc(14);
+                    draw_text(
+                        dis.hDC,
+                        s.fonts.body,
+                        Theme::TEXT,
+                        &label,
+                        r,
+                        DT_SINGLELINE | DT_VCENTER,
+                    );
+                    return 1;
                 }
                 0
             }
@@ -816,5 +1224,42 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             _ => DefWindowProcW(hwnd, msg, wp, lp),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_key_selects_first_tile() {
+        assert_eq!(grid_move(None, VK_RIGHT, 5, 4), Some(0));
+        assert_eq!(grid_move(None, VK_DOWN, 5, 4), Some(0));
+        assert_eq!(grid_move(None, VK_END, 5, 4), Some(4));
+        assert_eq!(grid_move(None, VK_RIGHT, 0, 4), None);
+    }
+
+    #[test]
+    fn arrows_stay_inside() {
+        assert_eq!(grid_move(Some(0), VK_LEFT, 5, 4), Some(0));
+        assert_eq!(grid_move(Some(4), VK_RIGHT, 5, 4), Some(4));
+        assert_eq!(grid_move(Some(1), VK_UP, 5, 4), Some(1));
+        assert_eq!(grid_move(Some(5), VK_UP, 13, 4), Some(1));
+    }
+
+    #[test]
+    fn down_onto_shorter_last_row_lands_on_last_tile() {
+        // 4 columns, 6 tiles: row 0 = 0..3, row 1 = 4..5. Down from 3 goes to 5.
+        assert_eq!(grid_move(Some(3), VK_DOWN, 6, 4), Some(5));
+        assert_eq!(grid_move(Some(1), VK_DOWN, 6, 4), Some(5));
+        assert_eq!(grid_move(Some(5), VK_DOWN, 6, 4), Some(5));
+        assert_eq!(grid_move(Some(0), VK_DOWN, 6, 4), Some(4));
+    }
+
+    #[test]
+    fn single_tile_and_single_column() {
+        assert_eq!(grid_move(Some(0), VK_DOWN, 1, 4), Some(0));
+        assert_eq!(grid_move(Some(0), VK_DOWN, 3, 1), Some(1));
+        assert_eq!(grid_move(Some(2), VK_UP, 3, 1), Some(1));
     }
 }

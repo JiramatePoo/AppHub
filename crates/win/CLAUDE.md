@@ -7,12 +7,15 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - `lib.rs`: `WinError` (Win32 code or HRESULT as u32), `Result`.
 - `wide.rs`: UTF-16 helpers (`wz` = NUL-terminated).
 - `reg.rs`: registry get/set/delete, 64-bit view.
-- `paths.rs`: OS folders from Known Folder IDs / system calls, never from env vars. `user_*` = user-writable places.
+- `paths.rs`: OS folders from Known Folder IDs / system calls, never from env vars. `user_*` = user-writable places
+  (`user_desktop`, `user_profile`, `user_local_appdata`, `user_programs`).
 - `token.rs`: elevation, user SID, `session_user()` (signed-in person, also under Administrator Protection), `admin_protection_on()`.
 - `instance.rs`: single instance. User mode `Local\AppHub.<name>`; admin modes in a private namespace bounded by Administrators.
 - `secure_dir.rs`: admin-owned folders under ProgramData; untrusted (wrong owner, junction) folders are moved aside.
 - `env.rs`: clean environment for elevated modes (`clean_vars` pure + tests, `gather`, `apply`).
-- `process.rs`: UAC relaunch (`run_elevated_and_wait`, `start_elevated`), `spawn`, find/stop running copies, `quote_arg`.
+- `process.rs`: UAC relaunch (`run_elevated_and_wait`, `start_elevated`), `spawn`, `shell_open` (ShellExecute: App
+  Execution Aliases like `wt.exe`, folders), find/stop running copies (skips own parent), `quote_arg`.
+- `dialog.rs`: folder picker (IFileOpenDialog).
 - `files.rs`: replace/move, delete-on-reboot.
 - `tasks.rs`: Task Scheduler COM (root folder): register from XML, run with `$(Arg0)`, enable, delete. `Com` guard.
 - `shortcut.rs`: `.lnk` via IShellLinkW.

@@ -3,8 +3,10 @@
 use apphub_core::admin::{self, OpenError, Opened};
 use apphub_core::layout;
 use apphub_core::mode::Page;
-use apphub_ui::{App, BannerKind, Ctx, Node};
-use apphub_win::{process, token};
+use apphub_core::settings::{self, Settings};
+use apphub_launcher::{Launcher, Outcome};
+use apphub_ui::{App, BannerKind, Ctx, Node, Waker};
+use apphub_win::{dialog, process, token};
 
 const NAV: [&str; 8] = [
     "Home",
@@ -16,19 +18,38 @@ const NAV: [&str; 8] = [
     "Disk space",
     "Settings",
 ];
+const PAGE_CLAUDE: usize = 1;
+const PAGE_SETTINGS: usize = 7;
 const ACT_OPEN_ADMIN: u32 = 1;
 const ACT_REPAIR: u32 = 2;
+const ACT_ADD_ROOT: u32 = 3;
+const ACT_REMOVE_ROOT: u32 = 100; // + root index
 
 pub struct MainUi {
     selected: usize,
     message: Option<(BannerKind, String)>,
+    settings: Settings,
+    launcher: Launcher,
+    waker: Option<Waker>,
+    elevated: bool,
 }
 
 impl MainUi {
     pub fn new() -> Self {
+        let settings = settings::load();
+        let selected = settings
+            .last_page
+            .as_deref()
+            .and_then(|p| NAV.iter().position(|n| *n == p))
+            .unwrap_or(PAGE_CLAUDE);
+        let launcher = Launcher::new(&settings.roots);
         Self {
-            selected: 0,
+            selected,
             message: None,
+            settings,
+            launcher,
+            waker: None,
+            elevated: token::is_elevated(),
         }
     }
 
@@ -40,6 +61,74 @@ impl MainUi {
             5 => Some(Page::Startup),
             _ => None,
         }
+    }
+
+    fn save(&mut self) {
+        if let Err(e) = settings::save(&self.settings) {
+            self.message = Some((BannerKind::Error, format!("Could not save settings: {e}")));
+        }
+    }
+
+    fn reload_launcher(&mut self) {
+        self.launcher = Launcher::new(&self.settings.roots);
+        if let Some(w) = self.waker {
+            self.launcher.start_icons(w);
+        }
+    }
+
+    fn settings_nodes(&self, v: &mut Vec<Node>) {
+        v.push(Node::Header {
+            text: "Project folders for Claude Code".into(),
+            dim: false,
+        });
+        if self.settings.roots.is_empty() {
+            v.push(Node::Muted("No project folders: only General is shown.".into()));
+        }
+        for (i, r) in self.settings.roots.iter().enumerate() {
+            let state = if r.is_dir() { "" } else { "  (not found)" };
+            v.push(Node::Text(format!("{}{state}", r.display())));
+            v.push(Node::Button {
+                id: ACT_REMOVE_ROOT + i as u32,
+                label: "Remove".into(),
+                primary: false,
+                enabled: true,
+            });
+        }
+        v.push(Node::Button {
+            id: ACT_ADD_ROOT,
+            label: "Add folder…".into(),
+            primary: false,
+            enabled: true,
+        });
+        for p in &self.settings.problems {
+            v.push(Node::Banner(BannerKind::Warn, format!("Settings file: {p}")));
+        }
+
+        v.push(Node::Header {
+            text: "AppHub".into(),
+            dim: false,
+        });
+        let installed = layout::installed_exe();
+        v.push(Node::Text(format!("Version {}", apphub_core::VERSION)));
+        v.push(Node::Text(if installed.exists() {
+            format!("Installed in {}", layout::install_dir().display())
+        } else {
+            "Not installed in Program Files: admin pages are unavailable until you install.".into()
+        }));
+        v.push(Node::Text(if token::admin_protection_on() {
+            "Administrator Protection is on: admin pages open through a Windows prompt.".into()
+        } else {
+            "Administrator Protection is off: admin pages open without a prompt.".into()
+        }));
+        if let Some(p) = apphub_core::log::path() {
+            v.push(Node::Muted(format!("Log: {}", p.display())));
+        }
+        v.push(Node::Button {
+            id: ACT_REPAIR,
+            label: "Install / repair…".into(),
+            primary: false,
+            enabled: true,
+        });
     }
 }
 
@@ -61,10 +150,21 @@ impl App for MainUi {
     }
 
     fn select(&mut self, index: usize, _ctx: &mut Ctx) {
-        if index < NAV.len() {
+        if index < NAV.len() && index != self.selected {
             self.selected = index;
             self.message = None;
+            self.settings.last_page = Some(NAV[index].to_string());
+            self.save();
         }
+    }
+
+    fn started(&mut self, waker: Waker) {
+        self.waker = Some(waker);
+        self.launcher.start_icons(waker);
+    }
+
+    fn wake(&mut self, _ctx: &mut Ctx) {
+        self.launcher.wake();
     }
 
     fn content(&self) -> Vec<Node> {
@@ -93,39 +193,38 @@ impl App for MainUi {
             return v;
         }
         match self.selected {
-            0 => v.push(coming("Step 10")),
-            1 => v.push(coming("Step 3")),
-            6 => v.push(coming("Step 10")),
-            7 => {
-                let installed = layout::installed_exe();
-                v.push(Node::Text(format!("Version {}", apphub_core::VERSION)));
-                v.push(Node::Text(if installed.exists() {
-                    format!("Installed in {}", layout::install_dir().display())
-                } else {
-                    "Not installed in Program Files: admin pages are unavailable until you install.".into()
-                }));
-                v.push(Node::Text(if token::admin_protection_on() {
-                    "Administrator Protection is on: admin pages open through a Windows prompt.".into()
-                } else {
-                    "Administrator Protection is off: admin pages open without a prompt.".into()
-                }));
-                if let Some(p) = apphub_core::log::path() {
-                    v.push(Node::Muted(format!("Log: {}", p.display())));
+            PAGE_CLAUDE => {
+                if self.elevated {
+                    v.push(Node::Banner(
+                        BannerKind::Warn,
+                        "AppHub is running as administrator, so Claude Code would start with admin rights. Start \
+                         AppHub normally (Start menu) to open projects."
+                            .into(),
+                    ));
                 }
-                v.push(Node::Gap(8));
-                v.push(Node::Button {
-                    id: ACT_REPAIR,
-                    label: "Install / repair…".into(),
-                    primary: false,
-                    enabled: true,
-                });
+                v.extend(self.launcher.nodes());
             }
+            PAGE_SETTINGS => self.settings_nodes(&mut v),
+            0 | 6 => v.push(coming("Step 10")),
             _ => {}
         }
         v
     }
 
-    fn action(&mut self, id: u32, _ctx: &mut Ctx) {
+    fn context_menu(&self, tile: u32) -> Vec<(u32, String)> {
+        self.launcher.context_menu(tile)
+    }
+
+    fn action(&mut self, id: u32, ctx: &mut Ctx) {
+        if Launcher::handles(id) {
+            if self.elevated {
+                return;
+            }
+            if self.launcher.action(id) == Outcome::Launched {
+                ctx.close();
+            }
+            return;
+        }
         match id {
             ACT_OPEN_ADMIN => {
                 let Some(page) = self.admin_page() else { return };
@@ -154,6 +253,28 @@ impl App for MainUi {
                     ),
                     Err(e) => (BannerKind::Error, format!("Could not start the installer: {e}")),
                 });
+            }
+            ACT_ADD_ROOT => {
+                if let Some(p) = dialog::pick_folder(ctx.hwnd(), "Add a project folder") {
+                    let dup = self
+                        .settings
+                        .roots
+                        .iter()
+                        .any(|r| r.to_string_lossy().eq_ignore_ascii_case(&p.to_string_lossy()));
+                    if !dup {
+                        self.settings.roots.push(p);
+                        self.save();
+                        self.reload_launcher();
+                    }
+                }
+            }
+            i if (ACT_REMOVE_ROOT..ACT_REMOVE_ROOT + 1000).contains(&i) => {
+                let idx = (i - ACT_REMOVE_ROOT) as usize;
+                if idx < self.settings.roots.len() {
+                    self.settings.roots.remove(idx);
+                    self.save();
+                    self.reload_launcher();
+                }
             }
             _ => {}
         }

@@ -9,6 +9,8 @@ Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
   waiting parent), copy exe (rename-aside if locked), data folders, tasks, all-users shortcut, uninstall entry, HKLM key.
 - `admin.rs`: open an admin page: task `AppHub Admin` (no prompt) or UAC fallback (Administrator Protection on, task fails).
 - `task_xml.rs`: XML of both tasks (pure + tests). Auto-run is registered disabled until Step 7; repairs keep its state.
+- `settings.rs`: user `settings.toml` (TOML subset: strings, string lists, comments, BOM). Known keys `roots`,
+  `last_page`; unknown keys kept verbatim; bad lines reported, never fatal; atomic save. User mode only.
 - `layout.rs`: fixed names (tasks, classes, keys) and folders.
 - `log.rs`: line log; user `%LOCALAPPDATA%\AppHub\logs\apphub.log`, elevated `%ProgramData%\AppHub\logs\admin.log`.
 - `time.rs`: UTC ISO timestamps.

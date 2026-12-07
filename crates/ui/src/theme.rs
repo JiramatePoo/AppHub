@@ -24,4 +24,11 @@ impl Theme {
     pub const ERROR_ARGB: u32 = 0xFF55_2323;
     pub const OK_ARGB: u32 = 0xFF23_4A2E;
     pub const DISABLED_TEXT: u32 = 0x0070_6A6A;
+    pub const MENU_BG: u32 = 0x0030_2B2B;
+    pub const MENU_HOT: u32 = 0x0055_4A3A;
+    // Tiles (old picker colors).
+    pub const PLATE_ARGB: u32 = 0xFF3E_3E42;
+    pub const TILE_SEL_ARGB: u32 = 0xFF3A_5880;
+    pub const TILE_HOVER_ARGB: u32 = 0xFF30_3030;
+    pub const SCROLL_ARGB: u32 = 0xFF6E_6E6E;
 }

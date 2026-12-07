@@ -1,0 +1,258 @@
+//! User settings, `%LOCALAPPDATA%\AppHub\settings.toml` (user-writable: read by user mode only, never by elevated code).
+//!
+//! A small TOML subset: `key = "string"`, `key = ["a", "b"]`, comments, blank lines. Basic strings support `\\`, `\"`,
+//! `\t`, `\n`; literal strings use single quotes. Unknown keys are kept verbatim and written back (a settings file from
+//! a newer AppHub keeps its extra keys, docs/PLAN.md C8).
+
+use std::path::{Path, PathBuf};
+
+/// Default project root (D3).
+pub const DEFAULT_ROOT: &str = r"C:\Works";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settings {
+    pub roots: Vec<PathBuf>,
+    pub last_page: Option<String>,
+    /// Unknown `key = value` lines, kept verbatim in order.
+    pub extra: Vec<String>,
+    /// Lines that could not be parsed (reported in Settings, dropped on save).
+    pub problems: Vec<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            roots: vec![PathBuf::from(DEFAULT_ROOT)],
+            last_page: None,
+            extra: Vec::new(),
+            problems: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Value {
+    Str(String),
+    List(Vec<String>),
+}
+
+/// Parses one string literal at the start of `s`; returns the value and the rest.
+fn parse_string(s: &str) -> Option<(String, &str)> {
+    let mut chars = s.char_indices();
+    match chars.next()? {
+        (_, '\'') => {
+            let end = s[1..].find('\'')? + 1;
+            Some((s[1..end].to_string(), &s[end + 1..]))
+        }
+        (_, '"') => {
+            let mut out = String::new();
+            let mut escaped = false;
+            for (i, c) in chars {
+                if escaped {
+                    out.push(match c {
+                        '\\' => '\\',
+                        '"' => '"',
+                        't' => '\t',
+                        'n' => '\n',
+                        _ => return None,
+                    });
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == '"' {
+                    return Some((out, &s[i + 1..]));
+                } else {
+                    out.push(c);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn strip_comment(rest: &str) -> bool {
+    let t = rest.trim();
+    t.is_empty() || t.starts_with('#')
+}
+
+fn parse_value(s: &str) -> Option<Value> {
+    let s = s.trim_start();
+    if let Some(after) = s.strip_prefix('[') {
+        let mut rest = after.trim_start();
+        let mut list = Vec::new();
+        loop {
+            if let Some(r) = rest.strip_prefix(']') {
+                return strip_comment(r).then_some(Value::List(list));
+            }
+            let (v, r) = parse_string(rest)?;
+            list.push(v);
+            rest = r.trim_start();
+            if let Some(r) = rest.strip_prefix(',') {
+                rest = r.trim_start();
+            } else if !rest.starts_with(']') {
+                return None;
+            }
+        }
+    }
+    let (v, r) = parse_string(s)?;
+    strip_comment(r).then_some(Value::Str(v))
+}
+
+/// Parses settings text. Never fails: bad lines are listed in `problems`.
+pub fn parse(text: &str) -> Settings {
+    let mut st = Settings::default();
+    let mut roots_seen = false;
+    for (n, raw) in text.lines().enumerate() {
+        let line = raw.trim().trim_start_matches('\u{FEFF}');
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, val)) = line.split_once('=') else {
+            st.problems.push(format!("line {}: not `key = value`", n + 1));
+            continue;
+        };
+        let key = key.trim();
+        match (key, parse_value(val)) {
+            ("roots", Some(Value::List(l))) => {
+                roots_seen = true;
+                st.roots = l
+                    .into_iter()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(PathBuf::from)
+                    .collect();
+            }
+            ("last_page", Some(Value::Str(s))) => st.last_page = Some(s),
+            ("roots" | "last_page", _) => st.problems.push(format!("line {}: bad value for {key}", n + 1)),
+            (_, Some(_)) => st.extra.push(line.to_string()),
+            (_, None) => st
+                .problems
+                .push(format!("line {}: cannot read the value of {key}", n + 1)),
+        }
+    }
+    if !roots_seen {
+        st.roots = vec![PathBuf::from(DEFAULT_ROOT)];
+    }
+    st
+}
+
+fn quote(s: &str) -> String {
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '\\' => o.push_str("\\\\"),
+            '"' => o.push_str("\\\""),
+            '\t' => o.push_str("\\t"),
+            '\n' => o.push_str("\\n"),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+/// Serialises settings (known keys first, then unknown keys verbatim).
+pub fn render(st: &Settings) -> String {
+    let mut o = String::from("# AppHub user settings. Edited by AppHub; unknown keys are kept.\n");
+    let roots: Vec<String> = st.roots.iter().map(|p| quote(&p.to_string_lossy())).collect();
+    o.push_str(&format!("roots = [{}]\n", roots.join(", ")));
+    if let Some(p) = &st.last_page {
+        o.push_str(&format!("last_page = {}\n", quote(p)));
+    }
+    for e in &st.extra {
+        o.push_str(e);
+        o.push('\n');
+    }
+    o
+}
+
+/// Settings file path (`None` when the profile folder is unknown).
+pub fn path() -> Option<PathBuf> {
+    crate::layout::user_dir().map(|d| d.join("settings.toml"))
+}
+
+/// Loads settings; a missing file gives defaults, an unreadable one gives defaults plus a problem note.
+pub fn load() -> Settings {
+    let Some(p) = path() else { return Settings::default() };
+    match std::fs::read_to_string(&p) {
+        Ok(t) => parse(&t),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings::default(),
+        Err(e) => Settings {
+            problems: vec![format!("cannot read {}: {e}", p.display())],
+            ..Settings::default()
+        },
+    }
+}
+
+/// Saves atomically (temp file + rename) so a crash never leaves half a file.
+pub fn save(st: &Settings) -> std::io::Result<()> {
+    let p = path().ok_or_else(|| std::io::Error::other("no profile folder"))?;
+    save_to(&p, st)
+}
+
+pub fn save_to(p: &Path, st: &Settings) -> std::io::Result<()> {
+    if let Some(dir) = p.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = p.with_extension("toml.tmp");
+    std::fs::write(&tmp, render(st))?;
+    std::fs::rename(&tmp, p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_when_empty() {
+        let s = parse("");
+        assert_eq!(s.roots, vec![PathBuf::from(r"C:\Works")]);
+        assert!(s.problems.is_empty());
+    }
+
+    #[test]
+    fn round_trip_with_thai_quotes_and_backslashes() {
+        let st = Settings {
+            roots: vec![
+                PathBuf::from(r"C:\Works"),
+                PathBuf::from(r"D:\โปรเจกต์ ใหม่\a"),
+                PathBuf::from(r#"E:\odd "name""#),
+            ],
+            last_page: Some("Claude Code".into()),
+            extra: vec!["future_key = \"x\"".into()],
+            problems: vec![],
+        };
+        assert_eq!(parse(&render(&st)), st);
+    }
+
+    #[test]
+    fn literal_strings_comments_and_bom() {
+        let s = parse("\u{FEFF}# c\nroots = ['C:\\Works', \"D:\\\\x\"] # trailing\nlast_page = 'Home'\n");
+        assert_eq!(s.roots, vec![PathBuf::from(r"C:\Works"), PathBuf::from(r"D:\x")]);
+        assert_eq!(s.last_page.as_deref(), Some("Home"));
+    }
+
+    #[test]
+    fn empty_roots_list_is_kept_empty() {
+        assert!(parse("roots = []").roots.is_empty());
+    }
+
+    #[test]
+    fn bad_lines_are_reported_not_fatal() {
+        let s = parse("roots = [\"C:\\\\a\"\nnonsense\nlast_page = 3\nnew_thing = [\"ok\"]\n");
+        assert_eq!(s.problems.len(), 3, "{:?}", s.problems);
+        assert_eq!(s.extra, vec!["new_thing = [\"ok\"]".to_string()]);
+        assert_eq!(s.roots, vec![PathBuf::from(r"C:\Works")]);
+    }
+
+    #[test]
+    fn atomic_save_writes_file() {
+        let dir = std::env::temp_dir().join(format!("apphub-settings-test-{}", std::process::id()));
+        let p = dir.join("settings.toml");
+        let st = Settings::default();
+        save_to(&p, &st).unwrap();
+        assert_eq!(parse(&std::fs::read_to_string(&p).unwrap()), st);
+        assert!(!p.with_extension("toml.tmp").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

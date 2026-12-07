@@ -3,11 +3,13 @@
 //! window lays them out, keeps the hit-test rectangles and calls back into [`App`] on actions.
 
 mod gfx;
+pub mod image;
 mod theme;
 mod window;
 
+pub use image::TileImage;
 pub use theme::Theme;
-pub use window::{App, BannerKind, Ctx, Node, RunOptions, Show, run};
+pub use window::{App, BannerKind, Ctx, Node, RunOptions, Show, Tile, Waker, run};
 
 /// Copy-data id used by a second admin instance to hand its page id to the first.
 pub const COPYDATA_PAGE: usize = 0x4150_4855; // "APHU"

@@ -3,6 +3,7 @@
 //! Rules (ADR 0003, 0007): functions used by elevated code never read user-writable state unless their name says so
 //! (`user_*`), and every path handed to another process is absolute and quoted by the caller.
 
+pub mod dialog;
 pub mod env;
 pub mod files;
 pub mod instance;

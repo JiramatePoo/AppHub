@@ -7,7 +7,9 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 use windows_sys::Win32::System::Threading::*;
-use windows_sys::Win32::UI::Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
+use windows_sys::Win32::UI::Shell::{
+    SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 /// Quotes one argument for `CommandLineToArgvW`/the Rust runtime parser (MSVC rules).
@@ -80,6 +82,28 @@ fn shell_runas(exe: &Path, args: &[&str], wait: bool) -> Result<u32> {
         CloseHandle(sei.hProcess);
         Ok(code)
     }
+}
+
+/// Opens `file` through the shell (resolves App Execution Aliases such as `wt.exe`, App Paths and PATH) with a raw
+/// parameter string and a working directory. No wait. The caller builds and quotes `params`.
+pub fn shell_open(file: &str, params: &str, dir: Option<&Path>) -> Result<()> {
+    let f = wz(file);
+    let p = wz(params);
+    let d = dir.map(|d| wz(&d.to_string_lossy()));
+    let verb = wz("open");
+    let mut sei: SHELLEXECUTEINFOW = unsafe_zeroed();
+    sei.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+    sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    sei.lpVerb = verb.as_ptr();
+    sei.lpFile = f.as_ptr();
+    sei.lpParameters = if params.is_empty() { null() } else { p.as_ptr() };
+    sei.lpDirectory = d.as_ref().map_or(null(), |d| d.as_ptr());
+    sei.nShow = SW_SHOWNORMAL;
+    // SAFETY: strings outlive the call; struct initialised as documented.
+    if unsafe { ShellExecuteExW(&mut sei) } == 0 {
+        return Err(WinError::last());
+    }
+    Ok(())
 }
 
 /// Starts `exe args` with this process's token (from a non-elevated process: a normal-rights start). No wait.
