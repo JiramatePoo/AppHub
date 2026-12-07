@@ -1,6 +1,6 @@
 # Plan: AppHub, one lightweight Windows 11 app (full rewrite), single-session runbook
 
-Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-9 done (Steps 8-9 admin-window tests batched into deploy point 3); Part A answered 2026-12-07. Next: Step 10 (home, startup, disk space).**
+Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-10 done (deploy point 3 and its batched tests passed 2026-12-07); Step 11 skipped by the owner; Part A answered 2026-12-07. Next: Step 12 (self-update).**
 Goal of this layout: one Claude Code session builds everything from Step 1 to Step 14 without stopping for decisions.
 All decisions and approvals are collected in **Part A** at the start; Part B is the ordered runbook; Part C is reference.
 
