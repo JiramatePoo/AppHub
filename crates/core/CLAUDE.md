@@ -24,7 +24,7 @@ Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
 - `install.rs`: `maintenance_running()` = admin mutex "Run" only (the sign-in window holds "Auto" while merely open);
   `self_update_running()` ("SelfUpdate"); install and uninstall refuse while either is held. `ensure_data_dirs` also
   makes `history` trusted; elevated modes exit 66 when the admin folders can't be trusted.
-- `log.rs`: line log; user `%LOCALAPPDATA%\AppHub\logs\apphub.log`, elevated `%ProgramData%\AppHub\logs\admin.log`.
+- `log.rs`: line log (admin answers, settings problems, failed saves and elevated registry writes are logged); user `%LOCALAPPDATA%\AppHub\logs\apphub.log`, elevated `%ProgramData%\AppHub\logs\admin.log`.
 - `time.rs`: UTC ISO timestamps.
 - `names.rs`: `short_app_name` (drops trailing versions and architecture/language tags; never empty), `count(n, noun)`, `order_by(keys, reverse)` (the one sort every list uses; exe size)
   ("1 update" / "3 updates"; UI text never uses "(s)", `.claude/rules/ui-wording.md`).

@@ -26,7 +26,7 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
   ~59 KB of exe). All process creation goes through it (its pipe ends are briefly inheritable).
 - `child.rs`: hidden system tools, stdout streamed by line (`\r` too; UTF-8 else OEM code page; 64 KB per piece, 1 MB
   kept, cut on a char boundary), time limit, kill only when allowed (also after the output ended early).
-- `wmi.rs` (query, call method), `wua.rs` (Windows Update Agent: search, install, hide/unhide by UpdateID), `events.rs` (EvtQuery XPath), `system.rs`
+- `wmi.rs` (query, call method), `wua.rs` (Windows Update Agent: search, install, hide/unhide by UpdateID), `events.rs` (EvtQuery XPath; `report_warning` to the Application log, source AppHub: only for the refused elevated start), `system.rs`
   (Recycle Bin, fixed drives, System Protection, restore point, volume).
 - `net.rs` (internet + metered via Network List Manager), `power.rs` (pending-restart reasons, `restart_now`).
 - `reg.rs` also: `enum_keys`, `get_multi`/`set_multi`, `key_missing` (not found) vs `key_exists` (openable).

@@ -26,7 +26,16 @@ fn write_result(id: u64, o: &Outcome) {
 
 /// Writes the run state for the user window (a failed write never affects the run) and wakes it.
 pub fn publish_state(st: &RunState) {
-    let _ = files::write_atomic(&run_dir().join("state"), st.render().as_bytes());
+    use std::sync::atomic::{AtomicBool, Ordering};
+    // Logged once per process: it is written several times a second during a run.
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    if let Err(e) = files::write_atomic(&run_dir().join("state"), st.render().as_bytes())
+        && !WARNED.swap(true, Ordering::Relaxed)
+    {
+        log::warn(&format!(
+            "admin: couldn't write the run state; the window can't follow this run ({e})"
+        ));
+    }
     window::wake_all(CLASS_MAIN);
 }
 

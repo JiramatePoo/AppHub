@@ -221,6 +221,12 @@ References like (C5.2) point to Part C.
   clean-stale safety, release cache key, ui-shots, unused code and features removed. Not done: modal-loop re-entrancy
   (latent), banners shared by page and Settings tab, Administrator Protection check of the task (ADR 0011).
 
+- [x] **Logging 2026-12-07 (owner):** a refused elevated start (exit 66) writes a warning to the Windows Application
+  log (source AppHub); the user log now records every admin answer (ok, error, timeout), settings file problems and failed
+  saves, Apps search/list failures, Updates check failures and failed Settings/Store links (also shown as a banner); the
+  admin log records failed writes of last-run times, the crash-check time, the run state (once), policy keys and the
+  auto-run choice.
+
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
 

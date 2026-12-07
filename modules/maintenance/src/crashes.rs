@@ -89,7 +89,10 @@ impl Step for Crashes {
             (Err(e), _) | (_, Err(e)) => return StepResult::warn(format!("Couldn't read the event log ({e}).")),
         };
         if !ctx.dry_run() {
-            let _ = reg::set_string(Root::LocalMachine, KEY, "LastCrashCheckUtc", &now.to_string());
+            if let Err(e) = reg::set_string(Root::LocalMachine, KEY, "LastCrashCheckUtc", &now.to_string()) {
+                // The next check would report the same crashes again.
+                apphub_core::log::warn(&format!("crash check: couldn't save the check time ({e})"));
+            }
             // Migration done: the old value is no longer needed.
             let _ = reg::delete_value(Root::LocalMachine, OLD_KEY, "LastCrashCheck");
         }

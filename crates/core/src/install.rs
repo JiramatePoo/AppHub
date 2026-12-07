@@ -127,7 +127,10 @@ fn install_with(source: &Path, stop_others: bool) -> Result<(), (i32, String)> {
     } else {
         true
     };
-    let _ = reg::set_dword(Root::LocalMachine, HKLM_KEY, "AutoRunConfigured", 1);
+    if let Err(e) = reg::set_dword(Root::LocalMachine, HKLM_KEY, "AutoRunConfigured", 1) {
+        // A later repair would then turn the auto-run back on even if the user turned it off.
+        log::warn(&format!("install: couldn't note the auto-run choice ({e})"));
+    }
     step(
         "task AppHub Admin",
         tasks::register(TASK_ADMIN, &task_xml::admin(&target, &user), &user),

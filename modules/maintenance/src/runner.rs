@@ -276,8 +276,12 @@ fn side_effects(e: &Event, dry: bool) {
                 elapsed.as_secs_f32(),
                 result.summary
             ));
-            if !dry && matches!(result.status, Status::Ok | Status::Warn) {
-                let _ = reg::set_string(Root::LocalMachine, LAST_RUN_KEY, id, &now_unix().to_string());
+            if !dry
+                && matches!(result.status, Status::Ok | Status::Warn)
+                && let Err(e) = reg::set_string(Root::LocalMachine, LAST_RUN_KEY, id, &now_unix().to_string())
+            {
+                // Without it the step counts as never run and is due again at every sign-in.
+                log::warn(&format!("maintenance: couldn't save the last-run time of {id} ({e})"));
             }
         }
         _ => {}

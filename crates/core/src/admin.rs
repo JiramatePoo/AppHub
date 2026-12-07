@@ -173,6 +173,17 @@ impl Pending {
 
     /// Reads the answer (cheap: one small file).
     pub fn poll(&self) -> Poll {
+        let p = self.poll_inner();
+        if let Poll::Done(r) = &p {
+            match r {
+                Ok(t) => crate::log::info(&format!("admin: {}: {t}", self.label)),
+                Err(e) => crate::log::warn(&format!("admin: {}: {e}", self.label)),
+            }
+        }
+        p
+    }
+
+    fn poll_inner(&self) -> Poll {
         let waited = self.started.elapsed();
         match read_result(self.id) {
             Some(Outcome::Ok(t)) => Poll::Done(Ok(t)),

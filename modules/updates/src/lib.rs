@@ -273,6 +273,12 @@ impl UpdatesPage {
         for m in msgs {
             match m {
                 Msg::Loaded(d) => {
+                    if let Some(e) = &d.apps_error {
+                        log::warn(&format!("updates: couldn't check app updates: {e}"));
+                    }
+                    if let Some(e) = d.wu_error.as_ref().filter(|_| !d.wu_pending) {
+                        log::warn(&format!("updates: couldn't check Windows Update: {e}"));
+                    }
                     self.busy = d.wu_pending;
                     self.arp = apphub_winget::arp::read();
                     self.data = Some(*d);
@@ -570,10 +576,19 @@ impl UpdatesPage {
     fn policy_action(&mut self, id: u32) {
         match id {
             A_STORE => {
-                let _ = process::shell_open("ms-windows-store://downloadsandupdates", "", None);
+                if let Err(e) = process::shell_open("ms-windows-store://downloadsandupdates", "", None) {
+                    log::warn(&format!("updates: couldn't open the Microsoft Store ({e})"));
+                    self.message = Some((BannerKind::Error, format!("Couldn't open the Microsoft Store ({e}).")));
+                }
             }
             A_WU_SETTINGS => {
-                let _ = process::shell_open("ms-settings:windowsupdate", "", None);
+                if let Err(e) = process::shell_open("ms-settings:windowsupdate", "", None) {
+                    log::warn(&format!("updates: couldn't open Windows Update settings ({e})"));
+                    self.message = Some((
+                        BannerKind::Error,
+                        format!("Couldn't open Windows Update settings ({e})."),
+                    ));
+                }
             }
             A_DRIVERS => {
                 let on = !policy::drivers_excluded();

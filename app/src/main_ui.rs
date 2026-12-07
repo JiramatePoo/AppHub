@@ -120,6 +120,7 @@ impl MainUi {
 
     fn save(&mut self) {
         if let Err(e) = settings::save(&self.settings) {
+            apphub_core::log::warn(&format!("settings: couldn't save: {e}"));
             self.message = Some((BannerKind::Error, format!("Couldn't save settings: {e}")));
         }
     }

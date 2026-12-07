@@ -211,6 +211,14 @@ pub fn path() -> Option<PathBuf> {
 
 /// Loads settings; a missing file gives defaults, an unreadable one gives defaults plus a problem note.
 pub fn load() -> Settings {
+    let st = load_file();
+    for pr in &st.problems {
+        crate::log::warn(&format!("settings: {pr}"));
+    }
+    st
+}
+
+fn load_file() -> Settings {
     let Some(p) = path() else { return Settings::default() };
     match std::fs::read_to_string(&p) {
         Ok(t) => parse(&t),

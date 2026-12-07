@@ -28,8 +28,11 @@ fn main() {
     if elevated {
         if let Err(e) = prepare_elevated() {
             // Untrusted admin folders: writing results, state, history or temp files through them could be redirected
-            // by a user-made junction. Stop before doing anything (no log either: its folder is the untrusted one).
-            let _ = e;
+            // by a user-made junction. Stop before doing anything; App Hub's log lives in those folders, so the reason
+            // goes to the Windows Application log instead.
+            apphub_win::events::report_warning(&format!(
+                "App Hub stopped an admin action: its folders in ProgramData can't be trusted ({e}). Reinstall App Hub."
+            ));
             std::process::exit(66);
         }
     } else {

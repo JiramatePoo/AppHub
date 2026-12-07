@@ -411,10 +411,16 @@ impl AppsPage {
         for m in msgs {
             match m {
                 Msg::Search(r) => {
+                    if let Err(e) = &r {
+                        log::warn(&format!("apps: search failed: {e}"));
+                    }
                     self.results = Some(r);
                     self.busy = None;
                 }
                 Msg::List(r) => {
+                    if let Err(e) = &r {
+                        log::warn(&format!("apps: couldn't list installed apps: {e}"));
+                    }
                     self.arp = apphub_winget::arp::read();
                     self.installed = Some(r);
                     self.busy = None;
@@ -809,7 +815,10 @@ impl AppsPage {
                     }
                 } else if let Some(i) = idx(SETTINGS_UNINSTALL) {
                     let _ = i;
-                    let _ = process::shell_open("ms-settings:appsfeatures", "", None);
+                    if let Err(e) = process::shell_open("ms-settings:appsfeatures", "", None) {
+                        log::warn(&format!("apps: couldn't open Settings > Apps ({e})"));
+                        self.message = Some((BannerKind::Error, format!("Couldn't open Settings ({e}).")));
+                    }
                 } else {
                     return false;
                 }

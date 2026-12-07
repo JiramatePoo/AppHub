@@ -35,15 +35,21 @@ pub fn feature_hold_unsupported() -> bool {
 }
 
 fn before_write() {
-    if reg::key_missing(Root::LocalMachine, KEY) {
-        let _ = reg::set_dword(Root::LocalMachine, APPHUB, "CreatedWuPolicyKey", 1);
+    if reg::key_missing(Root::LocalMachine, KEY)
+        && let Err(e) = reg::set_dword(Root::LocalMachine, APPHUB, "CreatedWuPolicyKey", 1)
+    {
+        apphub_core::log::warn(&format!(
+            "updates: couldn't note that App Hub created the policy key ({e})"
+        ));
     }
 }
 
 fn after_remove() {
     let created = reg::get_dword(Root::LocalMachine, APPHUB, "CreatedWuPolicyKey") == Some(1);
     if created && reg::value_count(Root::LocalMachine, KEY) == Some(0) {
-        let _ = reg::delete_tree(Root::LocalMachine, KEY);
+        if let Err(e) = reg::delete_tree(Root::LocalMachine, KEY) {
+            apphub_core::log::warn(&format!("updates: couldn't remove the empty policy key ({e})"));
+        }
         let _ = reg::delete_value(Root::LocalMachine, APPHUB, "CreatedWuPolicyKey");
     }
 }

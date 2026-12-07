@@ -27,6 +27,33 @@ impl Drop for EvtH {
 }
 
 /// Runs an XPath query on a channel (e.g. `System`). An empty result is `Ok(vec![])`, never an error.
+/// Writes a warning to the Windows Application log (source "AppHub", event 1). For the one case where App Hub's own log
+/// can't be used: an elevated start refused because its admin folders can't be trusted. Best effort.
+pub fn report_warning(message: &str) {
+    let source = wz("AppHub");
+    let text = wz(message);
+    // SAFETY: strings NUL-terminated and alive for the call; the handle is closed below.
+    unsafe {
+        let h = RegisterEventSourceW(std::ptr::null(), source.as_ptr());
+        if h.is_null() {
+            return;
+        }
+        let strings = [text.as_ptr()];
+        ReportEventW(
+            h,
+            EVENTLOG_WARNING_TYPE,
+            0,
+            1,
+            std::ptr::null_mut(),
+            1,
+            0,
+            strings.as_ptr(),
+            std::ptr::null(),
+        );
+        DeregisterEventSource(h);
+    }
+}
+
 pub fn query(channel: &str, xpath: &str, max: usize) -> Result<Vec<Event>> {
     let (c, q) = (wz(channel), wz(xpath));
     // SAFETY: local session; handles closed by EvtH.
