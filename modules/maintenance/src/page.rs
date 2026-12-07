@@ -26,8 +26,6 @@ pub const ACT_STOP: u32 = 203;
 pub const ACT_RESTART: u32 = 204;
 pub const ACT_AUTO_TOGGLE: u32 = 205;
 const ACT_DEFAULTS: u32 = 206;
-/// Opens Settings > Maintenance (handled by the window that hosts the page).
-pub const ACT_OPEN_SETTINGS: u32 = 207;
 /// Settings buttons: `ACT_SET + 2*i` = lower, `+ 1` = raise; i = step index, then the `NUMBERS` rows.
 const ACT_SET: u32 = 300;
 const ACT_SET_END: u32 = 399;
@@ -253,11 +251,14 @@ impl Page {
                 Poll::Waiting | Poll::Running => {}
                 Poll::Done(r) => {
                     self.pending = None;
-                    self.message = Some(match r {
-                        Ok(t) if asked == Asked::Run => (BannerKind::Info, t),
-                        Ok(t) => (BannerKind::Ok, format!("{t}.")),
-                        Err(e) => (BannerKind::Error, e),
-                    });
+                    // A settings change shows its new value in place: a banner (or a "Saving" line) above the
+                    // options moved the whole page on every −/+ (owner 2026-12-07). Errors still show.
+                    self.message = match r {
+                        Ok(t) if asked == Asked::Run => Some((BannerKind::Info, t)),
+                        Ok(_) if matches!(asked, Asked::Auto | Asked::Setting) => None,
+                        Ok(t) => Some((BannerKind::Ok, format!("{t}."))),
+                        Err(e) => Some((BannerKind::Error, e)),
+                    };
                     if matches!(asked, Asked::Auto | Asked::Setting) {
                         self.cfg = load_config();
                         self.auto_on = tasks::on_mta(|| tasks::enabled(TASK_AUTO));
@@ -288,8 +289,10 @@ impl Page {
         if let Some((k, m)) = &self.message {
             v.push(Node::Banner(*k, m.clone()));
         }
-        if let Some((p, _)) = &self.pending {
-            v.push(Node::Muted(format!("{}...", p.label)));
+        if let Some((p, asked)) = &self.pending
+            && !matches!(asked, Asked::Auto | Asked::Setting)
+        {
+            v.push(Node::Muted(format!("{}…", p.label)));
         }
         let busy = self.pending.is_some();
         let now = now_unix();
@@ -329,13 +332,6 @@ impl Page {
                 primary: false,
                 enabled: !busy,
                 icon: None,
-            });
-            v.push(Node::Button {
-                id: ACT_OPEN_SETTINGS,
-                label: "Maintenance settings".into(),
-                primary: false,
-                enabled: true,
-                icon: Some(Icon::Settings),
             });
             if let Some(s) = run.filter(|s| !s.running && now - s.end_utc < SUMMARY_SECS) {
                 summary_nodes(s, &mut v);
@@ -383,9 +379,6 @@ impl Page {
         let mut v = Vec::new();
         if let Some((k, m)) = &self.message {
             v.push(Node::Banner(*k, m.clone()));
-        }
-        if let Some((p, _)) = &self.pending {
-            v.push(Node::Muted(format!("{}…", p.label)));
         }
         let busy = self.pending.is_some() || self.alive;
         if self.alive {

@@ -35,8 +35,6 @@ const A_HOLD: u32 = 9002;
 const A_REFRESH: u32 = 9003;
 const A_STORE: u32 = 9004;
 const A_WU_SETTINGS: u32 = 9005;
-/// Opens Settings > Updates (handled by the window that hosts the page).
-pub const A_OPEN_SETTINGS: u32 = 9006;
 const RANGE: u32 = 1000;
 
 /// One Windows update as listed.
@@ -176,6 +174,8 @@ pub struct UpdatesPage {
     pending: Option<Pending>,
     ticker: Option<Ticker>,
     waker: Option<Waker>,
+    /// The change in flight is a setting: its new state shows in place, so no success banner (no page jump).
+    quiet: bool,
     /// Icons of installed apps (Uninstall registry), read with each check.
     arp: Vec<apphub_winget::arp::ArpIcon>,
 }
@@ -198,6 +198,7 @@ impl UpdatesPage {
             pending: None,
             ticker: None,
             waker: None,
+            quiet: false,
             arp: Vec::new(),
         }
     }
@@ -243,7 +244,9 @@ impl UpdatesPage {
             let label = self.pending.take().map(|p| p.label).unwrap_or_default();
             self.ticker = None;
             self.job = false;
+            let quiet = std::mem::take(&mut self.quiet);
             match r {
+                Ok(_) if quiet => self.message = None,
                 Ok(t) => self.message = Some((BannerKind::Ok, format!("{t}."))),
                 Err(e) => {
                     log::warn(&format!("updates: {label}: {e}"));
@@ -309,10 +312,7 @@ impl UpdatesPage {
         v.push(Node::Item {
             text: status,
             muted: true,
-            buttons: vec![
-                (A_REFRESH, "Check for updates".into(), !self.busy),
-                (A_OPEN_SETTINGS, "Update settings".into(), true),
-            ],
+            buttons: vec![(A_REFRESH, "Check for updates".into(), !self.busy)],
         });
         let Some(d) = &self.data else { return v };
         // Row buttons wait only for a change in flight, not for the slow Windows Update part.
@@ -470,9 +470,6 @@ impl UpdatesPage {
         if let Some((k, m)) = &self.message {
             v.push(Node::Banner(*k, m.clone()));
         }
-        if let Some(p) = &self.pending {
-            v.push(Node::Muted(format!("{}…", p.label)));
-        }
         let b = |id: u32, label: &str, enabled: bool| (id, label.to_string(), enabled && !self.job);
         let item = |text: String, buttons: Vec<(u32, String, bool)>| Node::Item {
             text,
@@ -546,6 +543,7 @@ impl UpdatesPage {
             A_DRIVERS => {
                 let on = !policy::drivers_excluded();
                 let what = if on { "Excluding drivers" } else { "Including drivers" };
+                self.quiet = self.pending.is_none();
                 self.ask(Action::Drivers(on), what.into());
             }
             A_HOLD => {
@@ -555,6 +553,7 @@ impl UpdatesPage {
                 } else {
                     "Allowing new Windows versions"
                 };
+                self.quiet = self.pending.is_none();
                 self.ask(Action::Hold(on), what.into());
             }
             _ => {}

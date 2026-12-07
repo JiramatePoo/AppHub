@@ -312,17 +312,6 @@ impl App for MainUi {
     }
 
     fn action(&mut self, id: u32, ctx: &mut Ctx) {
-        // Related-settings buttons on Maintenance and Updates jump to their Settings tab.
-        let jump = match (self.selected, id) {
-            (2, apphub_maintenance::page::ACT_OPEN_SETTINGS) => Some(TAB_MAINT),
-            (3, apphub_updates::A_OPEN_SETTINGS) => Some(TAB_UPDATES),
-            _ => None,
-        };
-        if let Some(tab) = jump {
-            self.settings_tab = tab;
-            self.select(PAGE_SETTINGS, ctx);
-            return;
-        }
         if self.selected == 2 && self.maint.action(id, ctx) {
             return;
         }

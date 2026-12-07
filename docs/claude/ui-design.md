@@ -102,8 +102,9 @@ No motion when `SPI_GETCLIENTAREAANIMATION` is off or in a Remote Desktop sessio
 
 ## Layout and performance
 - Everything a user can configure lives in Settings, on a tab per area (General, Claude Code, Maintenance, Updates)
-  with one-word section headers (Microsoft app-settings guidance); feature pages keep actions and status and link to their
-  tab with a "<Area> settings" button (owner 2026-12-07).
+  with one-word section headers (Microsoft app-settings guidance); feature pages keep actions and status, with no button
+  that jumps to Settings (owner 2026-12-07). A settings change shows its new value in place: no "Saving…" line and no
+  success banner above the options (they moved the page on every click); errors still show a banner.
 - No usage hints on pages ("Click or Enter opens…", "Type a name and press Enter", what a setting does): owner's call
   2026-12-07, they read as clutter. Status text (loading, empty, results, errors) stays.
 - Window background (caption tinted to match) = surfaceContainer; content pane = surface, corner 24, 8 dp from the right
