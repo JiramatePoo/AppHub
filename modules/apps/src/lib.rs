@@ -456,7 +456,7 @@ impl AppsPage {
                     width: 420,
                 });
                 v.push(item(
-                    "Type a name and press Enter.".into(),
+                    String::new(),
                     vec![(SEARCH_GO, "Search".into(), idle && !self.query.trim().is_empty())],
                 ));
                 match &self.results {
@@ -553,10 +553,6 @@ impl AppsPage {
                 }
             }
             Tab::Sets => {
-                v.push(Node::Text(
-                    "An app set is a list of apps (and AppHub's pins) in winget's own format: save it here, open it on a new PC and install everything at once."
-                        .into(),
-                ));
                 v.push(item(
                     "".into(),
                     vec![
@@ -643,10 +639,6 @@ impl AppsPage {
                 ],
             ));
         }
-        v.push(Node::Muted(
-            "Apps installed only for you change without admin rights; installers for all users may show a Windows prompt."
-                .into(),
-        ));
         v
     }
 

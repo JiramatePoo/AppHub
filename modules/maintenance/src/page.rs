@@ -396,9 +396,6 @@ impl Page {
             text: "Settings".into(),
             dim: false,
         });
-        v.push(Node::Muted(
-            "Saved for this PC right away; used from the next run. Use − and + to change a value.".into(),
-        ));
         let buttons = |i: usize| {
             let b = ACT_SET + 2 * i as u32;
             vec![(b, "−".to_string(), !busy), (b + 1, "+".to_string(), !busy)]
@@ -418,9 +415,6 @@ impl Page {
                 buttons: buttons(steps.len() + j),
             });
         }
-        v.push(Node::Muted(
-            "Apps never updated by the run: Updates page (Exclude).".into(),
-        ));
         v.push(Node::Button {
             id: ACT_DEFAULTS,
             label: "Reset settings to defaults".into(),

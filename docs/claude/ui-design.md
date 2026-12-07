@@ -101,6 +101,8 @@ No motion when `SPI_GETCLIENTAREAANIMATION` is off or in a Remote Desktop sessio
 | Scrollbar | 4 dp thumb (6 while shown), outline color, fades in while scrolling or hovered and 1 s after; draggable |
 
 ## Layout and performance
+- No usage hints on pages ("Click or Enter opens…", "Type a name and press Enter", what a setting does): owner's call
+  2026-12-07, they read as clutter. Status text (loading, empty, results, errors) stays.
 - Window background (caption tinted to match) = surfaceContainer; content pane = surface, corner 24, 8 dp from the right
   and bottom edges; page margin 24, top 20; content max 1000 dp wide.
 - Measured 2026-12-07 (release, 920 x 600): first paint 44-47 ms (budget 60), private 3.9-4.2 MB (budget 5),

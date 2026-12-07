@@ -165,10 +165,6 @@ impl Launcher {
         if !grid.is_empty() {
             v.push(Node::Tiles(grid));
         }
-        v.push(Node::Muted(
-            "Click or Enter opens Claude Code in that folder. Right-click: continue the last session, open the folder."
-                .into(),
-        ));
         v
     }
 

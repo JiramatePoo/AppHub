@@ -300,7 +300,7 @@ impl StartupPage {
             v.push(Node::Muted(format!("{}...", p.label)));
         }
         v.push(Node::Item {
-            text: "Startup impact is not available from Windows to apps (shown as unknown).".into(),
+            text: String::new(),
             muted: true,
             buttons: vec![
                 (REFRESH, "Check again".into(), true),

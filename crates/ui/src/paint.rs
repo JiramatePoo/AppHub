@@ -1074,15 +1074,16 @@ fn segmented(s: &mut State, p: &P, items: &[(u32, String)], selected: u32, x: i3
         };
         let lx = r.left + (bw - label_w - shown) / 2 + shown;
         if shown > 0 && kc > 0.01 {
-            // Full-size glyph fading in from the container color (a cut glyph flickered).
-            let cx = lx - check;
+            // Full-size glyph fading in from the container color (a cut glyph flickered), sliding out from under the
+            // label: at `lx - check` it stood left of a deselected button, outside its shape (v1.1.3).
+            let cx = (lx - shown).max(r.left);
             p.icon(
                 s,
                 Icon::Check,
                 false,
                 20,
                 rect(cx, r.top, cx + s.sc(18), r.bottom),
-                blend(container, on, kc),
+                blend(container, on, kc * kc),
             );
         }
         draw_text(

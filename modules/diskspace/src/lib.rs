@@ -236,8 +236,7 @@ impl DiskPage {
             return v;
         }
         v.push(Node::Item {
-            text: "Find what takes space. Junctions are not followed; cloud files count by their size on this disk."
-                .into(),
+            text: String::new(),
             muted: true,
             buttons: vec![
                 (SCAN_C, "Scan drive C:".into(), true),

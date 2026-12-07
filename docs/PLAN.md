@@ -178,6 +178,8 @@ References like (C5.2) point to Part C.
   Fixed in 1.1.3: endless frames after scrolling a long list (f32 spring tolerance), off-screen rows not painted,
   cached text measuring (13.6 -> 3.8 ms per frame at 400 rows), segmented labels no longer flash an ellipsis.
   Exe 1,015,296 B.
+  1.1.4: usage-hint lines removed from every page (owner); a deselected button's fading check no longer shows
+  outside its shape.
 
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
