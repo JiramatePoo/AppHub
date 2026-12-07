@@ -1,6 +1,6 @@
 # Plan: AppHub, one lightweight Windows 11 app (full rewrite), single-session runbook
 
-Date: 2026-12-07. Working name **AppHub**. **Status: Step 0 done (Rust); Part A answered 2026-12-07. Next: Step 1 (repo).**
+Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-1 done; Part A answered 2026-12-07. Next: Step 2 (core shell, install).**
 Goal of this layout: one Claude Code session builds everything from Step 1 to Step 14 without stopping for decisions.
 All decisions and approvals are collected in **Part A** at the start; Part B is the ordered runbook; Part C is reference.
 
@@ -83,7 +83,7 @@ Every step ends with the **step check** (unless the step says otherwise): `cargo
 References like (C5.2) point to Part C.
 
 - [x] **Step 0. Gate: Rust.** Done 2026-12-07: Rust 1.100.1, `windows-sys` 0.101, tile bench 236 KB / 2.33 MB private / 29 ms (C3.2).
-- [ ] **Step 1. Repo and docs.** `git init` in `C:\Works\AppHub`, remote `https://github.com/JiramatePoo/AppHub` (public; Secret Protection +
+- [x] **Step 1. Repo and docs.** Done 2026-12-07: CI green on first push (run 47741277973); gh 2.106.1 installed (D9); audit job on ubuntu. `git init` in `C:\Works\AppHub`, remote `https://github.com/JiramatePoo/AppHub` (public; Secret Protection +
   push protection on since 2026-12-07). Cargo workspace skeleton (C4), `.gitignore`, `.claude/rules/project-facts.md`, ADRs 0001-0008 +
   index (C5.8), CI workflow (C5.8), copy this plan to `docs/PLAN.md` and point the desktop file at it.
   Record the Step 0 gotchas in `docs/claude/rust-win32.md`: `BOOL` not found under `Win32::Foundation` in `windows-sys` 0.101 (use `i32`);
