@@ -5,7 +5,7 @@ thread. Machine-wide changes are sent to the admin helper (`Pending`), which run
 
 ## Files
 - `lib.rs`: `UpdatesPage` (`start(waker)`, `wake`, `nodes`, `action`), worker jobs (load, winget pin command, WU hide by
-  UpdateID), `Data` (upgrades incl. pinned, pins, pending WU updates + drivers, hidden updates, WU history, auto-run
+  UpdateID), `Data` (upgrades incl. pinned, pins, pending WU updates + drivers, hidden updates, auto-run
   exclusions from HKLM `SOFTWARE\AppHub\ExcludedApps`).
 - `settings_nodes()`: Settings > Updates (drivers, version hold, Windows Update / Store links); policy actions work
   before the page loaded (`set_waker`). Exclusions are listed in Settings > Maintenance.

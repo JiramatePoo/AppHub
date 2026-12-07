@@ -13,7 +13,6 @@ pub mod policy;
 use apphub_core::action::Action;
 use apphub_core::admin::{Pending, Poll, Ticker};
 use apphub_core::log;
-use apphub_core::time::iso_utc;
 use apphub_ui::{BannerKind, Node, Waker};
 use apphub_win::reg::{self, Root};
 use apphub_win::{process, tasks::Com, wua};
@@ -63,7 +62,6 @@ pub struct Data {
     pub wu: Vec<WuItem>,
     pub wu_hidden: Vec<WuItem>,
     pub wu_error: Option<String>,
-    pub history: Vec<wua::HistoryEntry>,
     pub excluded: Vec<String>,
     /// The Windows Update part is still being checked.
     pub wu_pending: bool,
@@ -134,7 +132,6 @@ fn load_wu(d: &mut Data) {
             if let Ok(v) = s.search("IsInstalled=0 and IsHidden=1") {
                 d.wu_hidden.extend(v.iter().map(|u| item(u, false)));
             }
-            d.history = s.history(15).unwrap_or_default();
         }
         Err(e) => d.wu_error = Some(e.to_string()),
     }
@@ -454,22 +451,6 @@ impl UpdatesPage {
             v.push(item(format!("{} ({kind}{mand})", u.title), buttons));
         }
 
-        if !d.history.is_empty() {
-            v.push(Node::Header {
-                text: "Windows Update history".into(),
-                dim: false,
-            });
-            for h in &d.history {
-                let r = match h.result {
-                    2 => "installed",
-                    3 => "installed with errors",
-                    4 => "failed",
-                    5 => "cancelled",
-                    _ => "in progress",
-                };
-                v.push(note(&format!("{} · {r} · {}", iso_utc(h.unix), h.title)));
-            }
-        }
         v
     }
 
