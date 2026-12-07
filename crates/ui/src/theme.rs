@@ -32,6 +32,8 @@ impl Theme {
     pub const TILE_HOVER_ARGB: u32 = 0xFF30_3030;
     pub const SCROLL_ARGB: u32 = 0xFF6E_6E6E;
     pub const BAR_BG_ARGB: u32 = 0xFF3A_3A42;
+    pub const EDIT_BG: u32 = 0x0033_2B2B;
+    pub const EDIT_BG_ARGB: u32 = 0xFF2B_2B33;
     // Status colors (COLORREF), from the old maintenance window.
     pub const OK: u32 = 0x0078_C86E;
     pub const WARN: u32 = 0x005A_BEE6;

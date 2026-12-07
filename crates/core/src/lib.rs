@@ -3,6 +3,7 @@
 
 pub mod admin;
 pub mod install;
+pub mod json;
 pub mod layout;
 pub mod log;
 pub mod mode;

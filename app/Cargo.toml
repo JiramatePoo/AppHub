@@ -11,6 +11,7 @@ name = "AppHub"
 path = "src/main.rs"
 
 [dependencies]
+apphub-apps.workspace = true
 apphub-core.workspace = true
 apphub-launcher.workspace = true
 apphub-maintenance.workspace = true

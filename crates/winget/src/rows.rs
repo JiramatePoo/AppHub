@@ -150,6 +150,44 @@ fn token_rows(lines: &[String]) -> Vec<UpgradeRow> {
     rows
 }
 
+/// One installed app from `winget list`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListRow {
+    pub name: String,
+    /// winget id, or `ARP\...` / `MSIX\...` for apps winget only sees locally (may contain spaces).
+    pub id: String,
+    pub version: String,
+    pub available: String,
+    /// Empty when no winget source matches the app.
+    pub source: String,
+}
+
+impl ListRow {
+    /// winget can act on it (a source and a safe id).
+    pub fn managed(&self) -> bool {
+        SOURCES.contains(&self.source.as_str()) && is_safe_id(&self.id)
+    }
+}
+
+/// Parses `winget list` (Available and Source columns optional, cells often empty).
+pub fn parse_list(text: &str) -> Vec<ListRow> {
+    let lines = clean_lines(text);
+    let Some(cells) = first_table(&lines, &["Name", "Id", "Version", "Available", "Source"], 3) else {
+        return Vec::new();
+    };
+    cells
+        .into_iter()
+        .filter(|c| !c[1].is_empty())
+        .map(|c| ListRow {
+            name: c[0].clone(),
+            id: c[1].clone(),
+            version: c[2].clone(),
+            available: c[3].clone(),
+            source: c[4].clone(),
+        })
+        .collect()
+}
+
 /// Pin kinds (`winget pin`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PinType {
@@ -346,6 +384,25 @@ mod tests {
             "26.02-v1.5.7-R2"
         );
         assert!(parse_search(BADSOURCE).is_empty());
+    }
+
+    #[test]
+    fn installed_list_real_layout() {
+        let l = parse_list(include_str!("../tests/fixtures/list_mixed.txt"));
+        assert_eq!(l.len(), 6);
+        assert_eq!(l[0].id, "7zip.7zip");
+        assert!(l[0].managed());
+        let arp = l.iter().find(|r| r.name == "Example Tool With Spaces").unwrap();
+        assert_eq!(arp.id, r"ARP\Machine\X64\Example Tool Install Manager");
+        assert_eq!(arp.source, "");
+        assert!(
+            !arp.managed(),
+            "local-only apps are uninstalled from Settings, not by id"
+        );
+        let git = l.iter().find(|r| r.id == "Git.Git").unwrap();
+        assert_eq!((git.version.as_str(), git.available.as_str()), ("2.56.0", "2.56.1"));
+        let msix = l.iter().find(|r| r.name == "AV1 Video Extension").unwrap();
+        assert!(msix.id.starts_with(r"MSIX\"));
     }
 
     #[test]

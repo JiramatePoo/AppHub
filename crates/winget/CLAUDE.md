@@ -10,7 +10,8 @@ ADR 0005 (+ amendment: CLI only in v1). Safe Rust only. Shared by Apps, Updates 
   `search`, `show_versions`); ids/versions/ranges validated; never `--force` on install/uninstall, never
   `--ignore-security-hash`. `pin list --id X` ignores the filter (lists all pins).
 - `rows.rs`: typed parsers (`parse_upgrade` first table only + pinned count + last line, `parse_pins`,
-  `parse_search`, `parse_versions`), id shape/safety checks.
+  `parse_search`, `parse_versions`, `parse_list` (ARP/MSIX ids may contain spaces; `managed()`)), id shape/safety
+  checks.
 - `table.rs`: first table split by header label positions in display width; `None` when labels are missing
   (localized Windows) → `rows::token_rows` fallback for upgrades.
 - `text.rs`: ANSI/spinner/progress clean-up, `char_width` (Thai marks 0, East Asian wide 2).

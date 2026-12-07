@@ -21,6 +21,7 @@ apphub-winget = { path = "crates/winget" }
 apphub-engine = { path = "crates/engine" }
 apphub-maintenance = { path = "modules/maintenance" }
 apphub-updates = { path = "modules/updates" }
+apphub-apps = { path = "modules/apps" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

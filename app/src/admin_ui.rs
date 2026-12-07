@@ -1,5 +1,6 @@
 //! The elevated admin window. It only shows pages; every change needs a click here (ADR 0007).
 
+use apphub_apps::AppsPage;
 use apphub_core::log;
 use apphub_core::mode::Page;
 use apphub_maintenance::page::{self as maint, Kind};
@@ -12,6 +13,8 @@ pub struct AdminUi {
     message: Option<String>,
     updates: UpdatesPage,
     updates_started: bool,
+    apps: AppsPage,
+    apps_started: bool,
     waker: Option<Waker>,
 }
 
@@ -23,6 +26,8 @@ impl AdminUi {
             message: None,
             updates: UpdatesPage::new(true),
             updates_started: false,
+            apps: AppsPage::new(true),
+            apps_started: false,
             waker: None,
         }
     }
@@ -36,6 +41,13 @@ impl AdminUi {
         {
             self.updates.start(w);
             self.updates_started = true;
+        }
+        if self.page == Page::Apps
+            && !self.apps_started
+            && let Some(w) = self.waker
+        {
+            self.apps.start(w);
+            self.apps_started = true;
         }
     }
 }
@@ -69,6 +81,11 @@ impl App for AdminUi {
     fn wake(&mut self, _ctx: &mut Ctx) {
         self.maint.wake();
         self.updates.wake();
+        self.apps.wake();
+    }
+
+    fn text_changed(&mut self, id: u32, text: &str) {
+        self.apps.text_changed(id, text);
     }
 
     fn content(&self) -> Vec<Node> {
@@ -79,6 +96,7 @@ impl App for AdminUi {
         match self.page {
             Page::Maintenance => v.extend(self.maint.nodes()),
             Page::Updates => v.extend(self.updates.nodes()),
+            Page::Apps => v.extend(self.apps.nodes()),
             _ => {
                 v.push(Node::Banner(
                     BannerKind::Info,
@@ -102,6 +120,9 @@ impl App for AdminUi {
             Page::Updates => {
                 self.updates.action(id);
             }
+            Page::Apps => {
+                self.apps.action(id, ctx);
+            }
             _ => {}
         }
     }
@@ -121,7 +142,7 @@ impl App for AdminUi {
     }
 
     fn can_close(&mut self, _ctx: &mut Ctx) -> bool {
-        if self.maint.is_running() {
+        if self.maint.is_running() || self.apps.is_running() {
             self.message = Some("A maintenance run is in progress: closing now would cut off installs. Press Stop and wait, or let it finish.".into());
             return false;
         }

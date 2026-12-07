@@ -63,6 +63,13 @@ pub enum Node {
     },
     /// Grid of tiles (phone-style), keyboard: arrows, Home/End, Enter, menu key.
     Tiles(Vec<Tile>),
+    /// Single-line text input (a Win32 EDIT inside, dark colors). Text changes go to [`App::text_changed`]; Enter
+    /// calls [`App::action`] with `id`. `initial` is used only when the box is first created.
+    TextBox {
+        id: u32,
+        initial: String,
+        width: i32,
+    },
     /// A list row: wrapped text on the left, small buttons on the right (ids come back in [`App::action`]).
     Item {
         text: String,
@@ -173,6 +180,8 @@ pub trait App {
     /// A second instance forwarded a string (admin page id). Validate it again: the sender is only checked for
     /// elevation, not trusted with arbitrary input.
     fn forwarded(&mut self, _data: &str, _ctx: &mut Ctx) {}
+    /// The text of a [`Node::TextBox`] changed.
+    fn text_changed(&mut self, _id: u32, _text: &str) {}
     /// Asked before the window closes (close button, Alt+F4, Esc); false keeps it open (e.g. a run in progress).
     fn can_close(&mut self, _ctx: &mut Ctx) -> bool {
         true
@@ -236,6 +245,10 @@ struct State {
     first_paint_ms: f64,
     menu_labels: Vec<String>,
     menu_brush: HBRUSH,
+    edit_brush: HBRUSH,
+    /// Text boxes by node id: (child window, seen in the current paint).
+    edits: Vec<(u32, HWND, bool)>,
+    hwnd: HWND,
 }
 
 struct Fonts {
@@ -335,6 +348,9 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             first_paint_ms: -1.0,
             menu_labels: Vec::new(),
             menu_brush: CreateSolidBrush(Theme::MENU_BG),
+            edit_brush: CreateSolidBrush(Theme::EDIT_BG),
+            edits: Vec::new(),
+            hwnd: null_mut(),
         });
         let hwnd = CreateWindowExW(
             0,
@@ -357,6 +373,7 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
         if let Some(s) = state_of(hwnd) {
             s.dpi = dpi;
             s.fonts = Fonts::new(dpi);
+            s.hwnd = hwnd;
             s.app.started(Waker(hwnd as isize));
         }
         SetWindowPos(
@@ -503,6 +520,7 @@ fn paint_into(s: &mut State, hdc: HDC, w: i32, h: i32) {
     }
     let g = Graphics::from_hdc(hdc);
     s.items.clear();
+    s.edits.iter_mut().for_each(|e| e.2 = false);
     s.grids.clear();
     s.view_height = h;
 
@@ -840,7 +858,45 @@ fn paint_into(s: &mut State, hdc: HDC, w: i32, h: i32) {
                 }
                 y += s.sc(8);
             }
+            Node::TextBox { id, initial, width: bw } => {
+                let h = s.sc(30);
+                let w2 = s.sc(bw).min(width);
+                g.fill_round((x, y, x + w2, y + h), s.sc(5), Theme::EDIT_BG_ARGB);
+                let (ex, ey, ew, eh) = (x + s.sc(8), y + s.sc(6), w2 - s.sc(16), h - s.sc(10));
+                let edit = match s.edits.iter_mut().find(|e| e.0 == id) {
+                    Some(e) => {
+                        e.2 = true;
+                        e.1
+                    }
+                    None => {
+                        let e = create_edit(s.hwnd, id, &initial);
+                        s.edits.push((id, e, true));
+                        e
+                    }
+                };
+                // SAFETY: child window owned by this window.
+                unsafe {
+                    SendMessageW(edit, WM_SETFONT, s.fonts.body as usize, 0);
+                    SetWindowPos(
+                        edit,
+                        null_mut(),
+                        ex,
+                        ey,
+                        ew,
+                        eh,
+                        SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    );
+                }
+                y += h + s.sc(10);
+            }
             Node::Gap(px) => y += s.sc(px),
+        }
+    }
+    // Text boxes not on this page are hidden (they keep their text for when the page comes back).
+    for e in &s.edits {
+        if !e.2 {
+            // SAFETY: child window owned by this window.
+            unsafe { ShowWindow(e.1, SW_HIDE) };
         }
     }
     s.content_height = y - start_y + s.sc(22) + s.scroll.min(0);
@@ -1089,6 +1145,67 @@ fn show_menu(hwnd: HWND, s: &mut State, tile: u32, at: Option<POINT>) {
     }
 }
 
+/// Notification code AppHub's edit subclass sends with WM_COMMAND when Enter is pressed.
+const EDIT_ENTER: u32 = 0x7F01;
+const EN_CHANGE: u32 = 0x0300;
+
+/// Creates a child EDIT control and subclasses it so Enter reaches the app (an EDIT swallows it otherwise).
+fn create_edit(parent: HWND, id: u32, initial: &str) -> HWND {
+    let class: Vec<u16> = "EDIT".encode_utf16().chain(Some(0)).collect();
+    let text: Vec<u16> = initial.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: standard child creation; the original window procedure is kept in GWLP_USERDATA for the subclass.
+    unsafe {
+        let e = CreateWindowExW(
+            0,
+            class.as_ptr(),
+            text.as_ptr(),
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL as u32,
+            0,
+            0,
+            10,
+            10,
+            parent,
+            id as usize as HMENU,
+            GetModuleHandleW(null_mut()),
+            null_mut(),
+        );
+        let old = SetWindowLongPtrW(e, GWLP_WNDPROC, edit_proc as *const () as isize);
+        SetWindowLongPtrW(e, GWLP_USERDATA, old);
+        e
+    }
+}
+
+unsafe extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    // SAFETY: GWLP_USERDATA holds the original EDIT window procedure set in create_edit.
+    unsafe {
+        let old: WNDPROC = std::mem::transmute::<isize, WNDPROC>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        if msg == WM_KEYDOWN && wp as u16 == VK_RETURN {
+            let id = GetDlgCtrlID(hwnd) as usize;
+            SendMessageW(
+                GetParent(hwnd),
+                WM_COMMAND,
+                (EDIT_ENTER as usize) << 16 | id,
+                hwnd as isize,
+            );
+            return 0;
+        }
+        if msg == WM_CHAR && (wp == 13 || wp == 10) {
+            return 0; // no beep on Enter
+        }
+        CallWindowProcW(old, hwnd, msg, wp, lp)
+    }
+}
+
+fn edit_text(e: HWND) -> String {
+    // SAFETY: buffer sized from the control's own length.
+    unsafe {
+        let n = GetWindowTextLengthW(e);
+        let mut buf = vec![0u16; n as usize + 1];
+        let got = GetWindowTextW(e, buf.as_mut_ptr(), buf.len() as i32);
+        String::from_utf16_lossy(&buf[..got.max(0) as usize])
+    }
+}
+
 /// WM_MOUSELEAVE (not exported by the windows-sys modules enabled here).
 const MOUSE_LEAVE: u32 = 0x02A3;
 
@@ -1113,6 +1230,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             if !p.is_null() {
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
                 DeleteObject((*p).menu_brush);
+                DeleteObject((*p).edit_brush);
                 drop(Box::from_raw(p));
             }
             return DefWindowProcW(hwnd, msg, wp, lp);
@@ -1402,6 +1520,28 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     after_callback(hwnd, s, ctx);
                 }
                 0
+            }
+            WM_COMMAND => {
+                let code = ((wp >> 16) & 0xFFFF) as u32;
+                let id = (wp & 0xFFFF) as u32;
+                if code == EN_CHANGE && s.edits.iter().any(|e| e.0 == id) {
+                    let text = edit_text(lp as HWND);
+                    s.app.text_changed(id, &text);
+                    return 0;
+                }
+                if code == EDIT_ENTER {
+                    let mut ctx = Ctx { hwnd, close: false };
+                    s.app.action(id, &mut ctx);
+                    after_callback(hwnd, s, ctx);
+                    return 0;
+                }
+                DefWindowProcW(hwnd, msg, wp, lp)
+            }
+            WM_CTLCOLOREDIT => {
+                let dc = wp as HDC;
+                SetTextColor(dc, Theme::TEXT);
+                SetBkColor(dc, Theme::EDIT_BG);
+                s.edit_brush as LRESULT
             }
             WM_DESTROY => {
                 PostQuitMessage(0);

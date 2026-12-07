@@ -1,6 +1,6 @@
 # Plan: AppHub, one lightweight Windows 11 app (full rewrite), single-session runbook
 
-Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-8 done (Step 8 policy/hide tests batched into deploy point 3); Part A answered 2026-12-07. Next: Step 9 (apps module).**
+Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-9 done (Steps 8-9 admin-window tests batched into deploy point 3); Part A answered 2026-12-07. Next: Step 10 (home, startup, disk space).**
 Goal of this layout: one Claude Code session builds everything from Step 1 to Step 14 without stopping for decisions.
 All decisions and approvals are collected in **Part A** at the start; Part B is the ordered runbook; Part C is reference.
 
@@ -105,7 +105,7 @@ References like (C5.2) point to Part C.
   *Done when:* **deploy point 2** (UAC), then the **one real run** (A2.3) from the Maintenance page; What changed matches the log.
 - [x] **Step 8. Updates module** Done 2026-12-07 (code): pins verified on the CLI (add/overwrite with --force/remove; pins are per user, so pin changes live in the user window), WU hide by UpdateID, drivers policy and version hold with PolicyState check, WU history, Blocked list. **Pending at deploy point 3:** A2.5 policy tests on Home (drivers, version hold) and one WU hide/unhide (needs a pending non-mandatory update). (C5.3): winget pins first, then WUA hide/unhide, drivers policy, feature-version hold test on Home
   (A2.5; hide the control if Home ignores it), history, Blocked tab.
-- [ ] **Step 9. Apps module** (C5.4): search, installed list, install/uninstall queue in the admin window, rollback, app sets.
+- [x] **Step 9. Apps module** Done 2026-12-07 (code): search/installed/app sets, admin queue with rollback, set file = winget export + `AppHub` key; `winget import` ignores the extra key (verified: jq 1.8.2 installed from a set). CI step imports the set on the clean runner (informational). **Pending at deploy point 3:** queue round trip with jq/fd (rollback jq to 1.8.1 + pin, uninstall both). (C5.4): search, installed list, install/uninstall queue in the admin window, rollback, app sets.
   Test round trip with the D7 apps (A2.4), plus `winget import` on the exported set (checks the extra-key question).
   Fresh-Windows test: **Windows Sandbox is not available on Home** (C8), so the fresh-PC check is done on the GitHub `windows-latest`
   runner for the parts that need no UI (set parsing, `winget import` of the set if winget is present there), the rest marked out of scope.

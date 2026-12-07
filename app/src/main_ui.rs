@@ -1,5 +1,6 @@
 //! The normal-rights window: navigation over the modules. Admin pages open the elevated window (ADR 0007).
 
+use apphub_apps::AppsPage;
 use apphub_core::admin::{self, OpenError, Opened};
 use apphub_core::layout;
 use apphub_core::mode::Page;
@@ -35,6 +36,8 @@ pub struct MainUi {
     elevated: bool,
     updates: UpdatesPage,
     updates_started: bool,
+    apps: AppsPage,
+    apps_started: bool,
 }
 
 impl MainUi {
@@ -55,6 +58,8 @@ impl MainUi {
             elevated: token::is_elevated(),
             updates: UpdatesPage::new(false),
             updates_started: false,
+            apps: AppsPage::new(false),
+            apps_started: false,
         }
     }
 
@@ -66,6 +71,13 @@ impl MainUi {
         {
             self.updates.start(w);
             self.updates_started = true;
+        }
+        if self.selected == 4
+            && !self.apps_started
+            && let Some(w) = self.waker
+        {
+            self.apps.start(w);
+            self.apps_started = true;
         }
     }
 
@@ -184,6 +196,11 @@ impl App for MainUi {
     fn wake(&mut self, _ctx: &mut Ctx) {
         self.launcher.wake();
         self.updates.wake();
+        self.apps.wake();
+    }
+
+    fn text_changed(&mut self, id: u32, text: &str) {
+        self.apps.text_changed(id, text);
     }
 
     fn content(&self) -> Vec<Node> {
@@ -208,7 +225,7 @@ impl App for MainUi {
                 Page::Maintenance => v.push(Node::Muted(
                     "Run maintenance, see what changed and turn the auto-run on or off in the admin window.".into(),
                 )),
-                Page::Apps => v.push(coming("Step 9")),
+                Page::Apps => v.extend(self.apps.nodes()),
                 Page::Startup => v.push(coming("Step 10")),
             }
             return v;
@@ -238,6 +255,9 @@ impl App for MainUi {
 
     fn action(&mut self, id: u32, ctx: &mut Ctx) {
         if self.selected == 3 && self.updates.action(id) {
+            return;
+        }
+        if self.selected == 4 && self.apps.action(id, ctx) {
             return;
         }
         if Launcher::handles(id) {

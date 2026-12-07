@@ -1,0 +1,8 @@
+Name                                                             Id                                                                                Version           Available Source
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+7-Zip 26.06 (x64)                                                7zip.7zip                                                                         26.06                       winget
+AppHub                                                           ARP\Machine\X64\AppHub                                                            0.1.0                       
+AV1 Video Extension                                              MSIX\Microsoft.AV1VideoExtension_2.0.35.0_x64__8wekyb3d8bbwe                      2.0.35.0                    
+Example Tool With Spaces                                         ARP\Machine\X64\Example Tool Install Manager                                      26.11.2                     
+Git                                                              Git.Git                                                                           2.56.0            2.56.1    winget
+Visual Studio Code                                               Microsoft.VisualStudioCode                                                        1.110.0           1.111.0   winget

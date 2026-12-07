@@ -12,6 +12,7 @@ Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
   auto-run on; later repairs keep the user's choice.
 - `settings.rs`: user `settings.toml` (TOML subset: strings, string lists, comments, BOM). Known keys `roots`,
   `last_page`; unknown keys kept verbatim; bad lines reported, never fatal; atomic save. User mode only.
+- `json.rs`: small JSON reader/writer (app sets): strict, depth 32, 4 MB, keys kept in order, BOM allowed.
 - `layout.rs`: fixed names (tasks, classes, keys) and folders.
 - `log.rs`: line log; user `%LOCALAPPDATA%\AppHub\logs\apphub.log`, elevated `%ProgramData%\AppHub\logs\admin.log`.
 - `time.rs`: UTC ISO timestamps.
