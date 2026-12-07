@@ -155,9 +155,32 @@ fn source_from_exe(path: &std::path::Path, index: i32, px: i32) -> Option<Source
                 );
                 ReleaseDC(null_mut(), dc);
                 if lines == bh {
-                    // Old-style icons have no alpha channel: treat as opaque.
+                    // Old-style icons have no alpha channel: their AND mask says what is transparent (white = see
+                    // through). Without it they showed on a black square.
                     if px.iter().all(|p| p >> 24 == 0) {
-                        px.iter_mut().for_each(|p| *p |= 0xFF00_0000);
+                        let mut mask = vec![0u32; (bw * bh) as usize];
+                        let mut mi = bi;
+                        mi.bmiHeader.biHeight = -bh;
+                        let dc = GetDC(null_mut());
+                        let ml = if info.hbmMask.is_null() {
+                            0
+                        } else {
+                            GetDIBits(
+                                dc,
+                                info.hbmMask,
+                                0,
+                                bh as u32,
+                                mask.as_mut_ptr().cast(),
+                                &mut mi,
+                                DIB_RGB_COLORS,
+                            )
+                        };
+                        ReleaseDC(null_mut(), dc);
+                        let use_mask = ml == bh;
+                        for (p, m) in px.iter_mut().zip(&mask) {
+                            let clear = use_mask && (m & 0x00FF_FFFF) != 0;
+                            *p = if clear { 0 } else { *p | 0xFF00_0000 };
+                        }
                     }
                     out = Some(Source { w: bw, h: bh, argb: px });
                 }
@@ -208,6 +231,12 @@ fn compose(s: &Source) -> Option<TileImage> {
             &mut dst,
         );
         if src_bmp.is_null() || dst.is_null() {
+            if !src_bmp.is_null() {
+                GdipDisposeImage(src_bmp as *mut GpImage);
+            }
+            if !dst.is_null() {
+                GdipDisposeImage(dst as *mut GpImage);
+            }
             return None;
         }
         let mut g: *mut GpGraphics = null_mut();
@@ -397,6 +426,11 @@ mod tests {
         // shell32 icon by index; a missing file gives nothing.
         assert!(small_icon(&format!("{sys}\\System32\\shell32.dll"), 3, 48).is_some());
         assert!(small_icon(r"C:\does\not\exist.exe", 0, 48).is_none());
+        // Old-style icon without alpha: its mask's transparent area must stay transparent (was a black square).
+        if let Some(old) = small_icon(&format!("{sys}\\System32\\moricons.dll"), 0, 48) {
+            let clear = old.pixels.iter().filter(|p| *p >> 24 == 0).count();
+            assert!(clear > 100, "{clear} transparent pixels");
+        }
     }
 
     #[test]

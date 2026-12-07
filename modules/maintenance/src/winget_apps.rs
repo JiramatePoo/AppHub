@@ -99,6 +99,14 @@ impl Step for WingetApps {
                     continue;
                 }
             };
+            if out.still_running {
+                // Its installer still runs: starting the next one would fail (MSI 1618) or collide.
+                fails.push(format!(
+                    "{}: still installing after 4 hours; the other apps are left for the next run",
+                    r.name
+                ));
+                break;
+            }
             match classify(out.code) {
                 Outcome::Ok if mentions_restart(&out.text) => {
                     ok += 1;

@@ -118,9 +118,11 @@ pub fn count(n: u64, noun: &str) -> String {
 /// Compound keys are joined strings, e.g. `format!("{status}\u{1}{name}")`.
 pub fn order_by(keys: &[String], reverse: bool) -> Vec<usize> {
     let mut idx: Vec<usize> = (0..keys.len()).collect();
-    idx.sort_by(|&a, &b| keys[a].cmp(&keys[b]));
+    // Descending compares the other way round (stable): equal keys keep their order, as in ascending.
     if reverse {
-        idx.reverse();
+        idx.sort_by(|&a, &b| keys[b].cmp(&keys[a]));
+    } else {
+        idx.sort_by(|&a, &b| keys[a].cmp(&keys[b]));
     }
     idx
 }
@@ -133,7 +135,8 @@ mod tests {
     fn ordering() {
         let k: Vec<String> = ["b", "a", "c", "a"].iter().map(|s| s.to_string()).collect();
         assert_eq!(super::order_by(&k, false), vec![1, 3, 0, 2]);
-        assert_eq!(super::order_by(&k, true), vec![2, 0, 3, 1]);
+        // Equal keys ("a" at 1 and 3) keep their order both ways.
+        assert_eq!(super::order_by(&k, true), vec![2, 0, 1, 3]);
         assert!(super::order_by(&[], false).is_empty());
     }
 

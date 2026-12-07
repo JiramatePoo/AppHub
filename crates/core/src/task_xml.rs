@@ -63,7 +63,7 @@ fn task(description: &str, triggers: &str, user: &str, settings: &str, actions: 
 /// (ADR 0011). Parallel instances are allowed (a Stop request reaches a running maintenance run).
 pub fn admin(exe: &Path, user: &str) -> String {
     task(
-        "Runs one App Hub admin action (maintenance, update blocks, startup entries, App Hub update) without a prompt.",
+        "Runs one App Hub admin action (maintenance, update blocks, App Hub update) without a prompt.",
         "<Triggers/>",
         user,
         &settings("Parallel", true, 5),

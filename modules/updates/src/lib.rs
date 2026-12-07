@@ -224,7 +224,10 @@ impl UpdatesPage {
                     self.ticker = Some(Ticker::start(move || w.wake()));
                 }
             }
-            Err(e) => self.message = Some((BannerKind::Error, e.to_string())),
+            Err(e) => {
+                self.quiet = false;
+                self.message = Some((BannerKind::Error, e.to_string()));
+            }
         }
     }
 
@@ -260,7 +263,10 @@ impl UpdatesPage {
                     self.message = Some((BannerKind::Error, e));
                 }
             }
-            self.send(Job::Load);
+            // Policy changes (drivers, version hold) don't change the lists: no 10-30 s reload for them.
+            if !quiet {
+                self.send(Job::Load);
+            }
         }
         let Some(rx) = &self.rx else { return };
         let msgs: Vec<Msg> = rx.try_iter().collect();
@@ -303,7 +309,7 @@ impl UpdatesPage {
             v.push(Node::Banner(*k, m.clone()));
         }
         let status = match &self.pending {
-            Some(p) => format!("{}...", p.label),
+            Some(p) => format!("{}…", p.label),
             None if self.busy => "Checking for updates…".into(),
             None => String::new(),
         };
@@ -606,6 +612,8 @@ impl UpdatesPage {
         };
         let idx = |base: u32| (id >= base && id < base + RANGE).then(|| (id - base) as usize);
         let wg = |s: &mut Self, a: Result<Vec<String>, args::ArgError>, what: String| match a {
+            // A second click before the repaint disabled the buttons: one change at a time.
+            Ok(_) if s.job => {}
             Ok(a) => {
                 s.job = true;
                 s.send(Job::Winget(a, what))
@@ -616,21 +624,21 @@ impl UpdatesPage {
             A_REFRESH => self.send(Job::Load),
             _ => {
                 if let Some(i) = idx(A_BLOCK) {
-                    let a = &d.apps[i.min(d.apps.len().saturating_sub(1))];
+                    let Some(a) = d.apps.get(i) else { return true };
                     wg(
                         self,
                         args::pin_add(&a.id, &a.source, &PinKind::Blocking),
                         format!("Blocked {}", a.name),
                     );
                 } else if let Some(i) = idx(A_PIN) {
-                    let a = &d.apps[i.min(d.apps.len().saturating_sub(1))];
+                    let Some(a) = d.apps.get(i) else { return true };
                     wg(
                         self,
                         args::pin_add(&a.id, &a.source, &PinKind::Pinning),
                         format!("Pinned {}", a.name),
                     );
                 } else if let Some(i) = idx(A_GATE) {
-                    let a = &d.apps[i.min(d.apps.len().saturating_sub(1))];
+                    let Some(a) = d.apps.get(i) else { return true };
                     let major = a
                         .version
                         .trim_start_matches(['>', '<', ' '])
@@ -644,7 +652,7 @@ impl UpdatesPage {
                         format!("{} kept within {major}.*", a.name),
                     );
                 } else if let Some(i) = idx(A_UNPIN) {
-                    let p = &d.pins[i.min(d.pins.len().saturating_sub(1))];
+                    let Some(p) = d.pins.get(i) else { return true };
                     let src = if p.source.is_empty() {
                         "winget"
                     } else {

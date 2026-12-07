@@ -22,6 +22,8 @@ pub fn ensure_data_dirs() -> Outcome {
     secure_dir::ensure(&data_dir(), secure_dir::ADMIN_WRITE_USERS_READ).map_err(|e| format!("data folder: {e}"))?;
     secure_dir::ensure(&admin_log_dir(), secure_dir::ADMIN_WRITE_USERS_READ).map_err(|e| format!("log folder: {e}"))?;
     secure_dir::ensure(&run_dir(), secure_dir::ADMIN_WRITE_USERS_READ).map_err(|e| format!("run folder: {e}"))?;
+    secure_dir::ensure(&data_dir().join("history"), secure_dir::ADMIN_WRITE_USERS_READ)
+        .map_err(|e| format!("history folder: {e}"))?;
     secure_dir::ensure(&admin_temp_dir(), secure_dir::ADMIN_ONLY).map_err(|e| format!("temp folder: {e}"))?;
     Ok(())
 }
@@ -43,7 +45,13 @@ fn step<T>(name: &str, r: Result<T, impl std::fmt::Display>) -> Result<T, String
 /// A maintenance run (manual helper or sign-in auto-run) is working: stopping it would cut DISM or winget off in the
 /// middle (the manual helper has no window to close).
 pub fn maintenance_running() -> bool {
-    instance::admin_running("Auto") || instance::admin_running("Run")
+    // Only the run itself: the sign-in window holds "Auto" for as long as it stays open, also when nothing runs.
+    instance::admin_running("Run")
+}
+
+/// A self-update is replacing the exe: install and uninstall wait for it.
+pub fn self_update_running() -> bool {
+    instance::admin_running("SelfUpdate")
 }
 
 /// Stops other running AppHub copies of the installed exe (windows asked to close first, then terminated).
@@ -74,10 +82,10 @@ fn install_with(source: &Path, stop_others: bool) -> Result<(), (i32, String)> {
     if !token::is_elevated() {
         return Err((exit::NOT_ELEVATED, "install needs administrator rights".into()));
     }
-    if stop_others && maintenance_running() {
+    if stop_others && (maintenance_running() || self_update_running()) {
         return Err((
             exit::AUTO_RUNNING,
-            "maintenance is running; install again when it has finished".into(),
+            "maintenance or an App Hub update is running; install again when it has finished".into(),
         ));
     }
     log::info(&format!(
@@ -182,10 +190,10 @@ pub fn uninstall(running: &Path) -> Result<(), (i32, String)> {
     if !token::is_elevated() {
         return Err((exit::NOT_ELEVATED, "uninstall needs administrator rights".into()));
     }
-    if maintenance_running() {
+    if maintenance_running() || self_update_running() {
         return Err((
             exit::AUTO_RUNNING,
-            "maintenance is running; uninstall when it has finished".into(),
+            "maintenance or an App Hub update is running; uninstall when it has finished".into(),
         ));
     }
     log::info("uninstall: start");

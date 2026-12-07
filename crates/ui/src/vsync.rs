@@ -58,8 +58,9 @@ pub(crate) fn period_from_rate(rate: Option<f64>) -> Duration {
     }
 }
 
-/// Blocks until the next composition. Returns how long it waited.
-fn wait_vblank(clock: Option<WaitClock>, period: Duration) -> Duration {
+/// Blocks until the next composition. True when it returned early (monitor asleep, window hidden, nothing composed);
+/// it then sleeps one period itself, so the caller never spins.
+fn wait_vblank(clock: Option<WaitClock>, period: Duration) -> bool {
     let t0 = Instant::now();
     // SAFETY: no handles passed; timeout bounds the wait. DwmFlush has no arguments.
     unsafe {
@@ -72,17 +73,30 @@ fn wait_vblank(clock: Option<WaitClock>, period: Duration) -> Duration {
             }
         }
     }
-    let waited = t0.elapsed();
-    // Early return (monitor asleep, window hidden, nothing composed): never spin.
-    if waited < Duration::from_millis(1) {
+    let early = t0.elapsed() < Duration::from_millis(1);
+    if early {
         std::thread::sleep(period);
     }
-    t0.elapsed()
+    early
 }
 
+/// Waits for the next frame. After 30 early returns in a row (nothing is being composed) it slows to about 10 frames
+/// a second, so a long run's progress bar does not repaint at full rate while nobody can see it.
+fn next_frame(clock: Option<WaitClock>, period: Duration, early: &mut u32) {
+    if *early >= 30 {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if wait_vblank(clock, period) {
+        *early = early.saturating_add(1);
+    } else {
+        *early = 0;
+    }
+}
 /// A frame clock for one window. Dropping it (or `stop`) ends the thread at its next tick.
 pub(crate) struct FrameClock {
     running: Arc<AtomicBool>,
+    /// The thread is still there (it ends when posting fails, e.g. a full message queue): if not, start a new clock.
+    alive: Arc<AtomicBool>,
     /// A frame message is queued and not handled yet: never queue a second one (slow paints drop frames instead of
     /// piling up messages).
     pending: Arc<AtomicBool>,
@@ -93,13 +107,16 @@ impl FrameClock {
     pub fn start(hwnd: HWND, msg: u32) -> FrameClock {
         let running = Arc::new(AtomicBool::new(true));
         let pending = Arc::new(AtomicBool::new(false));
-        let (r, p) = (running.clone(), pending.clone());
+        let alive = Arc::new(AtomicBool::new(true));
+        let (r, p, a) = (running.clone(), pending.clone(), alive.clone());
         let h = hwnd as isize;
-        std::thread::spawn(move || {
+        // A thread that cannot start (out of resources) must not abort the app: no frames, values jump instead.
+        let started = std::thread::Builder::new().spawn(move || {
             let period = refresh_period();
             let clock = compositor_clock();
+            let mut early = 0u32;
             while r.load(Ordering::Acquire) {
-                wait_vblank(clock, period);
+                next_frame(clock, period, &mut early);
                 if !r.load(Ordering::Acquire) {
                     break;
                 }
@@ -110,8 +127,21 @@ impl FrameClock {
                     }
                 }
             }
+            a.store(false, Ordering::Release);
         });
-        FrameClock { running, pending }
+        if started.is_err() {
+            alive.store(false, Ordering::Release);
+        }
+        FrameClock {
+            running,
+            alive,
+            pending,
+        }
+    }
+
+    /// False once the thread ended (a new clock is needed).
+    pub fn alive(&self) -> bool {
+        self.alive.load(Ordering::Acquire)
     }
 
     /// The UI thread took the frame message.

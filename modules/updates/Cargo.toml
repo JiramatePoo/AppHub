@@ -1,6 +1,6 @@
 [package]
 name = "apphub-updates"
-description = "Updates module: everything that can update, blocks/pins/hides, policies, history, the Blocked list."
+description = "Updates module: everything that can update, blocks/pins/hides, policies, the Blocked list."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

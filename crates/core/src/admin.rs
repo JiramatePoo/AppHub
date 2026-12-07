@@ -41,13 +41,18 @@ impl std::fmt::Display for OpenError {
 
 /// A fresh request id (not a secret: results are readable by every user; it only pairs answers with questions).
 fn new_id() -> u64 {
+    // Random (system RNG): another program must not guess a pending id and answer for it. Time/pid/counter only as a
+    // fallback if the RNG ever fails.
+    let mut b = [0u8; 8];
+    if apphub_win::random::fill(&mut b) {
+        return u64::from_le_bytes(b).max(1);
+    }
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let t = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    // Mix so two windows started in the same nanosecond still differ.
     (t ^ (std::process::id() as u64).rotate_left(40) ^ n.rotate_left(20)).max(1)
 }
 
@@ -125,7 +130,8 @@ pub fn read_result(id: u64) -> Option<Outcome> {
 pub fn start_timeout_secs(action: &Action) -> u64 {
     match action {
         Action::Hide(_) | Action::Unhide(_) | Action::SelfUpdate(_) => 300,
-        _ => 20,
+        // Task Scheduler can take a while at sign-in or on a busy PC.
+        _ => 60,
     }
 }
 
@@ -176,7 +182,7 @@ impl Pending {
             )),
             Some(Outcome::Running) => Poll::Running,
             None if waited > self.start_timeout => Poll::Done(Err(
-                "The admin task did not start. Use Settings > Install / repair, then try again.".into(),
+                "The admin task didn't start. Try again, or select Install or repair in Settings > General.".into(),
             )),
             None => Poll::Waiting,
         }

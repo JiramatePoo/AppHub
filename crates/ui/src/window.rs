@@ -259,6 +259,9 @@ pub(crate) enum Hit {
     Tile(u32),
 }
 
+/// Font and geometry last given to a text box: (font, x, y, w, h, shown).
+pub(crate) type EditGeo = (isize, i32, i32, i32, i32, bool);
+
 /// A sort button drawn in the last paint: (button id, options as (id, label), selected id).
 pub(crate) type SortMenu = (u32, Vec<(u32, String)>, u32);
 
@@ -338,6 +341,10 @@ pub(crate) struct State {
     pub view_height: i32,
     /// Visible band of the content pane (top, bottom): rows outside it are laid out, not painted.
     pub clip: (i32, i32),
+    /// Left and right edge of the content pane (hit testing outside it is off).
+    pub pane_x: (i32, i32),
+    /// Last font and geometry given to each text box (hwnd, (font, x, y, w, h, shown)): set again only on change.
+    pub edit_geo: Vec<(isize, EditGeo)>,
     tracking: bool,
     first_paint_ms: f64,
     pub anim: Anim<Key>,
@@ -355,6 +362,11 @@ pub(crate) struct State {
     /// Elastic edge: how far the wheel has pulled past the top (< 0) or bottom (> 0), in pixels, and when it lets go.
     pull: f32,
     pull_release_at: Option<Instant>,
+    /// Edge offset while the pull is held: the rest value of `Key::Overscroll` (a finished spring is dropped, and
+    /// falling back to 0 made a held edge snap back and forth).
+    pub overscroll_rest: f32,
+    /// Wheel units not yet scrolled (precision touchpads send small steps; integer math lost them).
+    wheel_rem: i32,
     menu_labels: Vec<String>,
     /// Command shown with a check mark in the open menu (sort menus).
     menu_checked: Option<u32>,
@@ -404,6 +416,10 @@ impl State {
     }
 
     pub fn ensure_frames(&mut self) {
+        // A clock whose thread ended (posting failed) never posts again: replace it, or animations freeze.
+        if self.frames.as_ref().is_some_and(|c| !c.alive()) {
+            self.frames = None;
+        }
         if self.frames.is_none() && !self.hwnd.is_null() {
             // Frames at the display's refresh rate until nothing moves (then the clock is dropped).
             self.frames = Some(crate::vsync::FrameClock::start(self.hwnd, WM_FRAME));
@@ -495,6 +511,8 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             ripple_at: (0, 0),
             scrollbar: None,
             clip: (0, i32::MAX),
+            pane_x: (0, i32::MAX),
+            edit_geo: Vec::new(),
             drag: None,
             content_height: 0,
             view_height: 0,
@@ -510,6 +528,8 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             scroll_hide_at: None,
             pull: 0.0,
             pull_release_at: None,
+            overscroll_rest: 0.0,
+            wheel_rem: 0,
             menu_labels: Vec::new(),
             menu_checked: None,
             sort_menus: Vec::new(),
@@ -627,8 +647,11 @@ fn state_of<'a>(hwnd: HWND) -> Option<&'a mut State> {
 }
 
 pub(crate) fn hit_at(s: &State, x: i32, y: i32) -> Option<Hit> {
+    // Content is clickable only where it is drawn: inside the pane (rows cut by its edge, buttons pushed past it).
+    let in_pane = y >= s.clip.0 && y < s.clip.1 && x >= s.pane_x.0 && x < s.pane_x.1;
     s.items
         .iter()
+        .filter(|i| matches!(i.hit, Hit::Nav(_)) || in_pane)
         .find(|i| i.enabled && x >= i.rect.left && x < i.rect.right && y >= i.rect.top && y < i.rect.bottom)
         .map(|i| i.hit)
 }
@@ -643,7 +666,7 @@ fn activate(hwnd: HWND, s: &mut State, hit: Hit) {
         Hit::Nav(i) => {
             s.scroll = 0;
             s.anim.cancel(Key::Scroll);
-            s.anim.cancel(Key::Overscroll);
+            drop_pull(s);
             s.focus = Some(Hit::Nav(i));
             s.app.select(i, &mut ctx);
         }
@@ -772,8 +795,9 @@ fn scroll_to(s: &mut State, target: i32, instant: bool) {
             s.pull = 0.0;
         }
         s.pull = (s.pull + excess as f32).clamp(-lim * 20.0, lim * 20.0);
-        let cur = s.anim.value(Key::Overscroll, 0.0);
-        s.animate(Key::Overscroll, cur, rubber_band(s.pull, lim), tokens::SCROLL);
+        let cur = s.anim.value(Key::Overscroll, s.overscroll_rest);
+        s.overscroll_rest = rubber_band(s.pull, lim);
+        s.animate(Key::Overscroll, cur, s.overscroll_rest, tokens::SCROLL);
         s.pull_release_at = Some(Instant::now() + std::time::Duration::from_millis(120));
     } else if s.pull != 0.0 && excess == 0 && !instant {
         // Scrolled back into the content: let go at once.
@@ -785,9 +809,33 @@ fn scroll_to(s: &mut State, target: i32, instant: bool) {
 fn release_pull(s: &mut State) {
     s.pull = 0.0;
     s.pull_release_at = None;
-    let cur = s.anim.value(Key::Overscroll, 0.0);
+    let cur = s.anim.value(Key::Overscroll, s.overscroll_rest);
+    s.overscroll_rest = 0.0;
     if cur != 0.0 {
         s.animate(Key::Overscroll, cur, 0.0, tokens::OVERSCROLL);
+    }
+}
+
+/// Lets go of the elastic edge at once (minimized, page or DPI change).
+fn drop_pull(s: &mut State) {
+    s.pull = 0.0;
+    s.pull_release_at = None;
+    s.overscroll_rest = 0.0;
+    s.anim.cancel(Key::Overscroll);
+}
+
+/// Keeps the scroll target inside the content after it shrank or the view grew (reload, resize, tab switch):
+/// otherwise the top of the page stayed cut off with blank space below.
+pub(crate) fn clamp_scroll(s: &mut State) {
+    let max = (s.content_height - s.view_height).max(0);
+    if s.scroll > max {
+        let from = s.anim.value(Key::Scroll, s.scroll as f32);
+        s.scroll = max;
+        if s.theme.reduce_motion {
+            s.anim.cancel(Key::Scroll);
+        } else {
+            s.animate(Key::Scroll, from, max as f32, tokens::SCROLL);
+        }
     }
 }
 
@@ -994,8 +1042,15 @@ unsafe extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             );
             return 0;
         }
-        if msg == WM_CHAR && (wp == 13 || wp == 10) {
-            return 0; // no beep on Enter
+        if msg == WM_CHAR && (wp == 13 || wp == 10 || wp == 9 || wp == 27) {
+            return 0; // no beep on Enter, Tab or Esc
+        }
+        if msg == WM_KEYDOWN && matches!(wp as u16, VK_TAB | VK_ESCAPE | VK_PRIOR | VK_NEXT) {
+            // Keyboard focus moves back to the window, which handles the key (focus order, close, scrolling).
+            let parent = GetParent(hwnd);
+            SetFocus(parent);
+            PostMessageW(parent, WM_KEYDOWN, wp, lp);
+            return 0;
         }
         CallWindowProcW(old, hwnd, msg, wp, lp)
     }
@@ -1207,17 +1262,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 if wp == SIZE_MINIMIZED as usize {
                     s.anim.finish_all();
                     s.scroll_hide_at = None;
+                    drop_pull(s);
                     s.stop_frames();
                 }
                 DefWindowProcW(hwnd, msg, wp, lp)
             }
             WM_DPICHANGED => {
+                let old = s.dpi.max(1);
                 s.dpi = (wp & 0xFFFF) as u32;
                 s.fonts = Fonts::new(s.dpi);
                 crate::paint::clear_measures();
-                // Scroll springs hold pixels of the old DPI: jump to the target instead.
+                // Scroll springs hold pixels of the old DPI: jump to the target, scaled to the new DPI (the same place
+                // in the page; clamped after the next layout).
                 s.anim.cancel(Key::Scroll);
-                s.anim.cancel(Key::Overscroll);
+                drop_pull(s);
+                s.scroll = (s.scroll as i64 * s.dpi as i64 / old as i64) as i32;
                 let r = &*(lp as *const RECT);
                 SetWindowPos(
                     hwnd,
@@ -1282,6 +1341,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             WM_LBUTTONDOWN => {
                 let (x, y) = lparam_point(lp);
                 s.cues = false;
+                // A click outside the text box takes keyboard focus back (keys kept going to the edit otherwise).
+                SetFocus(hwnd);
                 if on_scrollbar(s, x, y) {
                     s.drag = Some((y, drawn_scroll(s)));
                     SetCapture(hwnd);
@@ -1325,6 +1386,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 }
                 0
             }
+            WM_CAPTURECHANGED if lp as HWND != hwnd => {
+                // Capture taken away (UAC, Ctrl+Alt+Del, another window): no button-up will come.
+                s.drag = None;
+                if let Some(p) = s.pressed.take() {
+                    let v = s.anim.value(Key::Press(p), 1.0);
+                    s.animate(Key::Press(p), v, 0.0, tokens::SPATIAL_DEFAULT);
+                }
+                InvalidateRect(hwnd, std::ptr::null(), 0);
+                0
+            }
             WM_RBUTTONUP => {
                 let (x, y) = lparam_point(lp);
                 if let Some(Hit::Tile(id)) = hit_at(s, x, y) {
@@ -1339,10 +1410,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             WM_MOUSEWHEEL => {
                 // 120 per notch from a mouse wheel; precision touchpads send smaller steps (and their own inertia).
                 let delta = ((wp >> 16) & 0xFFFF) as i16 as i32;
-                let px = match wheel_lines() {
-                    Some(lines) => delta * lines as i32 * s.sc(20) / 120,
-                    None => delta * (s.view_height * 9 / 10) / 120,
-                };
+                if (delta < 0) != (s.wheel_rem < 0) {
+                    s.wheel_rem = 0;
+                }
+                let units = match wheel_lines() {
+                    Some(lines) => delta * lines as i32 * s.sc(20),
+                    None => delta * (s.view_height * 9 / 10),
+                } + s.wheel_rem;
+                let px = units / 120;
+                s.wheel_rem = units % 120;
                 scroll_to(s, s.scroll - px, false);
                 InvalidateRect(hwnd, std::ptr::null(), 0);
                 0
@@ -1377,6 +1453,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                             reveal(hwnd, s, list[next]);
                         }
                     }
+                    // Held keys auto-repeat: act once (bit 30 = the key was already down).
+                    k if (k == VK_RETURN || k == VK_SPACE) && lp & (1 << 30) != 0 => {}
                     k if k == VK_RETURN || k == VK_SPACE => {
                         if let Some(f) = s.focus {
                             activate(hwnd, s, f);

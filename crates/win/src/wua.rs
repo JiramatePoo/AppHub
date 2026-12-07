@@ -29,16 +29,6 @@ pub struct Update {
     pub hidden: bool,
 }
 
-/// One entry of Windows Update's own history.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HistoryEntry {
-    pub title: String,
-    /// Unix seconds (from the OLE automation date WUA reports).
-    pub unix: i64,
-    /// 2 succeeded, 3 succeeded with errors, 4 failed, 5 aborted.
-    pub result: i32,
-}
-
 /// Result of installing one update.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InstallResult {
@@ -156,30 +146,6 @@ impl Session {
         let found = self.search(&format!("UpdateID='{update_id}'"))?;
         let u = found.first().ok_or(WinError(0x8007_0490))?;
         self.set_hidden(u, hidden)
-    }
-
-    /// The newest `max` entries of Windows Update's history.
-    pub fn history(&self, max: i32) -> Result<Vec<HistoryEntry>> {
-        // SAFETY: valid session; collection indexed within Count.
-        unsafe {
-            let s = self.0.CreateUpdateSearcher().map_err(err)?;
-            let total = s.GetTotalHistoryCount().map_err(err)?;
-            let n = total.min(max);
-            if n <= 0 {
-                return Ok(Vec::new());
-            }
-            let coll = s.QueryHistory(0, n).map_err(err)?;
-            let mut out = Vec::new();
-            for i in 0..coll.Count().map_err(err)? {
-                let e = coll.get_Item(i).map_err(err)?;
-                let title = e.Title().map(|b| String::from_utf16_lossy(&b)).unwrap_or_default();
-                let date = e.Date().unwrap_or(0.0);
-                let unix = ((date - 25_569.0) * 86_400.0) as i64;
-                let result = e.ResultCode().map(|c| c.0).unwrap_or(0);
-                out.push(HistoryEntry { title, unix, result });
-            }
-            Ok(out)
-        }
     }
 }
 

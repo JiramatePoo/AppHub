@@ -26,7 +26,12 @@ fn main() {
     // Any elevated process, whatever its arguments (also refused ones), writes only to admin-owned places: appending
     // to a log in the user's folder would let a planted link redirect an elevated write (found at deploy point 1).
     if elevated {
-        prepare_elevated();
+        if let Err(e) = prepare_elevated() {
+            // Untrusted admin folders: writing results, state, history or temp files through them could be redirected
+            // by a user-made junction. Stop before doing anything (no log either: its folder is the untrusted one).
+            let _ = e;
+            std::process::exit(66);
+        }
     } else {
         prepare_user_log();
     }
@@ -53,18 +58,18 @@ fn main() {
     std::process::exit(code);
 }
 
-/// Elevated start (ADR 0003): trusted admin folders first, then a clean environment built from OS facts.
-fn prepare_elevated() {
-    // No log at all when the admin folders cannot be trusted (never fall back to the user log).
-    if install::ensure_data_dirs().is_ok() {
-        log::init(admin_log_dir().join("admin.log"));
-    }
+/// Elevated start (ADR 0003): trusted admin folders first, then a clean environment built from OS facts. `Err` when
+/// the admin folders cannot be made trustworthy: the caller exits.
+fn prepare_elevated() -> Result<(), String> {
+    install::ensure_data_dirs()?;
+    log::init(admin_log_dir().join("admin.log"));
     env::apply(&env::clean_vars(&env::gather(&admin_temp_dir())));
     // Left over from a self-update whose old exe was still running (ignored while it still runs).
     let old = install_dir().join(apphub_selfupdate::swap::OLD);
     if old.exists() && std::fs::remove_file(&old).is_ok() {
         log::info("selfupdate: removed the previous exe");
     }
+    Ok(())
 }
 
 /// `--post-update` (started by the self-update in the admin helper, elevated): the new version's start check.

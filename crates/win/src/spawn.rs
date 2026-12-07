@@ -116,6 +116,18 @@ pub fn command_line(exe: &Path, args: &[&str]) -> String {
 /// Starts `exe args`. `hidden` = no console window (CREATE_NO_WINDOW); `stdout` = capture it in `Child::stdout`.
 /// The environment and current folder are this process's own.
 pub fn spawn(exe: &Path, args: &[&str], hidden: bool, stdout: bool) -> Result<Child> {
+    // Batch files run through cmd.exe, whose parsing MSVC quoting does not protect (CVE-2024-24576 class): refused,
+    // as std::process::Command does. An embedded NUL would silently cut the command line.
+    let ext = exe
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext == "bat" || ext == "cmd" {
+        return Err(WinError(ERROR_BAD_EXE_FORMAT));
+    }
+    if exe.to_string_lossy().contains('\0') || args.iter().any(|a| a.contains('\0')) {
+        return Err(WinError(ERROR_INVALID_PARAMETER));
+    }
     let sa = inheritable();
     let nul_name = wz("NUL");
     // SAFETY: every handle created here is owned by an `Owned` (closed on every path); structures are initialised as
@@ -140,7 +152,9 @@ pub fn spawn(exe: &Path, args: &[&str], hidden: bool, stdout: bool) -> Result<Ch
             }
             let (r, w) = (Owned(r), Owned(w));
             // Our end stays here.
-            SetHandleInformation(r.0, HANDLE_FLAG_INHERIT, 0);
+            if SetHandleInformation(r.0, HANDLE_FLAG_INHERIT, 0) == 0 {
+                return Err(WinError::last());
+            }
             (Some(r), Some(w))
         } else {
             (None, None)
@@ -150,7 +164,8 @@ pub fn spawn(exe: &Path, args: &[&str], hidden: bool, stdout: bool) -> Result<Ch
 
         let mut size = 0usize;
         InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut size);
-        let mut attr = vec![0u8; size.max(64)];
+        // Pointer-aligned buffer (the list holds pointers).
+        let mut attr = vec![0usize; size.max(64).div_ceil(size_of::<usize>())];
         let list = attr.as_mut_ptr().cast();
         if InitializeProcThreadAttributeList(list, 1, 0, &mut size) == 0 {
             return Err(WinError::last());
@@ -178,6 +193,8 @@ pub fn spawn(exe: &Path, args: &[&str], hidden: bool, stdout: bool) -> Result<Ch
         si.lpAttributeList = list;
         let app = wz(&exe.to_string_lossy());
         let mut cmd = wz(&command_line(exe, args));
+        // Children start in System32, never in App Hub's own working folder (it may be user-writable: DLL search).
+        let cwd = wz(&crate::paths::system_dir().to_string_lossy());
         let mut pi: PROCESS_INFORMATION = std::mem::zeroed();
         let flags =
             EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | if hidden { CREATE_NO_WINDOW } else { 0 };
@@ -189,7 +206,7 @@ pub fn spawn(exe: &Path, args: &[&str], hidden: bool, stdout: bool) -> Result<Ch
             1,
             flags,
             null(),
-            null(),
+            cwd.as_ptr(),
             &si.StartupInfo,
             &mut pi,
         ) != 0;
@@ -237,6 +254,19 @@ mod tests {
         assert_eq!(
             command_line(Path::new(r"C:\x y\t.exe"), &["a\"b", ""]),
             r#""C:\x y\t.exe" "a\"b" """#
+        );
+    }
+
+    #[test]
+    fn batch_files_and_nul_are_refused() {
+        assert_eq!(
+            spawn(Path::new(r"C:\x\run.BAT"), &[], true, false).err(),
+            Some(WinError(ERROR_BAD_EXE_FORMAT))
+        );
+        assert!(spawn(Path::new(r"C:\x\run.cmd"), &[], true, false).is_err());
+        assert_eq!(
+            spawn(&cmd(), &["a\0b"], true, false).err(),
+            Some(WinError(ERROR_INVALID_PARAMETER))
         );
     }
 

@@ -17,10 +17,13 @@ Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
 - `task_xml.rs`: XML of both tasks (pure + tests). The first install with HKLM `AutoRunConfigured` unset turns the
   auto-run on; later repairs keep the user's choice.
 - `settings.rs`: user `settings.toml` (TOML subset: strings, string lists, comments, BOM). Known keys `roots`,
-  `last_page`, `sort_<list>` (`Settings::sort`/`set_sort`: startup, apps_search, apps_installed, updates_apps, disk); unknown keys kept verbatim; bad lines reported, never fatal; atomic save. User mode only.
+  `last_page`, `sort_<list>` (`Settings::sort`/`set_sort`: apps_search, apps_installed, updates_apps; others are dropped on save);
+  a file that exists but can't be read sets `read_failed` and is never saved over; unknown keys kept verbatim; bad lines reported, never fatal; atomic save. User mode only.
 - `json.rs`: small JSON reader/writer (self-update manifest and GitHub answers): strict, depth 32, 4 MB, keys kept in order, BOM allowed.
 - `layout.rs`: fixed names (tasks, classes, keys) and folders (`run_dir()` = `%ProgramData%\AppHub\run`).
-- `install.rs`: `maintenance_running()` (admin mutexes "Auto"/"Run"): install, uninstall and self-update refuse then.
+- `install.rs`: `maintenance_running()` = admin mutex "Run" only (the sign-in window holds "Auto" while merely open);
+  `self_update_running()` ("SelfUpdate"); install and uninstall refuse while either is held. `ensure_data_dirs` also
+  makes `history` trusted; elevated modes exit 66 when the admin folders can't be trusted.
 - `log.rs`: line log; user `%LOCALAPPDATA%\AppHub\logs\apphub.log`, elevated `%ProgramData%\AppHub\logs\admin.log`.
 - `time.rs`: UTC ISO timestamps.
 - `names.rs`: `short_app_name` (drops trailing versions and architecture/language tags; never empty), `count(n, noun)`, `order_by(keys, reverse)` (the one sort every list uses; exe size)

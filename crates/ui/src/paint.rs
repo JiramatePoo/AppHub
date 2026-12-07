@@ -190,6 +190,12 @@ impl P<'_> {
 
     /// Press ripple: a circle growing from the press point, clipped to the shape, fading with the press state.
     fn ripple(&self, s: &State, hit: Hit, r: RECT, radius: i32, content: Argb) {
+        let f = radius as f32;
+        self.ripple_corners(s, hit, r, [f, f, f, f], content);
+    }
+
+    /// Ripple clipped to a shape with its own corner radii (segmented buttons).
+    fn ripple_corners(&self, s: &State, hit: Hit, r: RECT, corners: [f32; 4], content: Argb) {
         if s.theme.hc {
             return;
         }
@@ -212,7 +218,7 @@ impl P<'_> {
         let alpha = 0.14 * fade.clamp(0.0, 1.0);
         self.g.ripple(
             tuple(&r),
-            radius,
+            corners,
             cx,
             cy,
             far * grow.clamp(0.0, 1.0),
@@ -314,16 +320,19 @@ pub(crate) fn paint(s: &mut State, hdc: HDC, w: i32, h: i32) {
     }
     s.view_height = pane.bottom - pane.top;
     s.clip = (pane.top, pane.bottom);
+    s.pane_x = (pane.left, pane.right);
     let x = pane.left + s.sc(tk::PAGE_MARGIN);
     let width = ((pane.right - s.sc(tk::PAGE_MARGIN)) - x).clamp(s.sc(80), s.sc(1000));
     let page = s.anim.value(Key::Page, 1.0).clamp(0.0, 1.0);
     let slide = ((1.0 - page) * s.sc(tk::PAGE_SLIDE) as f32).round() as i32;
-    let bounce = s.anim.value(Key::Overscroll, 0.0).round() as i32;
+    let bounce = s.anim.value(Key::Overscroll, s.overscroll_rest).round() as i32;
     let start_y = pane.top + s.sc(tk::PAGE_TOP) - crate::window::drawn_scroll(s) - bounce + slide;
     let y_end = content(s, &p, x, start_y, width);
     s.content_height = y_end - start_y + s.sc(tk::PAGE_TOP) + s.sc(8);
+    crate::window::clamp_scroll(s);
     if page < 0.999 {
-        p.g.fill_rect_alpha(tuple(&pane), with_alpha(s.theme.s.surface, 1.0 - page));
+        // Same rounded shape as the pane (a plain rectangle squared its corners during the fade).
+        p.g.fill_round(tuple(&pane), s.sc(24), with_alpha(s.theme.s.surface, 1.0 - page));
     }
 
     // Text boxes not on this page are hidden (they keep their text for when the page comes back).
@@ -730,7 +739,15 @@ fn list_item(
         .collect();
     let total: i32 = widths.iter().sum::<i32>() + gap * widths.len().saturating_sub(1) as i32;
     let px = s.sc(tk::ROW_PAD_X);
-    let tw = (width - 2 * px - lead_w - total - if total > 0 { s.sc(12) } else { 0 }).max(s.sc(120));
+    // Buttons that would take more than half the row (narrow window, long labels) go on a line of their own inside the
+    // row, so they never cover the icon and text or spill past the row.
+    let avail = width - 2 * px - lead_w;
+    let stacked = total > 0 && (lead.is_some() || !text.is_empty()) && total > avail / 2;
+    let tw = if stacked {
+        avail.max(s.sc(120))
+    } else {
+        (avail - total - if total > 0 { s.sc(12) } else { 0 }).max(s.sc(120))
+    };
     let tf = s.fonts.get(Type::LabelLarge);
     // Entry: title line + one detail line, both cut with an ellipsis (long app names and command lines).
     let line = text_height(p.hdc, f, "Ag", tw);
@@ -745,19 +762,29 @@ fn list_item(
     };
     // A row without text is just its buttons, right-aligned, without a card.
     let bare = text.is_empty() && lead.is_none();
+    let pad_y = s.sc(tk::ROW_PAD_Y);
     let rh = if bare {
         bh
+    } else if stacked {
+        text_h + 2 * pad_y + s.sc(8) + bh
     } else {
-        (text_h + 2 * s.sc(tk::ROW_PAD_Y)).max(bh + 2 * s.sc(8)).max(s.sc(48))
+        (text_h + 2 * pad_y).max(bh + 2 * s.sc(8)).max(s.sc(48))
     };
     let r = rect(x, y, x + width, y + rh);
+    // Button row: centred beside the text, or at the bottom when stacked; right-aligned, never left of the row.
+    let by = if stacked {
+        y + rh - pad_y - bh
+    } else {
+        y + (rh - bh) / 2
+    };
+    let bx0 = (x + width - px - total).max(x + px);
     // Off screen: layout and hit rectangles only (long lists paint just the rows in view, and load only their icons).
     if r.bottom <= s.clip.0 || r.top >= s.clip.1 {
-        let mut bx = x + width - px - total;
+        let mut bx = bx0;
         for ((id, _, enabled), bw) in buttons.iter().zip(widths) {
             s.items.push(Item {
                 hit: Hit::Button(*id),
-                rect: rect(bx, y + (rh - bh) / 2, bx + bw, y + (rh - bh) / 2 + bh),
+                rect: rect(bx, by, bx + bw, by + bh),
                 enabled: *enabled,
             });
             bx += bw + gap;
@@ -771,12 +798,13 @@ fn list_item(
         }
     }
     let c = if muted { t.s.on_surface_variant } else { t.s.on_surface };
-    let ty = y + (rh - text_h) / 2;
+    let ty = if stacked { y + pad_y } else { y + (rh - text_h) / 2 };
     let tx = x + px + lead_w;
     match lead {
         Some((title, icon)) => {
             let side = s.sc(tk::ENTRY_ICON);
-            let ir = rect(x + px, y + (rh - side) / 2, x + px + side, y + (rh - side) / 2 + side);
+            let iy = ty + (text_h - side) / 2;
+            let ir = rect(x + px, iy, x + px + side, iy + side);
             p.app_icon(s, icon, title, ir, muted);
             let one = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX;
             draw_text(p.hdc, tf, c, title, rect(tx, ty, tx + tw, ty + title_h), one);
@@ -792,9 +820,9 @@ fn list_item(
         }
         None => draw_text(p.hdc, f, c, text, rect(tx, ty, tx + tw, ty + text_h), DT_WORDBREAK),
     }
-    let mut bx = x + width - px - total;
+    let mut bx = bx0;
     for ((id, label, enabled), bw) in buttons.iter().zip(widths) {
-        let br = rect(bx, y + (rh - bh) / 2, bx + bw, y + (rh - bh) / 2 + bh);
+        let br = rect(bx, by, bx + bw, by + bh);
         let hit = Hit::Button(*id);
         button(
             s,
@@ -886,13 +914,13 @@ fn step_row(
     draw_text(p.hdc, df, dc, detail, rect(dx, top, dx + dw, top + th), DT_WORDBREAK);
     if running {
         let cy = top + th + s.sc(8) + bar_h / 2;
-        progress(s, p, tx, x + width - px, cy, pct);
+        progress(s, p, (tx, x + width - px, cy), pct, title);
     }
     row_bottom(s, r.bottom, next_same)
 }
 
 /// M3 Expressive linear progress: wavy active part, gap, flat track, stop dot. `None` = indeterminate.
-fn progress(s: &mut State, p: &P, x0: i32, x1: i32, cy: i32, pct: Option<u8>) {
+fn progress(s: &mut State, p: &P, (x0, x1, cy): (i32, i32, i32), pct: Option<u8>, name: &str) {
     let t = s.theme;
     let still = t.reduce_motion;
     if !still {
@@ -933,7 +961,11 @@ fn progress(s: &mut State, p: &P, x0: i32, x1: i32, cy: i32, pct: Option<u8>) {
     match pct {
         Some(v) => {
             // The fill glides to each new value (Compose ProgressAnimationSpec: spring 1.0 / 50).
-            let key = Key::Progress(x0 as u32 ^ ((cy as u32) << 16));
+            // Keyed by the step (its title), not by position: scrolling must not restart the glide.
+            let key = Key::Progress(
+                name.bytes()
+                    .fold(2_166_136_261u32, |h, b| (h ^ b as u32).wrapping_mul(16_777_619)),
+            );
             let shown = s.follow(key, v.min(100) as f32, tk::PROGRESS_FILL).clamp(0.0, 100.0);
             let end = x0f + len * shown / 100.0;
             wave(x0f, end.max(x0f + 1.0));
@@ -1012,18 +1044,38 @@ fn text_box(
     let f = s.fonts.get(Type::BodyLarge);
     let eh = text_height(p.hdc, f, "Ag", w2);
     let (ex, ey, ew) = (x + s.sc(12), y + (h - eh) / 2, w2 - s.sc(24));
+    // Inside the visible pane only: the edit is a real child window, not clipped by the pane.
+    let inside = ey >= s.clip.0 && ey + eh <= s.clip.1;
+    let geo = (f as isize, ex, ey, ew, eh, inside);
+    let changed = match s.edit_geo.iter_mut().find(|g| g.0 == edit as isize) {
+        Some(g) if g.1 == geo => false,
+        Some(g) => {
+            g.1 = geo;
+            true
+        }
+        None => {
+            s.edit_geo.push((edit as isize, geo));
+            true
+        }
+    };
     // SAFETY: child window owned by this window.
-    unsafe {
-        SendMessageW(edit, WM_SETFONT, f as usize, 0);
-        SetWindowPos(
-            edit,
-            null_mut(),
-            ex,
-            ey,
-            ew,
-            eh,
-            SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-        );
+    if changed {
+        unsafe {
+            if inside {
+                SendMessageW(edit, WM_SETFONT, f as usize, 0);
+                SetWindowPos(
+                    edit,
+                    null_mut(),
+                    ex,
+                    ey,
+                    ew,
+                    eh,
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                );
+            } else {
+                ShowWindow(edit, SW_HIDE);
+            }
+        }
     }
     if let Some((bid, label, enabled)) = btn {
         let bx = x + w2 + s.sc(8);
@@ -1106,7 +1158,7 @@ fn segmented(s: &mut State, p: &P, items: &[(u32, String)], selected: u32, x: i3
         if !t.hc && a > 0.001 {
             p.g.fill_corners(tuple(&r), corners, with_alpha(on, a));
         }
-        p.ripple(s, hit, r, (h / 2).min(s.sc(tk::CORNER_S)), on);
+        p.ripple_corners(s, hit, r, corners, on);
         // Check + label centred as one group. No ellipsis: while a neighbour is pressed this button is briefly narrower,
         // and "Insta…" flashing in and out looked like a glitch; the label just clips at the edges instead.
         let label_w = text_width(p.hdc, f, label);
@@ -1164,12 +1216,10 @@ fn sort_button(
 ) -> i32 {
     let t = s.theme;
     let f = s.fonts.get(Type::LabelLarge);
-    let current = options
-        .iter()
-        .find(|o| o.0 == selected)
-        .or(options.first())
-        .map(|o| o.1.as_str())
-        .unwrap_or("");
+    let Some(chosen) = options.iter().find(|o| o.0 == selected).or(options.first()) else {
+        return y;
+    };
+    let (selected, current) = (chosen.0, chosen.1.as_str());
     let label = format!("Sort by: {current}  \u{25BE}");
     let (h, pad) = (s.sc(tk::SMALL_BUTTON_H), s.sc(tk::SMALL_BUTTON_PAD));
     let w = (text_width(p.hdc, f, &label) + 2 * pad).min(width);

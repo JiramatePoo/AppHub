@@ -14,6 +14,8 @@ fn excluded() -> Vec<String> {
     reg::get_multi(Root::LocalMachine, KEY, VALUE).unwrap_or_default()
 }
 
+const MAX_EXCLUDED: usize = 500;
+
 /// Adds a winget id to the auto-run exclusions (idempotent).
 pub fn exclude(id: &str) -> Result<String, String> {
     if !valid_package_id(id) {
@@ -21,6 +23,10 @@ pub fn exclude(id: &str) -> Result<String, String> {
     }
     let mut list = excluded();
     if !list.iter().any(|x| x.eq_ignore_ascii_case(id)) {
+        // Bounded: any program can send this without a prompt (ADR 0011); a few hundred apps is far more than a PC has.
+        if list.len() >= MAX_EXCLUDED {
+            return Err(format!("Too many excluded apps (at most {MAX_EXCLUDED})"));
+        }
         list.push(id.to_string());
         reg::set_multi(Root::LocalMachine, KEY, VALUE, &list).map_err(|e| e.to_string())?;
     }

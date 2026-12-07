@@ -84,7 +84,10 @@ impl MainUi {
     fn sync_sorts(&mut self) {
         let mut keys = self.apps.sort_keys();
         keys.extend(self.updates.sort_keys());
-        let mut changed = false;
+        // Lists that no longer exist (sort_startup, sort_disk) are dropped.
+        let before = self.settings.sorts.len();
+        self.settings.sorts.retain(|(l, _)| keys.iter().any(|(k, _)| k == l));
+        let mut changed = self.settings.sorts.len() != before;
         for (list, opt) in keys {
             changed |= self.settings.set_sort(list, opt);
         }
@@ -221,8 +224,8 @@ impl App for MainUi {
 
     fn nav_icon(&self, index: usize) -> Option<apphub_ui::Icon> {
         use apphub_ui::Icon;
+        // One icon per NAV entry, same order.
         [
-            Icon::Home,
             Icon::Terminal,
             Icon::Build,
             Icon::SystemUpdate,
@@ -281,8 +284,8 @@ impl App for MainUi {
                 if self.elevated {
                     v.push(Node::Banner(
                         BannerKind::Warn,
-                        "AppHub is running as administrator, so Claude Code would start with admin rights. Start \
-                         AppHub normally (Start menu) to open projects."
+                        "App Hub is running as administrator, so Claude Code would start with admin rights. Start \
+                         App Hub normally (Start menu) to open projects."
                             .into(),
                     ));
                 }

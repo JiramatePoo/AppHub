@@ -36,6 +36,9 @@ as `Vec<Node>` and gets callbacks through `App`.
   window invalidated with it (a dirty page without a repaint showed stale buttons).
 - `State::follow(key, target, spec)` animates any value toward a new target (segmented selection, progress fill,
   text field focus); first sight shows the target at once; cleared on page change.
+- Hit testing only inside the pane (`clip`, `pane_x`); the scroll target is clamped after each layout; text boxes get
+  font/position only when they change (`edit_geo`) and hide outside the pane; the frame clock is replaced when its
+  thread ended (`FrameClock::alive`).
 - Long pages: rows outside `State::clip` are laid out but not painted; text measurements are cached (cleared when
   fonts are rebuilt). Stress check: `examples/long_list.rs` (400 app rows). Gotchas: `docs/claude/rust-win32.md`.
 - Animated values are dp or 0..1, except `Key::Scroll`/`Overscroll` (pixels: cancelled on DPI change); reduced motion = `Anim::to(.., instant)`.

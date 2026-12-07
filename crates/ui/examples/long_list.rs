@@ -14,7 +14,7 @@ impl App for Long {
 
     fn content(&self) -> Vec<Node> {
         let mut v = vec![Node::Segmented {
-            items: vec![(1, "Search".into()), (2, "Installed".into()), (3, "App sets".into())],
+            items: vec![(1, "Search".into()), (2, "Installed".into()), (3, "More".into())],
             selected: 2,
         }];
         v.push(Node::Tiles(vec![Tile {

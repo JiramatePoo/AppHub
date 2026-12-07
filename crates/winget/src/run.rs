@@ -15,6 +15,9 @@ pub struct Output {
     pub text: String,
     /// The time limit passed; the process was killed only when `kill_on_timeout` was set.
     pub timed_out: bool,
+    /// Given up waiting while winget (and its installer) still runs: `code` is not an exit code then. Callers must not
+    /// start the next install (two installers at once fail with MSI 1618).
+    pub still_running: bool,
 }
 
 /// Why winget could not be run at all.
@@ -92,11 +95,13 @@ pub fn run(
         std::thread::sleep(Duration::from_millis(50));
     }
     let bytes = buf.lock().map(|b| b.clone()).unwrap_or_default();
+    let still_running = status.is_none() && !kill_on_timeout;
     let code = status.unwrap_or(u32::MAX);
     Ok(Output {
         code,
         text: String::from_utf8_lossy(&bytes).into_owned(),
         timed_out,
+        still_running,
     })
 }
 

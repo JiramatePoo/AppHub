@@ -33,16 +33,41 @@ static CACHE: Mutex<Cache> = Mutex::new(Cache {
 /// Splits a `DisplayIcon`-style location into (file, index). Quotes are removed; `,N` (also negative = resource id)
 /// is the index. Returns `None` for empty or network locations.
 pub(crate) fn parse_location(loc: &str) -> Option<(String, i32)> {
-    let loc = loc.trim();
-    let (file, index) = match loc.rsplit_once(',') {
-        Some((f, i)) if i.trim().parse::<i32>().is_ok() => (f.trim(), i.trim().parse().unwrap_or(0)),
-        _ => (loc, 0),
+    // `"C:\x.exe",2`, `C:\x.exe,2`, `"C:\x.exe,2"` and a trailing comma all occur in DisplayIcon values.
+    let loc = loc.trim().trim_end_matches(',').trim();
+    let unq =
+        if loc.len() >= 2 && loc.starts_with('"') && loc.ends_with('"') && loc[1..].find('"') == Some(loc.len() - 2) {
+            &loc[1..loc.len() - 1]
+        } else {
+            loc
+        };
+    let (file, index) = match unq.rsplit_once(',') {
+        Some((f, i)) if i.trim().trim_matches('"').parse::<i32>().is_ok() => {
+            (f.trim(), i.trim().trim_matches('"').parse().unwrap_or(0))
+        }
+        _ => (unq, 0),
     };
     let file = file.trim_matches('"').trim();
-    if file.is_empty() || file.starts_with("\\\\") || file.starts_with("//") {
+    if file.is_empty() || !is_local_path(file) {
         return None;
     }
     Some((file.to_string(), index))
+}
+
+/// Only plain local drive paths are opened: `X:\...` on a fixed/removable drive. Network shares in any spelling
+/// (`\\server`, `//server`, `\/server`, `\\?\UNC`, `\??\`), unexpanded `%VAR%` (the loader expands them, possibly to a
+/// share) and mapped network drives could hand the user's credentials to a server.
+fn is_local_path(f: &str) -> bool {
+    let b = f.as_bytes();
+    if b.len() < 3 || !b[0].is_ascii_alphabetic() || b[1] != b':' || (b[2] != b'\\' && b[2] != b'/') || f.contains('%')
+    {
+        return false;
+    }
+    let root: Vec<u16> = format!("{}:\\", b[0] as char).encode_utf16().chain(Some(0)).collect();
+    // SAFETY: NUL-terminated root path.
+    let kind = unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(root.as_ptr()) };
+    // DRIVE_REMOTE (4) and DRIVE_NO_ROOT_DIR (1, not a drive) are refused.
+    kind != 4 && kind != 1
 }
 
 /// The icon for `loc` if loaded; otherwise starts loading it (repainting `hwnd` when done) and returns `None`.
@@ -118,6 +143,13 @@ mod tests {
         assert_eq!(parse_location(r"C:\ไทย\แอป.ico"), Some((r"C:\ไทย\แอป.ico".into(), 0)));
         assert_eq!(parse_location(r"\\server\share\x.exe"), None);
         assert_eq!(parse_location(r#""\\server\x.exe",0"#), None);
+        assert_eq!(parse_location(r"\/server\share\x.ico"), None);
+        assert_eq!(parse_location(r"//server/share/x.ico"), None);
+        assert_eq!(parse_location(r"\\?\UNC\server\x.ico"), None);
+        assert_eq!(parse_location(r"%LOGONSERVER%\x\a.ico"), None);
+        assert_eq!(parse_location(r"x.exe"), None);
+        assert_eq!(parse_location(r"C:\a\b.exe,"), Some((r"C:\a\b.exe".into(), 0)));
+        assert_eq!(parse_location(r#""C:\a\b.exe,3""#), Some((r"C:\a\b.exe".into(), 3)));
         assert_eq!(parse_location("  "), None);
     }
 }

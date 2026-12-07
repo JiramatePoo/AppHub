@@ -152,12 +152,11 @@ impl Graphics {
     }
 
     /// Circle of radius `rad` at (cx, cy), clipped to a rounded rectangle (press ripple).
-    pub(crate) fn ripple(&self, clip: (i32, i32, i32, i32), radius: i32, cx: f32, cy: f32, rad: f32, argb: u32) {
+    pub(crate) fn ripple(&self, clip: (i32, i32, i32, i32), corners: [f32; 4], cx: f32, cy: f32, rad: f32, argb: u32) {
         if clip.2 <= clip.0 || clip.3 <= clip.1 || rad.is_nan() || rad <= 0.0 {
             return;
         }
-        let f = radius as f32;
-        let p = Self::rect_path(clip, [f, f, f, f]);
+        let p = Self::rect_path(clip, corners);
         // SAFETY: path and brush created and deleted here; the graphics state is restored before returning.
         unsafe {
             let mut state = 0u32;
@@ -169,20 +168,6 @@ impl Graphics {
             GdipDeleteBrush(brush as *mut GpBrush);
             GdipRestoreGraphics(self.0, state);
             GdipDeletePath(p);
-        }
-    }
-
-    /// Fills a rectangle with a translucent color (page fade-in overlay), no antialiasing needed.
-    pub(crate) fn fill_rect_alpha(&self, r: (i32, i32, i32, i32), argb: u32) {
-        if r.2 <= r.0 || r.3 <= r.1 {
-            return;
-        }
-        // SAFETY: brush created and deleted here.
-        unsafe {
-            let mut brush: *mut GpSolidFill = null_mut();
-            GdipCreateSolidFill(argb, &mut brush);
-            GdipFillRectangleI(self.0, brush as *mut GpBrush, r.0, r.1, r.2 - r.0, r.3 - r.1);
-            GdipDeleteBrush(brush as *mut GpBrush);
         }
     }
 

@@ -40,7 +40,20 @@ fn clean_old_results() {
             .ok()
             .and_then(|t| SystemTime::now().duration_since(t).ok())
             .is_some_and(|age| age > RESULT_KEEP);
-        if name.starts_with("result-") && old {
+        if !old {
+            continue;
+        }
+        // Answers and temp files left by aborted writes. A "running" answer stays a day: a wall clock that jumped
+        // forward must not delete the answer a window still waits for.
+        let running = name.starts_with("result-")
+            && std::fs::read(e.path()).is_ok_and(|b| b.starts_with(b"running"))
+            && !e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| SystemTime::now().duration_since(t).ok())
+                .is_some_and(|age| age > Duration::from_secs(24 * 3600));
+        if (name.starts_with("result-") && !running) || name.contains(".tmp") {
             let _ = std::fs::remove_file(e.path());
         }
     }
@@ -101,7 +114,13 @@ fn self_update(tag: &str) -> Result<String, String> {
     let _guard = match instance::claim_admin("SelfUpdate") {
         Ok(Claim::First(g)) => g,
         Ok(Claim::AlreadyRunning) => return Err("App Hub is already updating itself".into()),
-        Err(e) => return Err(format!("single instance unavailable ({e})")),
+        Err(e) => return Err(format!("couldn't check for other updates ({e})")),
+    };
+    // Hold "Run" during the swap so no maintenance run starts (and finds AppHub.exe missing) halfway.
+    let _run = match instance::claim_admin("Run") {
+        Ok(Claim::First(g)) => g,
+        Ok(Claim::AlreadyRunning) => return Err("Maintenance is running. Try again when it finishes.".into()),
+        Err(e) => return Err(format!("couldn't check for a maintenance run ({e})")),
     };
     apphub_selfupdate::admin_update(tag)
 }
@@ -115,10 +134,13 @@ fn run_maintenance(id: u64, kind: Kind, all: bool) -> i32 {
             return 0;
         }
         Err(e) => {
-            write_result(id, &Outcome::Error(format!("single instance unavailable ({e})")));
+            write_result(id, &Outcome::Error(format!("couldn't check for other runs ({e})")));
             return 0;
         }
     };
+    // A stale stop request never stops this run; deleted right after claiming, so a Stop sent once the run is known
+    // to be going is kept (the runner used to delete it later, after loading its settings).
+    let _ = std::fs::remove_file(runner::stop_file());
     let mut answered = false;
     let r = runner::run(kind, all, Cancel::default(), &mut |st: &RunState| {
         publish_state(st);

@@ -34,6 +34,8 @@ jobs:
       # Restore-only cache: only CI runs on main write it (PR caches are scoped to their own refs); never saved here.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # Same key as the CI build job (the job id is otherwise part of the key, so this restore never hit).
+          shared-key: windows-build
           save-if: false
       - name: Version from tag
         shell: pwsh

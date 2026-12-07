@@ -136,7 +136,11 @@ enum Msg {
 fn winget_run(a: &[String], limit: u64) -> Result<run::Output, String> {
     let wg = run::winget()
         .map_err(|_| "winget isn't available. Update App Installer from the Microsoft Store".to_string())?;
-    run::run(&wg, a, Duration::from_secs(limit), false, &|| false).map_err(|e| format!("{e:?}"))
+    let o = run::run(&wg, a, Duration::from_secs(limit), false, &|| false).map_err(|e| format!("{e:?}"))?;
+    if o.still_running {
+        return Err("the installer is still running. Wait for it to finish, then retry".into());
+    }
+    Ok(o)
 }
 
 fn last_line(t: &str) -> String {
@@ -248,7 +252,7 @@ fn worker(jobs: Receiver<Job>, tx: Sender<Msg>, waker: Waker) {
             let alive = match job {
                 Job::Search(q) => send(Msg::Search(match args::search(&q) {
                     Ok(a) => winget_run(&a, 120).map(|o| rows::parse_search(&o.text)),
-                    Err(_) => Err("Type a name (letters and numbers, up to 100 characters)".into()),
+                    Err(_) => Err("Type up to 100 characters".into()),
                 })),
                 Job::List => send(Msg::List(
                     winget_run(
@@ -440,6 +444,11 @@ impl AppsPage {
                 }
             }
         }
+        // The Installed tab never waits on a list nobody asked for (after a queue run, or a search that was busy
+        // when the tab opened).
+        if self.tab == Tab::Installed && self.installed.is_none() {
+            self.ensure_installed();
+        }
     }
 
     fn enqueue(&mut self, name: String, action: Action) {
@@ -471,7 +480,7 @@ impl AppsPage {
             },
         });
         if let Some(b) = self.busy {
-            v.push(Node::Muted(format!("{b}...")));
+            v.push(Node::Muted(format!("{b}…")));
         }
         let idle = self.busy.is_none() && !self.running;
         let item = |text: String, buttons: Vec<(u32, String, bool)>| Node::Item {

@@ -1,6 +1,6 @@
 [package]
 name = "apphub-apps"
-description = "Apps module: search, installed list, install/uninstall queue (admin window), rollback, app sets."
+description = "Apps module: search, installed list, install/uninstall queue, rollback."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

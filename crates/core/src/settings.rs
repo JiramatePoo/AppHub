@@ -15,6 +15,9 @@ pub struct Settings {
     pub last_page: Option<String>,
     /// Sort choice per list: (`list`, `option`) from `sort_<list> = "<option>"` lines.
     pub sorts: Vec<(String, String)>,
+    /// The file exists but could not be read (sharing violation, not UTF-8): never save over it (the user's folders
+    /// would be lost).
+    pub read_failed: bool,
     /// Unknown `key = value` lines, kept verbatim in order.
     pub extra: Vec<String>,
     /// Lines that could not be parsed (reported in Settings, dropped on save).
@@ -27,6 +30,7 @@ impl Default for Settings {
             roots: vec![PathBuf::from(DEFAULT_ROOT)],
             last_page: None,
             sorts: Vec::new(),
+            read_failed: false,
             extra: Vec::new(),
             problems: Vec::new(),
         }
@@ -126,7 +130,11 @@ pub fn parse(text: &str) -> Settings {
                     .collect();
             }
             ("last_page", Some(Value::Str(s))) => st.last_page = Some(s),
-            (k, Some(Value::Str(s))) if k.starts_with("sort_") && k.len() > 5 => {
+            (k, Some(Value::Str(s)))
+                if k.len() > 5
+                    && k.starts_with("sort_")
+                    && k[5..].chars().all(|c| c.is_ascii_alphanumeric() || c == '_') =>
+            {
                 st.sorts.retain(|(l, _)| l != &k[5..]);
                 st.sorts.push((k[5..].to_string(), s));
             }
@@ -134,7 +142,7 @@ pub fn parse(text: &str) -> Settings {
             (_, Some(_)) => st.extra.push(line.to_string()),
             (_, None) => st
                 .problems
-                .push(format!("line {}: cannot read the value of {key}", n + 1)),
+                .push(format!("line {}: can't read the value of {key}", n + 1)),
         }
     }
     if !roots_seen {
@@ -208,7 +216,8 @@ pub fn load() -> Settings {
         Ok(t) => parse(&t),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings::default(),
         Err(e) => Settings {
-            problems: vec![format!("cannot read {}: {e}", p.display())],
+            problems: vec![format!("can't read {}: {e}", p.display())],
+            read_failed: true,
             ..Settings::default()
         },
     }
@@ -216,6 +225,11 @@ pub fn load() -> Settings {
 
 /// Saves atomically (temp file + rename) so a crash never leaves half a file.
 pub fn save(st: &Settings) -> std::io::Result<()> {
+    if st.read_failed {
+        return Err(std::io::Error::other(
+            "the settings file couldn't be read, so it isn't overwritten",
+        ));
+    }
     let p = path().ok_or_else(|| std::io::Error::other("no profile folder"))?;
     save_to(&p, st)
 }
@@ -253,6 +267,7 @@ mod tests {
                 ("startup".into(), "status".into()),
                 ("apps_installed".into(), "name_za".into()),
             ],
+            read_failed: false,
             extra: vec!["future_key = \"x\"".into()],
             problems: vec![],
         };

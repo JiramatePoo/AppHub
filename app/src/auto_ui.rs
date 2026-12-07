@@ -67,7 +67,12 @@ impl App for AutoUi {
         let cancel = self.cancel.clone();
         std::thread::spawn(move || {
             // One run at a time, shared with runs started from the main window.
-            let _guard = match instance::claim_admin("Run") {
+            let guard = instance::claim_admin("Run");
+            if matches!(guard, Ok(Claim::First(_))) {
+                // A stale stop request never stops this run (see admin_action::run_maintenance).
+                let _ = std::fs::remove_file(apphub_maintenance::runner::stop_file());
+            }
+            let _guard = match guard {
                 Ok(Claim::First(g)) => Some(g),
                 Ok(Claim::AlreadyRunning) => {
                     log::info("auto: a maintenance run is already going");

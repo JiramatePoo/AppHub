@@ -40,3 +40,13 @@ as the user can start App Hub's admin actions, and chose "no confirm at all".
 - Elevated code still never reads user-writable state, except the theme DWORD (ADR 0003 amendment).
 - The app now embeds a per-monitor DPI v2 manifest (`app/AppHub.manifest`) and opens every window centered on the
   monitor under the mouse (owner request, same change).
+
+## Amendment 2026-12-07 (review)
+- Startup apps were removed: the `startup.*` verb still parses (an older window may send it) and is answered with an
+  error; the exposure list above no longer includes startup entries or logon tasks.
+- Install, uninstall and self-update refuse only while the "Run" mutex (a run) or "SelfUpdate" is held; self-update
+  also holds "Run" during the swap so no run starts halfway. A stale stop file is deleted right after claiming "Run".
+- Request ids come from the system RNG; elevated modes exit (66) when the admin folders can't be made trustworthy
+  (owner and DACL checked, untrusted folders moved aside under a random name); the exclusion list is capped at 500.
+- Not verified: whether Task Scheduler still starts "AppHub Admin" elevated without a prompt while Administrator
+  Protection is on (the window then uses runas instead). Check on a PC with it on.

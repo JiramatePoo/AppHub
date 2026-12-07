@@ -4,7 +4,8 @@ ADR 0005 (+ amendment: CLI only in v1). Safe Rust only. Shared by Apps, Updates 
 
 ## Files
 - `run.rs`: `winget()` (App Installer package via `apphub_win::package`, never PATH), `run()` (hidden, stdin null,
-  stdout on a reader thread, time limit, kill only when allowed, 3 s grace after exit for inherited pipes).
+  stdout on a reader thread, time limit, kill only when allowed, 3 s grace after exit for inherited pipes; `still_running` when it gave up waiting on an install
+  that may not be killed: never start the next install then).
 - `args.rs`: argument builders (`upgrade_list`, `upgrade_list_including_pinned`, `upgrade_one`, `install`, `uninstall`,
   `pin_list`, `pin_add` (Pinning/Blocking/Gating range, `--force` = overwrite the existing pin, verified), `pin_remove`,
   `search`, `show_versions`); ids/versions/ranges validated; never `--force` on install/uninstall, never

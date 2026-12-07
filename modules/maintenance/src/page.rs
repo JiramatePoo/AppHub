@@ -1,6 +1,6 @@
 //! The Maintenance page in the user window (ADR 0011): step rows, live progress of a run (manual or sign-in auto-run)
-//! read from `%ProgramData%\AppHub\run\state`, "What changed", restart reasons with Restart now, auto-run on/off,
-//! settings and recent history. Every change goes to the elevated admin helper as an action token; the page waits for
+//! read from `%ProgramData%\AppHub\run\state`, "What changed", restart reasons with Restart now, one Run now button;
+//! the options are in `settings_view` (shown in Settings > Maintenance). Every change goes to the elevated admin helper as an action token; the page waits for
 //! its answer (`apphub_core::admin::Pending`) and follows the run through the state file.
 //!
 //! `run_nodes` is shared with the sign-in window, which runs the steps itself and shows the same rows.
@@ -159,7 +159,7 @@ fn summary_nodes(st: &RunState, v: &mut Vec<Node>) {
     if !st.restart.is_empty() {
         v.push(Node::Banner(
             BannerKind::Warn,
-            format!("Restart needed: {}.", st.restart.join("; ")),
+            format!("Restart required: {}.", st.restart.join("; ")),
         ));
         v.push(Node::Button {
             id: ACT_RESTART,
@@ -306,8 +306,8 @@ impl Page {
         if running && !alive {
             v.push(Node::Banner(
                 BannerKind::Warn,
-                "The last run stopped answering (interrupted, or App Hub was closed while it ran). See the admin \
-                 log in Settings."
+                "The last run stopped answering (interrupted, or the PC restarted while it ran). Select Run now to \
+                 run again."
                     .into(),
             ));
         }
@@ -377,7 +377,7 @@ impl Page {
         v.push(Node::Text(match self.auto_on {
             Some(true) => "On. When you sign in, a window opens, runs the due steps and shows what changed.".into(),
             Some(false) => "Off.".into(),
-            None => "The auto-run task is missing. Select Install or repair in Settings.".into(),
+            None => "The auto-run task is missing. Select Install or repair in Settings > General.".into(),
         }));
         if let Some(on) = self.auto_on {
             v.push(Node::Button {
@@ -395,9 +395,12 @@ impl Page {
     }
 
     fn settings_nodes(&self, v: &mut Vec<Node>, busy: bool) {
-        let buttons = |i: usize| {
+        let buttons = |i: usize, choices: &[u32], cur: u32| {
             let b = ACT_SET + 2 * i as u32;
-            vec![(b, "−".to_string(), !busy), (b + 1, "+".to_string(), !busy)]
+            vec![
+                (b, "−".to_string(), !busy && step_choice(choices, cur, false) != cur),
+                (b + 1, "+".to_string(), !busy && step_choice(choices, cur, true) != cur),
+            ]
         };
         let header = |v: &mut Vec<Node>, text: &str| {
             v.push(Node::Header {
@@ -411,7 +414,7 @@ impl Page {
             v.push(Node::Item {
                 text: format!("{}: {}", s.title(), interval_text(self.cfg.interval(s.id()))),
                 muted: self.cfg.interval(s.id()) == 0,
-                buttons: buttons(i),
+                buttons: buttons(i, &INTERVALS, self.cfg.interval(s.id())),
             });
         }
         // Number settings by group (indexes into NUMBERS: 0 volume, 1 temp age, 2 free space, 3 heat, 4 wear).
@@ -426,7 +429,7 @@ impl Page {
                     v.push(Node::Item {
                         text: format!("{}: {}", n.label, n.show(number_get(&self.cfg, j))),
                         muted: false,
-                        buttons: buttons(steps.len() + j),
+                        buttons: buttons(steps.len() + j, n.choices, number_get(&self.cfg, j)),
                     });
                 }
             }
@@ -458,7 +461,11 @@ impl Page {
         let up = (id - ACT_SET) % 2 == 1;
         let steps = all_steps(&self.cfg);
         if let Some(s) = steps.get(k) {
-            let new = step_choice(&INTERVALS, self.cfg.interval(s.id()), up);
+            let cur = self.cfg.interval(s.id());
+            let new = step_choice(&INTERVALS, cur, up);
+            if new == cur {
+                return None;
+            }
             return Some((
                 s.id().to_string(),
                 new,
@@ -467,7 +474,11 @@ impl Page {
         }
         let j = k.checked_sub(steps.len())?;
         let n = NUMBERS.get(j)?;
-        let new = step_choice(n.choices, number_get(&self.cfg, j), up);
+        let cur = number_get(&self.cfg, j);
+        let new = step_choice(n.choices, cur, up);
+        if new == cur {
+            return None;
+        }
         Some((n.id.to_string(), new, format!("{}: {}", n.label, n.show(new))))
     }
 

@@ -164,7 +164,7 @@ impl UpdatePage {
             v.push(Node::Muted(b.into()));
         }
         if let Some(p) = &self.pending {
-            v.push(Node::Muted(format!("{}...", p.label)));
+            v.push(Node::Muted(format!("{}…", p.label)));
         }
         if self.updated {
             v.push(Node::Button {
@@ -271,9 +271,8 @@ fn install(f: &release::Files, tag: Option<&str>) -> Result<String, String> {
         log::warn(&format!("selfupdate: refused: {e}"));
         format!("The update wasn't installed: {e}.")
     })?;
-    if apphub_core::install::maintenance_running() {
-        return Err("Maintenance is running. Try again when it finishes.".into());
-    }
+    // No run check here: the caller (admin helper) holds the "Run" mutex for the whole update, so no maintenance run
+    // is going and none can start during the swap.
     log::info(&format!("selfupdate: verified {} ({} bytes)", m.version, m.size));
     swap::swap(&layout::install_dir(), layout::EXE_NAME, &f.exe, start_check).map_err(|e| {
         log::error(&format!("selfupdate: {e}"));
@@ -286,7 +285,7 @@ fn install(f: &release::Files, tag: Option<&str>) -> Result<String, String> {
 /// Runs `AppHub.exe --post-update` (re-registers tasks and the uninstall entry) and waits up to 2 minutes.
 fn start_check(exe: &Path) -> Result<(), String> {
     let child =
-        apphub_win::spawn::spawn(exe, &["--post-update"], false, false).map_err(|e| format!("could not start: {e}"))?;
+        apphub_win::spawn::spawn(exe, &["--post-update"], false, false).map_err(|e| format!("couldn't start: {e}"))?;
     let start = Instant::now();
     loop {
         match child.wait_ms(200) {
@@ -296,7 +295,8 @@ fn start_check(exe: &Path) -> Result<(), String> {
                 child.kill();
                 return Err("no response within 2 minutes".into());
             }
-            None => {}
+            // wait_ms also answers None at once when waiting fails: never spin.
+            None => std::thread::sleep(Duration::from_millis(50)),
         }
     }
 }

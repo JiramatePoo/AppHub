@@ -10,7 +10,7 @@
 - **Budgets (docs/PLAN.md C9):** exe < 1 MB (CI hard gate), launcher window < 60 ms, < 5 MB private RAM (launcher), < 15 MB (Maintenance page),
   GDI handles flat over 100 open/close cycles. Runtime limits are measured on the dev PC before a release.
 - **Name:** shown as **App Hub** (windows, Start menu, Apps list, dialogs, release titles; 2026-12-07). Internal ids stay
-  `AppHub`: exe, `C:\Program Files\AppHub`, task names, registry keys, mutexes, repo, manifest `name`, app-set key.
+  `AppHub`: exe, `C:\Program Files\AppHub`, task names, registry keys, mutexes, repo, manifest `name`.
 - **Install:** `C:\Program Files\AppHub\AppHub.exe` only (tasks run it elevated; never a user-writable path). Admin settings
   `HKLM\SOFTWARE\AppHub`; user settings `%LOCALAPPDATA%\AppHub\settings.toml`. Elevated code never reads user-writable state (one exception: the light/dark theme DWORD, read as a bool; ADR 0003 amendment).
 - **Layout:** `app/` (exe), `crates/{core,ui,win,engine,winget}`, `modules/{launcher,maintenance,updates,apps,selfupdate}` (Home, Startup apps, Disk space removed 2026-12-07),

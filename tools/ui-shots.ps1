@@ -2,13 +2,13 @@ param(
     [Parameter(Mandatory)] [string]$Exe,
     [Parameter(Mandatory)] [string]$OutDir,
     [string]$Tag = "",
-    [int]$Pages = 8,
+    [int]$Pages = 5,
     # Page left selected at the end (the user window remembers its last page).
-    [int]$RestorePage = 1,
+    [int]$RestorePage = 0,
     # Debug builds read APPHUB_TEST_LOOK=light|dark|hc, APPHUB_TEST_ACCENT=RRGGBB, APPHUB_TEST_MOTION=off,
     # APPHUB_TEST_DPI=144, APPHUB_FRAME_STATS=<file>.
     [hashtable]$EnvVars = @{},
-    # Nav rail geometry in dp (first item centre, item pitch): expanded rail, 8 items at 920 x 600.
+    # Nav rail geometry in dp (first item centre, item pitch): expanded rail, 5 items at 920 x 600.
     [int]$NavTop = 40,
     [int]$NavStep = 52
 )

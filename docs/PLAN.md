@@ -203,6 +203,24 @@ References like (C5.2) point to Part C.
 - [x] **Removed 2026-12-07 (owner): App sets** (Apps tab, `sets.rs`, export job, `dialog::pick_json`, the CI import step
   and its fixture). The App sets parts of C5.4 below describe the removed feature.
 
+- [x] **Removed 2026-12-07 (owner), each in its own commit:** Maintenance history list and last-run times, Run due steps /
+  Test run buttons and due text on rows (one Run now), Windows Update history, jump-to-settings buttons, About's admin
+  note / log path / always-shown repair button, release notes in the update section. Part C still describes some of
+  them (run history, WU history, release notes).
+
+- [x] **Review 2026-12-07 (6 reviewer agents, owner request), fixed:** elevated modes exit 66 when admin folders can't
+  be trusted (owner + DACL, random aside names, `history` ensured); refusals use the "Run" mutex only; self-update holds
+  "Run"; install waits for a self-update; random request ids; Stop checked on a timer; stale stop file deleted at claim;
+  exclusion cap 500; result cleanup keeps live answers; 60 s start timeout. Process spawning: char-boundary trim (crash),
+  `.bat`/`.cmd` and NUL refused, System32 working folder, no infinite wait, OEM decoding, line cap, winget
+  `still_running`. UI: nav icons off by one, elastic edge rest value, scroll clamp after layout, capture loss, focus
+  back from the text box, frame clock restart and backoff, wheel remainder, key repeat, pane-only hit testing, text box
+  geometry only on change, legacy icon masks, local-only icon paths, segmented ripple corners, stacked row buttons,
+  rounded page fade, progress keyed by step. Pages: stale-click index crash, Installed reload, settings file never
+  overwritten after a failed read, quiet flag, −/+ at range ends, sort list pruning, Z-A ties, wording. Tooling:
+  clean-stale safety, release cache key, ui-shots, unused code and features removed. Not done: modal-loop re-entrancy
+  (latent), banners shared by page and Settings tab, Administrator Protection check of the task (ADR 0011).
+
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
 

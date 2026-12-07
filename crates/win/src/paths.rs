@@ -84,16 +84,6 @@ pub fn user_profile() -> Result<PathBuf> {
     known(&FOLDERID_Profile)
 }
 
-/// Current user's Startup folder. User-writable.
-pub fn user_startup() -> Result<PathBuf> {
-    known(&FOLDERID_Startup)
-}
-
-/// All-users Startup folder (admin-write only).
-pub fn common_startup() -> Result<PathBuf> {
-    known(&FOLDERID_CommonStartup)
-}
-
 /// Current user's Start menu Programs folder. User-writable.
 pub fn user_programs() -> Result<PathBuf> {
     known(&FOLDERID_Programs)

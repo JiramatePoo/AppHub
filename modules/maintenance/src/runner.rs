@@ -131,7 +131,6 @@ pub fn run(kind: Kind, all: bool, cancel: Cancel, publish: &mut dyn FnMut(&RunSt
         })
         .collect();
     let mut st = RunState::new(kind, now, rows);
-    let _ = std::fs::remove_file(stop_file()); // a stale request never stops a new run
     log::info(&format!(
         "maintenance: {} run started ({} steps)",
         kind.word(),
@@ -216,7 +215,17 @@ pub fn run(kind: Kind, all: bool, cancel: Cancel, publish: &mut dyn FnMut(&RunSt
         }
     };
     let mut last_out = Instant::now();
+    let mut last_stop_check = Instant::now();
     loop {
+        // Checked on a timer, not only when no event came for a while: a step that prints progress all the time
+        // (DISM, winget) used to hide a Stop until it finished.
+        if last_stop_check.elapsed() >= PROGRESS_EVERY {
+            last_stop_check = Instant::now();
+            if stop_requested(&cancel, &mut st) {
+                out(&mut st);
+                last_out = Instant::now();
+            }
+        }
         match h.events.recv_timeout(PROGRESS_EVERY) {
             Ok(e) => {
                 side_effects(&e, dry);

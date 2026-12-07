@@ -11,7 +11,8 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
   (`user_desktop`, `user_profile`, `user_local_appdata`, `user_programs`).
 - `token.rs`: elevation, user SID, `session_user()` (signed-in person, also under Administrator Protection), `admin_protection_on()`.
 - `instance.rs`: single instance. User mode `Local\AppHub.<name>`; admin modes in a private namespace bounded by Administrators.
-- `secure_dir.rs`: admin-owned folders under ProgramData; untrusted (wrong owner, junction) folders are moved aside.
+- `secure_dir.rs`: admin-owned folders under ProgramData: owner must be Administrators/SYSTEM and the DACL is set again
+  when it differs; untrusted (wrong owner, junction) folders are moved aside under a random name.
 - `env.rs`: clean environment for elevated modes (`clean_vars` pure + tests, `gather`, `apply`).
 - `process.rs`: UAC relaunch (`run_elevated_and_wait`, `start_elevated`), `spawn`, `shell_open` (ShellExecute: App
   Execution Aliases like `wt.exe`, folders), find/stop running copies (skips own parent), `quote_arg`.
@@ -20,17 +21,17 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - `safe_delete.rs`: link-safe delete (handle-based real-path check, root 8.3 names expanded first, no reparse points, no hard links, `\\?\` paths) +
   security tests (junction swap race, redirected root, hard links, read-only, locked, >260 chars).
 - `spawn.rs`: `spawn(exe, args, hidden, stdout)` -> `Child` (CreateProcessW, stdin/stderr NUL, stdout pipe, only the
-  child's own handles inherited via `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`; `try_wait`/`wait_ms`/`kill`). Replaces
-  `std::process::Command` in shipped code (that cost ~59 KB of exe).
-- `child.rs`: hidden system tools, stdout streamed by line (`\r` too), time limit, kill only when allowed.
-- `wmi.rs` (query, call method), `wua.rs` (Windows Update Agent: search, install, hide/unhide by UpdateID, history), `events.rs` (EvtQuery XPath), `system.rs`
+  child's own handles inherited via `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`; `try_wait`/`wait_ms`/`kill`; children start
+  in System32; `.bat`/`.cmd` and NUL in arguments refused). Replaces `std::process::Command` in shipped code (that cost
+  ~59 KB of exe). All process creation goes through it (its pipe ends are briefly inheritable).
+- `child.rs`: hidden system tools, stdout streamed by line (`\r` too; UTF-8 else OEM code page; 64 KB per piece, 1 MB
+  kept, cut on a char boundary), time limit, kill only when allowed (also after the output ended early).
+- `wmi.rs` (query, call method), `wua.rs` (Windows Update Agent: search, install, hide/unhide by UpdateID), `events.rs` (EvtQuery XPath), `system.rs`
   (Recycle Bin, fixed drives, System Protection, restore point, volume).
 - `net.rs` (internet + metered via Network List Manager), `power.rs` (pending-restart reasons, `restart_now`).
 - `reg.rs` also: `enum_keys`, `get_multi`/`set_multi`, `key_missing` (not found) vs `key_exists` (openable).
 - COM on worker threads: `tasks::Com::init_mta()`. COM from window callbacks: `tasks::on_mta(|| ...)` (never
-  call COM on the UI thread inside a callback or while painting: re-entrancy). `tasks::logon_tasks()` lists logon tasks.
-- `reg.rs` also `enum_values`, `get_binary`/`set_binary`, `data_to_string`; `files.rs` also `on_disk_size`
-  (placeholders, never opened), `recycle` (Recycle Bin only); `paths.rs` also Startup folders.
+  call COM on the UI thread inside a callback or while painting: re-entrancy).
 - `files.rs`: replace/move, delete-on-reboot, `write_atomic` (temp + POSIX-semantics rename: works while readers hold
   the old file with delete sharing; else MoveFileEx with retries).
 - `tasks.rs`: Task Scheduler COM (root folder): register from XML, run with `$(Arg0)`, enable, delete. `Com` guard.
@@ -43,6 +44,6 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - COM calls need a `tasks::Com` guard on the calling thread.
 - Public functions take window handles as `isize`, not raw pointers (clippy `not_unsafe_ptr_arg_deref`).
 - `http.rs`: HTTPS GET via WinHTTP (system proxy, HTTPS-only redirects, size cap, `HttpError` text for 403/429 limits);
-  `hash.rs`: SHA-256 via CNG; `random.rs`: system RNG (keygen only).
+  `hash.rs`: SHA-256 via CNG; `random.rs`: system RNG (keygen, admin request ids, aside names).
 
 Last verified: 2026-12-07

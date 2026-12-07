@@ -1,6 +1,6 @@
 # AppHub
 
-Lightweight Windows 11 app (Rust, own GDI widget kit): Claude Code launcher, maintenance, updates, apps, startup, disk space.
+Lightweight Windows 11 app (Rust, own GDI widget kit): Claude Code launcher, maintenance, updates, apps, self-update.
 Facts and budgets: `.claude/rules/project-facts.md` (always loaded). Runbook and live status: `docs/PLAN.md`; read Part A + B at session start
 and after every context summary.
 

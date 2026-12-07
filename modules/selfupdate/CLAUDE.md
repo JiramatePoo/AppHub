@@ -2,7 +2,7 @@
 
 ADR 0008 (+ 2026-12-07 amendments), ADR 0011, docs/PLAN.md C5.9. Safe Rust only. `UpdatePage` (Settings in the user
 window): check, then "Update now" sends `selfupdate.<tag>` to the admin helper; `admin_update(tag)` (elevated) checks
-GitHub again itself, installs only that newest tag; then "Restart App Hub" (`restart_requested`). No update from folder.
+GitHub again itself, installs only that newest tag (the helper holds the `Run` mutex for the whole update); then "Restart App Hub" (`restart_requested`). No update from folder.
 
 - `version.rs`: strict `X.Y.Z[-pre]`; a release sorts after its pre-releases.
 - `release.rs`: `latest()` = one GitHub API call (`/releases?per_page=20`, 60/hour per address); `pick()` takes the

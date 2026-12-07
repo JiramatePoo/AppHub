@@ -1,6 +1,6 @@
 # 0006. Use the undocumented StartupApproved values for startup on/off
 
-Date: 2026-12-07. Status: accepted (risk accepted).
+Date: 2026-12-07. Status: obsolete (Startup apps removed 2026-12-07; kept for the record) (risk accepted).
 
 ## Context
 Settings > Apps > Startup and Task Manager turn Run-key and Startup-folder entries on and off through

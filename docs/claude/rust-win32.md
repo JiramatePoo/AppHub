@@ -51,8 +51,12 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
   Check: `GetProcessDpiAwareness` of the running exe = 2.
 - `MoveFileExW` REPLACE fails while any reader holds the target, even with delete sharing; `SetFileInformationByHandle`
   with `FileRenameInfoEx` + POSIX semantics (flags 1|2, not in windows-sys) replaces it (`files::write_atomic`, tested).
-- Elevated code listing startup entries must not call `startup::list()` (it reads HKCU and the user's Startup folder):
-  `list_machine()`. The old admin window did (fixed with ADR 0011).
+- (Historical, Startup apps removed 2026-12-07) elevated code listing startup entries must never read HKCU or the
+  user's Startup folder.
+- `Anim::value` + a held offset: the elastic edge keeps its held value in `State::overscroll_rest` (a finished spring is
+  dropped). Lost mouse capture: handle `WM_CAPTURECHANGED` (no button-up comes). Text box ids stay below 65536
+  (WM_COMMAND carries 16 bits). Known, not fixed: modal loops (`TrackPopupMenuEx`, `MessageBoxW` in `Ctx::confirm`)
+  dispatch window messages while `&mut State` is held; nothing destroys the window there today.
 - Animation frames: `SetTimer(16)` gives ~60 fps at best (15.6 ms tick, `WM_TIMER` lowest priority) and looked choppy
   at 120 Hz. `vsync.rs` waits on `DCompositionWaitForCompositorClock` (runtime lookup, System32 only; Windows 11) or
   `DwmFlush`; both return at once with the monitor asleep or nothing composed, so a short wait sleeps one period.
