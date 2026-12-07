@@ -4,6 +4,7 @@ use apphub_apps::AppsPage;
 use apphub_core::log;
 use apphub_core::mode::Page;
 use apphub_maintenance::page::{self as maint, Kind};
+use apphub_selfupdate::UpdatePage;
 use apphub_startup::StartupPage;
 use apphub_ui::{App, BannerKind, Ctx, Node, Waker};
 use apphub_updates::UpdatesPage;
@@ -17,6 +18,8 @@ pub struct AdminUi {
     apps: AppsPage,
     apps_started: bool,
     startup: StartupPage,
+    update: UpdatePage,
+    update_checked: bool,
     waker: Option<Waker>,
 }
 
@@ -31,6 +34,8 @@ impl AdminUi {
             apps: AppsPage::new(true),
             apps_started: false,
             startup: StartupPage::new(true),
+            update: UpdatePage::new(true),
+            update_checked: false,
             waker: None,
         }
     }
@@ -38,6 +43,11 @@ impl AdminUi {
 
 impl AdminUi {
     fn ensure_updates(&mut self) {
+        // The admin window checks GitHub itself; it never acts on what the user window found.
+        if self.page == Page::Update && !self.update_checked && self.waker.is_some() {
+            self.update.check();
+            self.update_checked = true;
+        }
         if self.page == Page::Startup && !self.startup.loaded() {
             self.startup.load();
         }
@@ -80,6 +90,7 @@ impl App for AdminUi {
 
     fn started(&mut self, waker: Waker) {
         self.maint.set_waker(waker);
+        self.update.set_waker(waker);
         self.waker = Some(waker);
         self.ensure_updates();
     }
@@ -88,6 +99,7 @@ impl App for AdminUi {
         self.maint.wake();
         self.updates.wake();
         self.apps.wake();
+        self.update.wake();
     }
 
     fn text_changed(&mut self, id: u32, text: &str) {
@@ -104,6 +116,7 @@ impl App for AdminUi {
             Page::Updates => v.extend(self.updates.nodes()),
             Page::Apps => v.extend(self.apps.nodes()),
             Page::Startup => v.extend(self.startup.nodes()),
+            Page::Update => v.extend(self.update.nodes()),
         }
         v
     }
@@ -123,6 +136,9 @@ impl App for AdminUi {
             Page::Startup => {
                 self.startup.action(id);
             }
+            Page::Update => {
+                self.update.action(id, ctx);
+            }
         }
     }
 
@@ -141,6 +157,10 @@ impl App for AdminUi {
     }
 
     fn can_close(&mut self, _ctx: &mut Ctx) -> bool {
+        if self.update.is_busy() {
+            self.message = Some("AppHub is updating itself: wait until it has finished.".into());
+            return false;
+        }
         if self.maint.is_running() || self.apps.is_running() {
             self.message = Some("A maintenance run is in progress: closing now would cut off installs. Press Stop and wait, or let it finish.".into());
             return false;

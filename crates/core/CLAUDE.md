@@ -5,6 +5,8 @@ Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
 ## Files
 - `mode.rs`: command line to `Mode`. Strict allow-list (exact forms only; `--admin <page>` with ids `maintenance`,
   `updates`, `apps`, `startup`). Refusals are logged with escaped text. Tests cover smuggled arguments.
+- `mode.rs`: page `update` (self-update, ADR 0008); `--post-update` = the new exe's start check after a self-update.
+- `lib.rs`: `VERSION` = `APPHUB_VERSION` at build time (release workflow, from the tag) or Cargo.toml.
 - `mode.rs`: `--selftest` parses only in debug builds (`app/src/selftest.rs`, needs UAC; release refuses it).
 - `install.rs`: `--install`/`--uninstall` (elevated). Order: refuse while auto-run runs, stop running copies (not the
   waiting parent), copy exe (rename-aside if locked), data folders, tasks, all-users shortcut, uninstall entry, HKLM key.

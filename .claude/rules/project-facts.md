@@ -11,14 +11,15 @@
   GDI handles flat over 100 open/close cycles. Runtime limits are measured on the dev PC before a release.
 - **Install:** `C:\Program Files\AppHub\AppHub.exe` only (tasks run it elevated; never a user-writable path). Admin settings
   `HKLM\SOFTWARE\AppHub`; user settings `%LOCALAPPDATA%\AppHub\settings.toml`. Elevated code never reads user-writable state.
-- **Layout:** `app/` (exe), `crates/{core,ui,win,engine,winget}`, `modules/{home,launcher,maintenance,updates,apps,startup,diskspace}`,
-  `tools/`, `docs/`. Each crate/module folder gets a `CLAUDE.md` map once it has real code; gotchas go to `docs/claude/<area>.md`.
+- **Layout:** `app/` (exe), `crates/{core,ui,win,engine,winget}`, `modules/{home,launcher,maintenance,updates,apps,startup,diskspace,selfupdate}`,
+  `tools/keygen` (release signing, never shipped), `docs/`. Each crate/module folder gets a `CLAUDE.md` map once it has real code; gotchas go to `docs/claude/<area>.md`.
 - **Step check (every runbook step):** `cargo build --release`, `cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`, footprint gate, maps/docs updated, box ticked in `docs/PLAN.md`, commit + push, CI green.
 - **Repo:** `JiramatePoo/AppHub`, public, `main`. Secret scanning + push protection on. Commits use the GitHub noreply email (repo-local
   config). Never commit keys; the release signing key lives only in Actions secrets + the owner's offline copy (ADR 0008).
 - **CI:** `.github/workflows/ci.yml`, windows-latest (Server 2025 + VS 2026). Actions pinned to full commit SHAs with a version comment;
-  `permissions: contents: read` unless a job needs more. cargo-audit job on ubuntu.
+  `permissions: contents: read` unless a job needs more. cargo-audit job on ubuntu. `release.yml`: tag `vX.Y.Z[-pre]` →
+  signed release (draft, upload, publish; `-pre` tags are pre-releases).
 - **Panics:** release builds use `panic = "abort"`: maintenance steps and worker threads return errors, never panic.
 - **Text:** files are UTF-8 without BOM, LF (`.gitattributes`). Thai text in the UI goes through `DrawTextW` (GDI shaping).
 - **Rust/Win32 gotchas:** `docs/claude/rust-win32.md` (read before writing Win32 code).

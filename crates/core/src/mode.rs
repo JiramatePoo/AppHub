@@ -10,10 +10,18 @@ pub enum Page {
     Updates,
     Apps,
     Startup,
+    /// AppHub's own update (ADR 0008).
+    Update,
 }
 
 impl Page {
-    pub const ALL: [Page; 4] = [Page::Maintenance, Page::Updates, Page::Apps, Page::Startup];
+    pub const ALL: [Page; 5] = [
+        Page::Maintenance,
+        Page::Updates,
+        Page::Apps,
+        Page::Startup,
+        Page::Update,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -21,6 +29,7 @@ impl Page {
             Page::Updates => "updates",
             Page::Apps => "apps",
             Page::Startup => "startup",
+            Page::Update => "update",
         }
     }
 
@@ -30,6 +39,7 @@ impl Page {
             Page::Updates => "Updates",
             Page::Apps => "Apps",
             Page::Startup => "Startup apps",
+            Page::Update => "AppHub update",
         }
     }
 
@@ -50,6 +60,8 @@ pub enum Mode {
     Auto,
     Install,
     Uninstall,
+    /// Start check after a self-update (elevated, run by the old version): re-registers tasks and the uninstall entry.
+    PostUpdate,
     /// Debug builds only: runs the admin test sequence (needs a UAC-elevated start; never in release builds).
     SelfTest,
 }
@@ -85,6 +97,7 @@ pub fn parse(args: &[String]) -> Result<Mode, Refused> {
         ["--auto"] => Ok(Mode::Auto),
         ["--install"] => Ok(Mode::Install),
         ["--uninstall"] => Ok(Mode::Uninstall),
+        ["--post-update"] => Ok(Mode::PostUpdate),
         ["--selftest"] if cfg!(debug_assertions) => Ok(Mode::SelfTest),
         _ => Err(Refused::BadArguments(args.iter().take(8).map(|s| clip(s)).collect())),
     }

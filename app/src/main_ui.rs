@@ -8,6 +8,7 @@ use apphub_core::settings::{self, Settings};
 use apphub_diskspace::DiskPage;
 use apphub_home::HomePage;
 use apphub_launcher::{Launcher, Outcome};
+use apphub_selfupdate::UpdatePage;
 use apphub_startup::StartupPage;
 use apphub_ui::{App, BannerKind, Ctx, Node, Waker};
 use apphub_updates::UpdatesPage;
@@ -44,6 +45,7 @@ pub struct MainUi {
     home: HomePage,
     startup: StartupPage,
     disk: DiskPage,
+    update: UpdatePage,
 }
 
 impl MainUi {
@@ -69,6 +71,7 @@ impl MainUi {
             home: HomePage::new(),
             startup: StartupPage::new(false),
             disk: DiskPage::new(),
+            update: UpdatePage::new(false),
         }
     }
 
@@ -104,6 +107,22 @@ impl MainUi {
             5 => Some(Page::Startup),
             _ => None,
         }
+    }
+
+    fn open_admin(&mut self, page: Page) {
+        self.message = Some(match admin::open(page) {
+            Ok(Opened::Task) => (BannerKind::Ok, format!("{} admin window requested.", page.title())),
+            Ok(Opened::Prompt) => (
+                BannerKind::Info,
+                "Admin window requested through a Windows prompt.".into(),
+            ),
+            Err(OpenError::Cancelled) => (BannerKind::Info, "Cancelled at the Windows prompt.".into()),
+            Err(OpenError::NotInstalled) => (
+                BannerKind::Warn,
+                "AppHub is not installed yet. Use Settings > Install / repair first.".into(),
+            ),
+            Err(OpenError::Failed(e)) => (BannerKind::Error, format!("Could not open the admin window: {e}")),
+        });
     }
 
     fn save(&mut self) {
@@ -172,6 +191,14 @@ impl MainUi {
             primary: false,
             enabled: true,
         });
+        v.push(Node::Header {
+            text: "Updates for AppHub".into(),
+            dim: false,
+        });
+        v.push(Node::Muted(
+            "AppHub checks only when you press the button. Updates are installed in the admin window.".into(),
+        ));
+        v.extend(self.update.nodes());
     }
 }
 
@@ -202,6 +229,7 @@ impl App for MainUi {
         self.waker = Some(waker);
         self.launcher.start_icons(waker);
         self.disk.set_waker(waker);
+        self.update.set_waker(waker);
         self.ensure_updates();
     }
 
@@ -210,6 +238,7 @@ impl App for MainUi {
         self.updates.wake();
         self.apps.wake();
         self.disk.wake();
+        self.update.wake();
     }
 
     fn text_changed(&mut self, id: u32, text: &str) {
@@ -246,6 +275,7 @@ impl App for MainUi {
                 )),
                 Page::Apps => v.extend(self.apps.nodes()),
                 Page::Startup => v.extend(self.startup.nodes()),
+                Page::Update => v.extend(self.update.nodes()),
             }
             return v;
         }
@@ -286,6 +316,15 @@ impl App for MainUi {
         if self.selected == 6 && self.disk.action(id, ctx) {
             return;
         }
+        if self.selected == PAGE_SETTINGS {
+            if id == apphub_selfupdate::ACT_UPDATE {
+                self.open_admin(Page::Update);
+                return;
+            }
+            if self.update.action(id, ctx) {
+                return;
+            }
+        }
         if self.selected == 0 {
             if self.home.action(id, ctx) {
                 return;
@@ -311,20 +350,9 @@ impl App for MainUi {
         }
         match id {
             ACT_OPEN_ADMIN => {
-                let Some(page) = self.admin_page() else { return };
-                self.message = Some(match admin::open(page) {
-                    Ok(Opened::Task) => (BannerKind::Ok, format!("{} admin window requested.", page.title())),
-                    Ok(Opened::Prompt) => (
-                        BannerKind::Info,
-                        "Admin window requested through a Windows prompt.".into(),
-                    ),
-                    Err(OpenError::Cancelled) => (BannerKind::Info, "Cancelled at the Windows prompt.".into()),
-                    Err(OpenError::NotInstalled) => (
-                        BannerKind::Warn,
-                        "AppHub is not installed yet. Use Settings > Install / repair first.".into(),
-                    ),
-                    Err(OpenError::Failed(e)) => (BannerKind::Error, format!("Could not open the admin window: {e}")),
-                });
+                if let Some(page) = self.admin_page() {
+                    self.open_admin(page);
+                }
             }
             ACT_REPAIR => {
                 // A separate non-elevated copy runs the UAC + install flow and restarts AppHub afterwards; the install

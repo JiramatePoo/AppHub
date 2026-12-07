@@ -53,11 +53,21 @@ fn stop_running() {
 
 /// Installs or repairs from `source` (normally the running exe).
 pub fn install(source: &Path) -> Result<(), (i32, String)> {
+    install_with(source, true)
+}
+
+/// `--post-update`: the new exe is already in place (self-update swap); the admin window that started it keeps
+/// running, so other copies are not stopped. Re-registers tasks, shortcut and the uninstall entry for the new version.
+pub fn post_update() -> Result<(), (i32, String)> {
+    install_with(&installed_exe(), false)
+}
+
+fn install_with(source: &Path, stop_others: bool) -> Result<(), (i32, String)> {
     let fail = |m: String| (exit::FAILED, m);
     if !token::is_elevated() {
         return Err((exit::NOT_ELEVATED, "install needs administrator rights".into()));
     }
-    if instance::admin_running("Auto") {
+    if stop_others && instance::admin_running("Auto") {
         return Err((
             exit::AUTO_RUNNING,
             "the auto-run is working; install again when it has finished".into(),
@@ -68,7 +78,9 @@ pub fn install(source: &Path) -> Result<(), (i32, String)> {
         crate::VERSION,
         source.display()
     ));
-    stop_running();
+    if stop_others {
+        stop_running();
+    }
 
     let dir = install_dir();
     let target = installed_exe();

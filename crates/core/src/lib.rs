@@ -11,5 +11,8 @@ pub mod settings;
 pub mod task_xml;
 pub mod time;
 
-/// AppHub version from Cargo.toml.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// AppHub version: the release workflow sets `APPHUB_VERSION` from the tag; local builds use Cargo.toml.
+pub const VERSION: &str = match option_env!("APPHUB_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};

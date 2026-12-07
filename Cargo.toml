@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app", "crates/*", "modules/*"]
+members = ["app", "crates/*", "modules/*", "tools/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -25,6 +25,7 @@ apphub-apps = { path = "modules/apps" }
 apphub-startup = { path = "modules/startup" }
 apphub-diskspace = { path = "modules/diskspace" }
 apphub-home = { path = "modules/home" }
+apphub-selfupdate = { path = "modules/selfupdate" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

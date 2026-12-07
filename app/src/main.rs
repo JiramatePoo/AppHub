@@ -47,6 +47,7 @@ fn main() {
         Mode::SelfTest => 64,
         Mode::Install => run_install(&exe, elevated),
         Mode::Uninstall => run_uninstall(&exe, elevated),
+        Mode::PostUpdate => run_post_update(elevated),
     };
     std::process::exit(code);
 }
@@ -58,6 +59,27 @@ fn prepare_elevated() {
         log::init(admin_log_dir().join("admin.log"));
     }
     env::apply(&env::clean_vars(&env::gather(&admin_temp_dir())));
+    // Left over from a self-update whose old exe was still running (ignored while it still runs).
+    let old = install_dir().join(apphub_selfupdate::swap::OLD);
+    if old.exists() && std::fs::remove_file(&old).is_ok() {
+        log::info("selfupdate: removed the previous exe");
+    }
+}
+
+/// `--post-update` (started by the self-update in the admin window, elevated): the new version's start check.
+fn run_post_update(elevated: bool) -> i32 {
+    if !elevated {
+        log::warn("refused --post-update: process is not elevated");
+        return 65;
+    }
+    log::info(&format!("post-update: version {}", apphub_core::VERSION));
+    match install::post_update() {
+        Ok(()) => 0,
+        Err((code, m)) => {
+            log::error(&format!("post-update: {m}"));
+            code
+        }
+    }
 }
 
 fn prepare_user_log() {

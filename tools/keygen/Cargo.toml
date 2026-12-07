@@ -1,0 +1,19 @@
+[package]
+name = "apphub-keygen"
+description = "Release signing tool (never shipped): new key, manifest, sign, verify."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "keygen"
+path = "src/main.rs"
+
+[dependencies]
+apphub-selfupdate.workspace = true
+apphub-win.workspace = true
+ed25519-dalek = { version = "3", default-features = false }
+
+[lints]
+workspace = true

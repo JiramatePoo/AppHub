@@ -22,3 +22,16 @@ root. The repo is public, so no key may ever live in it.
 - Lost key: ship one release signed with the old key that carries the new public key.
 - Unauthenticated GitHub API limit (60 calls/hour per IP): show "try later".
 - If Smart App Control is turned on later, Authenticode signing becomes necessary (separate decision).
+
+## Amendment 2026-12-07 (Step 12)
+- Verification uses `ed25519-compact` (`opt_size`) and SHA-256 from Windows CNG instead of `ed25519-dalek` + `sha2`:
+  67 KB smaller (exe 1,026,560 → 959,488 bytes; budget 1 MB). The signing tool and the tests keep `ed25519-dalek` 3, so
+  signer and verifier are different implementations.
+- The check reads `/releases?per_page=20` (not `/releases/latest`): pre-releases are offered only to pre-release builds,
+  so test builds update between test releases and v1 builds never see them.
+- The admin window repeats the check itself and never acts on what the user window found. "Update from file" takes a
+  folder with the three files, read into memory once (the bytes checked are the bytes installed).
+- No "Reinstall older version" in v1: older or equal versions are refused (an older build can be installed with
+  Install / repair from that exe).
+- The start check is `--post-update` (the new exe re-registers the tasks and the uninstall entry), run by the old
+  version's admin window; exit code 0 within 2 minutes or the old exe is moved back.

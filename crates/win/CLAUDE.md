@@ -37,5 +37,7 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - Elevated code reads behaviour only from HKLM and admin-owned folders; never HKCU, `%LOCALAPPDATA%`, `%TEMP%`, PATH.
 - COM calls need a `tasks::Com` guard on the calling thread.
 - Public functions take window handles as `isize`, not raw pointers (clippy `not_unsafe_ptr_arg_deref`).
+- `http.rs`: HTTPS GET via WinHTTP (system proxy, HTTPS-only redirects, size cap, `HttpError` text for 403/429 limits);
+  `hash.rs`: SHA-256 via CNG; `random.rs`: system RNG (keygen only).
 
 Last verified: 2026-12-07

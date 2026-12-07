@@ -1,0 +1,21 @@
+[package]
+name = "apphub-selfupdate"
+description = "Self-update: GitHub release check, Ed25519-signed manifest, verified swap with rollback (ADR 0008)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+apphub-core.workspace = true
+apphub-ui.workspace = true
+apphub-win.workspace = true
+# Verify only, size-optimised (exe budget < 1 MB); SHA-256 comes from Windows CNG (apphub_win::hash).
+ed25519-compact = { version = "2.6", default-features = false, features = ["opt_size"] }
+
+[dev-dependencies]
+# Tests sign with a second implementation, so a bug shared by signer and verifier cannot hide.
+ed25519-dalek = { version = "3", default-features = false }
+
+[lints]
+workspace = true

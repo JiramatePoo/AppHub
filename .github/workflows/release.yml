@@ -1,0 +1,79 @@
+name: Release
+
+# Tag push vX.Y.Z[-pre] -> build with that version, sign the manifest (ADR 0008), publish a release with
+# AppHub.exe, AppHub.manifest.json and AppHub.manifest.sig. Tags with "-" become pre-releases.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  EXE_MAX_BYTES: 1048576
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-12-07
+        with:
+          toolchain: 1.100.1
+      # No build cache in the release job: release bytes come only from this checkout.
+      - name: Version from tag
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$') {
+            Write-Error "Tag '$tag' is not vMAJOR.MINOR.PATCH[-pre]"; exit 1
+          }
+          "APPHUB_VERSION=$($tag.Substring(1))" >> $env:GITHUB_ENV
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Build
+        run: cargo build --release --locked -p apphub -p apphub-keygen
+      - name: Size gate
+        shell: pwsh
+        run: |
+          $size = (Get-Item target/release/AppHub.exe).Length
+          "AppHub.exe $($env:APPHUB_VERSION): $size bytes" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          if ($size -ge [int64]$env:EXE_MAX_BYTES) { Write-Error "AppHub.exe is over the size budget"; exit 1 }
+      - name: Manifest and signature
+        shell: pwsh
+        env:
+          APPHUB_SIGNING_KEY: ${{ secrets.APPHUB_SIGNING_KEY }}
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/release/AppHub.exe dist/AppHub.exe
+          target/release/keygen.exe manifest dist/AppHub.exe $env:APPHUB_VERSION dist/AppHub.manifest.json
+          if ($LASTEXITCODE) { exit 1 }
+          target/release/keygen.exe sign dist/AppHub.manifest.json dist/AppHub.manifest.sig
+          if ($LASTEXITCODE) { exit 1 }
+          target/release/keygen.exe verify dist $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE) { exit 1 }
+          Get-Content dist/AppHub.manifest.json | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: Publish (draft, upload, publish)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $ghArgs = @('release', 'create', $tag, '--draft', '--verify-tag', '--title', "AppHub $env:APPHUB_VERSION", '--generate-notes')
+          if ($tag.Contains('-')) { $ghArgs += '--prerelease' }
+          gh @ghArgs
+          if ($LASTEXITCODE) { exit 1 }
+          gh release upload $tag dist/AppHub.exe dist/AppHub.manifest.json dist/AppHub.manifest.sig
+          if ($LASTEXITCODE) { exit 1 }
+          gh release edit $tag --draft=false
+          if ($LASTEXITCODE) { exit 1 }
