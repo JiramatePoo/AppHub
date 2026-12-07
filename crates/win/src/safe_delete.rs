@@ -61,6 +61,22 @@ fn final_path(h: &H) -> Option<String> {
     (n > 0 && n < buf.len()).then(|| from_wide(&buf[..n]))
 }
 
+/// `path` with every 8.3 short component expanded (the path must exist). Keeps the `\\?\` handling of `verbatim`.
+fn long_name(path: &str) -> Option<String> {
+    let p = wz(&verbatim(path));
+    let mut buf = vec![0u16; 1024];
+    // SAFETY: NUL-terminated input; buffer length passed; a result >= length means too small (then refused).
+    let n = unsafe { GetLongPathNameW(p.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    if n == 0 || n >= buf.len() {
+        return None;
+    }
+    let s = from_wide(&buf[..n]);
+    Some(match s.strip_prefix(r"\\?\UNC\") {
+        Some(unc) => format!(r"\\{unc}"),
+        None => s.strip_prefix(r"\\?\").unwrap_or(&s).to_string(),
+    })
+}
+
 fn info(h: &H) -> Option<BY_HANDLE_FILE_INFORMATION> {
     // SAFETY: zeroed POD struct filled by the call.
     unsafe {
@@ -77,8 +93,11 @@ fn ft(f: FILETIME) -> u64 {
 /// (a folder above it is a junction).
 pub fn root_real(root: &Path) -> Option<String> {
     let full = std::path::absolute(root).ok()?;
-    let want = format!(r"\\?\{}", full.to_string_lossy().trim_end_matches('\\'));
-    let h = open(&full.to_string_lossy(), READ_ATTR)?;
+    // 8.3 short names (C:\Users\RUNNER~1\..., common in %TEMP%) expand first: the real path always has long names
+    // (CI failure 2026-12-07). A junction above the root still resolves elsewhere and is refused.
+    let full = long_name(&full.to_string_lossy())?;
+    let want = format!(r"\\?\{}", full.trim_end_matches('\\'));
+    let h = open(&full, READ_ATTR)?;
     let i = info(&h)?;
     if i.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
         return None;
@@ -230,6 +249,24 @@ mod tests {
         assert_eq!(c.bytes, 7);
         assert!(!r.join("a").exists(), "empty old folders removed");
         assert!(r.exists(), "root itself stays");
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn short_name_root_works() {
+        let r = tmp("a long folder name for short names");
+        std::fs::write(r.join("f.txt"), b"123").unwrap();
+        let w = wz(&r.to_string_lossy());
+        let mut buf = vec![0u16; 1024];
+        // SAFETY: NUL-terminated input, sized buffer.
+        let n = unsafe { GetShortPathNameW(w.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) } as usize;
+        let short = from_wide(&buf[..n]);
+        if n == 0 || short.eq_ignore_ascii_case(&r.to_string_lossy()) {
+            let _ = std::fs::remove_dir_all(r);
+            return; // 8.3 names off on this volume: nothing to test.
+        }
+        let c = remove_old_files(Path::new(&short), future(), false, &|| false);
+        assert_eq!(c.bytes, 3, "root given as {short}");
         let _ = std::fs::remove_dir_all(r);
     }
 

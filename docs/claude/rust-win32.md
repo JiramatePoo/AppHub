@@ -21,6 +21,9 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
 - **Crash (Step 10):** `DrawTextW` with an empty `Vec<u16>` (dangling pointer, count 0) crashed in USER32
   (0xC000041D inside the window procedure). Never pass an empty Vec's pointer to Win32, whatever the length: return
   early (the ui text helpers do).
+- **Real-path checks vs 8.3 names:** `GetFinalPathNameByHandleW` returns long names; a root given with short components
+  (`C:\Users\RUNNER~1\...` in CI's `%TEMP%`, long user names) never matched, so safe_delete skipped everything and CI was
+  red from Step 7 to Step 10 unnoticed. Expand with `GetLongPathNameW` first. Always `gh run watch` after each push.
 - COM from window callbacks: call through `tasks::on_mta` (short MTA thread + join). An STA call can pump messages
   and re-enter the window procedure while its state is borrowed. Never call COM while painting.
 
