@@ -18,6 +18,11 @@ the user window, so `tools/ui-shots.ps1` captures them; since ADR 0012 the sign-
 ## API facts
 - `SRSetRestorePointW` returns TRUE with the PREVIOUS sequence number when Windows skips creation (point within 24 h,
   `SystemRestorePointCreationFrequency`). Detect by comparing with the newest `SystemRestore` WMI object before.
+- Windows has no restore-point count limit, only System Protection disk space (oldest dropped when full; Windows 11
+  also drops points after 60 days). App Hub keeps the newest N itself with `SRRemoveRestorePoint(seq)` (SrClient.dll;
+  Microsoft advises LoadLibrary + GetProcAddress, not a load-time import). `MaxShadowCopies` (VSS) was rejected: it
+  caps every volume snapshot, not only restore points (2026-12-08). Sources: learn.microsoft.com
+  `nf-srrestoreptapi-srremoverestorepoint`, `windows/configuration/point-in-time-restore`.
 - `MpCmdRun -Scan` returns only 0 or 2; `-ReturnHR` gives the HRESULT. New threats: WMI `MSFT_MpThreatDetection`
   with `InitialDetectionTime >= <CIM datetime>`.
 - Reliability counters (temperature, wear) need admin rights; matched to disks by `DeviceId`.

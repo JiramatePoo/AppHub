@@ -27,7 +27,8 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - `child.rs`: hidden system tools, stdout streamed by line (`\r` too; UTF-8 else OEM code page; 64 KB per piece, 1 MB
   kept, cut on a char boundary), time limit, kill only when allowed (also after the output ended early).
 - `wmi.rs` (query, call method), `wua.rs` (Windows Update Agent: search, install, hide/unhide by UpdateID), `events.rs` (EvtQuery XPath; `report_warning` to the Application log, source AppHub: only for the refused elevated start), `system.rs`
-  (Recycle Bin, fixed drives, System Protection, restore point, volume).
+  (Recycle Bin, fixed drives, System Protection, restore point create / `remove_restore_point` (SrClient.dll loaded
+  from System32 on demand, no load-time import), volume).
 - `net.rs` (internet + metered via Network List Manager), `power.rs` (pending-restart reasons, `restart_now`).
 - `reg.rs` also: `enum_keys`, `get_multi`/`set_multi`, `key_missing` (not found) vs `key_exists` (openable).
 - COM on worker threads: `tasks::Com::init_mta()`. COM from window callbacks: `tasks::on_mta(|| ...)` (never
@@ -46,4 +47,4 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - `http.rs`: HTTPS GET via WinHTTP (system proxy, HTTPS-only redirects, size cap, `HttpError` text for 403/429 limits);
   `hash.rs`: SHA-256 via CNG; `random.rs`: system RNG (keygen, admin request ids, aside names).
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08

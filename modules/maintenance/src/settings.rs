@@ -29,7 +29,7 @@ pub struct NumberSetting {
     pub choices: &'static [u32],
 }
 
-pub const NUMBERS: [NumberSetting; 5] = [
+pub const NUMBERS: [NumberSetting; 6] = [
     NumberSetting {
         id: "target_volume",
         value: "TargetVolume",
@@ -65,13 +65,21 @@ pub const NUMBERS: [NumberSetting; 5] = [
         unit: "%",
         choices: &[50, 60, 70, 80, 90],
     },
+    NumberSetting {
+        id: "max_restore_points",
+        value: "MaxRestorePoints",
+        label: "Restore points to keep",
+        unit: "",
+        choices: &[0, 5, 10, 15, 20, 30],
+    },
 ];
 
 impl NumberSetting {
-    /// Value with its unit ("7 days", "1 day", "10%").
+    /// Value with its unit ("7 days", "1 day", "10%", "no limit").
     pub fn show(&self, v: u32) -> String {
         match self.unit {
             " days" if v == 1 => "1 day".into(),
+            "" if v == 0 => "no limit".into(),
             u => format!("{v}{u}"),
         }
     }
@@ -83,7 +91,8 @@ pub fn number_get(c: &Config, i: usize) -> u32 {
         1 => c.temp_age_days,
         2 => c.min_free_percent as u32,
         3 => c.max_drive_temp_c as u32,
-        _ => c.max_wear_percent as u32,
+        4 => c.max_wear_percent as u32,
+        _ => c.max_restore_points,
     }
 }
 
@@ -93,7 +102,8 @@ pub(crate) fn number_set(c: &mut Config, i: usize, v: u32) {
         1 => c.temp_age_days = v.clamp(1, 365),
         2 => c.min_free_percent = v.clamp(1, 90) as u8,
         3 => c.max_drive_temp_c = v.clamp(30, 100) as u8,
-        _ => c.max_wear_percent = v.clamp(10, 100) as u8,
+        4 => c.max_wear_percent = v.clamp(10, 100) as u8,
+        _ => c.max_restore_points = v.min(100),
     }
 }
 
@@ -248,6 +258,11 @@ mod tests {
         assert_eq!(c.target_volume, 100);
         number_set(&mut c, 1, 0);
         assert_eq!(c.temp_age_days, 1);
+        assert_eq!(Config::default().max_restore_points, 15);
+        number_set(&mut c, 5, 5000);
+        assert_eq!(c.max_restore_points, 100);
+        assert_eq!(NUMBERS[5].show(0), "no limit");
+        assert_eq!(NUMBERS[5].show(15), "15");
     }
 
     #[test]

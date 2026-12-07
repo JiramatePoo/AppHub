@@ -121,6 +121,36 @@ pub fn create_restore_point(description: &str) -> Result<i64> {
     }
 }
 
+/// Deletes the restore point with sequence number `seq` (`SRRemoveRestorePoint`). SrClient.dll is loaded from System32
+/// on demand, as Microsoft advises (no load-time import: the launcher never pays for it). Needs admin rights.
+pub fn remove_restore_point(seq: u32) -> Result<()> {
+    use windows_sys::Win32::Foundation::FreeLibrary;
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+    type Remove = unsafe extern "system" fn(u32) -> u32;
+    let name = wz("srclient.dll");
+    // SAFETY: NUL-terminated name; System32 only (no planted DLL from the current or app folder).
+    let module = unsafe { LoadLibraryExW(name.as_ptr(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) };
+    if module.is_null() {
+        return Err(WinError::last());
+    }
+    // SAFETY: valid module; the export has this documented signature (DWORD WINAPI SRRemoveRestorePoint(DWORD)).
+    let r = unsafe {
+        match GetProcAddress(module, c"SRRemoveRestorePoint".as_ptr().cast()) {
+            Some(f) => {
+                let f: Remove = std::mem::transmute(f);
+                Ok(f(seq))
+            }
+            None => Err(WinError::last()),
+        }
+    };
+    // SAFETY: loaded above; no pointer into the module outlives this call.
+    unsafe { FreeLibrary(module) };
+    match r? {
+        0 => Ok(()),
+        e => Err(WinError(e)),
+    }
+}
+
 fn unsafe_zeroed<T>() -> T {
     // SAFETY: only used for plain-old-data Win32 structs where all-zero is valid.
     unsafe { std::mem::zeroed() }
@@ -160,5 +190,18 @@ fn endpoint() -> Result<windows::Win32::Media::Audio::Endpoints::IAudioEndpointV
             CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_INPROC_SERVER).map_err(com_err)?;
         let dev = en.GetDefaultAudioEndpoint(eRender, eConsole).map_err(com_err)?;
         dev.Activate(CLSCTX_ALL, None).map_err(com_err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remove_restore_point_loads_srclient_and_refuses_an_unknown_point() {
+        // Never a real point (sequence numbers count up from 1): proves the on-demand load and the export lookup.
+        let r = remove_restore_point(u32::MAX);
+        // Not "module not found" (126) or "procedure not found" (127): the call itself answered.
+        assert!(matches!(r, Err(WinError(c)) if c != 126 && c != 127), "{r:?}");
     }
 }

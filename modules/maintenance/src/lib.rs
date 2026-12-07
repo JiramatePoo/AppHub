@@ -27,7 +27,9 @@ use std::sync::Arc;
 /// Every maintenance step in display order (the engine orders the run by locks and `after` rules).
 pub fn all_steps(cfg: &Config) -> Vec<Arc<dyn Step>> {
     vec![
-        Arc::new(restore_point::RestorePoint),
+        Arc::new(restore_point::RestorePoint {
+            keep: cfg.max_restore_points,
+        }),
         Arc::new(drive_health::DriveHealth { cfg: cfg.clone() }),
         Arc::new(crashes::Crashes { cfg: cfg.clone() }),
         Arc::new(volume::Volume {

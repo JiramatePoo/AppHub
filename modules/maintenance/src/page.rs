@@ -438,10 +438,11 @@ impl Page {
                 buttons: buttons(i, &INTERVALS, self.cfg.interval(s.id())),
             });
         }
-        // Number settings by group (indexes into NUMBERS: 0 volume, 1 temp age, 2 free space, 3 heat, 4 wear).
+        // Number settings by group (indexes into NUMBERS: 0 volume, 1 temp age, 2 free space, 3 heat, 4 wear,
+        // 5 restore points kept).
         for (title, ids) in [
             ("Sound", &[0usize][..]),
-            ("Cleanup", &[1][..]),
+            ("Cleanup", &[1, 5][..]),
             ("Warnings", &[2, 3, 4][..]),
         ] {
             header(v, title);

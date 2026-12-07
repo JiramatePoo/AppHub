@@ -12,6 +12,8 @@ pub struct Config {
     pub excluded_apps: Vec<String>,
     /// Cleanup deletes Temp files older than this many days.
     pub temp_age_days: u32,
+    /// Restore points kept after the restore point step; older ones are deleted (0 = no limit; owner 2026-12-08: 15).
+    pub max_restore_points: u32,
     /// Per-step interval in hours (0 = off); steps not listed run every 8 hours (owner's default, 2026-12-08).
     pub schedule: Vec<(String, u32)>,
 }
@@ -37,6 +39,7 @@ impl Default for Config {
             crash_first_days: 7,
             excluded_apps: Vec::new(),
             temp_age_days: 1,
+            max_restore_points: 15,
             schedule: Vec::new(),
         }
     }

@@ -4,7 +4,9 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 `maintenance.ps1`; behaviour notes and gotchas: `docs/claude/maintenance.md`.
 
 ## Steps (id: locks / after)
-- `restore_point.rs` (`restore_point`): installs run after it. Skips when a point exists from the last 24 h.
+- `restore_point.rs` (`restore_point`): installs run after it. Skips when a point exists from the last 24 h. Then keeps the
+  newest `max_restore_points` (default 15, 0 = no limit; Windows has no count limit) via `system::remove_restore_point`;
+  nothing is deleted when no new point was made (failed / Windows skipped it), except after the 24 h skip.
 - `drive_health.rs`, `crashes.rs` (HKLM `SOFTWARE\AppHub\LastCrashCheckUtc`, migrates the old value), `volume.rs` (Audio).
 - `windows_update.rs` (CbsServicing + DeliveryOptCache / restore_point), never killed.
 - `store.rs` (AppPackages / restore_point): store CLI, MDM scan fallback; `parse_store_output`.
@@ -29,7 +31,7 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - Main window opens on this page at every sign-in; nothing due = banner with `next_due`/`until_text` (no run started).
 - Settings: per-step interval in HKLM `SOFTWARE\AppHub\ScheduleHours\<id>` (hours, 0 = off; the 1.0.x `Schedule\<id>` in days
   is still read until the step is set again, then deleted; hour choices never equal a day value, so an old window's `set` is refused), numbers (`TargetVolume`,
-  `TempAgeDays`, `MinFreePercent`, `MaxDriveTempC`, `MaxWearPercent`; token ids `target_volume`, ...) in
+  `TempAgeDays`, `MinFreePercent`, `MaxDriveTempC`, `MaxWearPercent`, `MaxRestorePoints`; token ids `target_volume`, ...) in
   `SOFTWARE\AppHub`; − / + step through fixed choices (disabled at the ends: no no-op request), values clamped on
   load. `examples/settings_window.rs`.
 - One run at a time: admin mutex "Run" (manual helper, sign-in run, and a self-update for its whole swap). A stale
