@@ -842,6 +842,15 @@ fn show_menu(hwnd: HWND, s: &mut State, tile: u32, at: Option<POINT>) {
     }
 }
 
+/// Asks DWM for the small corner radius (`DWMWA_WINDOW_CORNER_PREFERENCE` = `DWMWCP_ROUNDSMALL`); ignored on Windows 10.
+fn round_small(h: HWND) {
+    let pref: i32 = 3; // DWMWCP_ROUNDSMALL
+    // SAFETY: DWM validates the handle; the value is a 4-byte enum as documented.
+    unsafe {
+        windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(h, 33, (&pref as *const i32).cast(), 4);
+    }
+}
+
 /// CBT hook active only while a context menu is open: rounds the menu window when it is created.
 unsafe extern "system" fn round_menu_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     // SAFETY: called by the system on this thread; for HCBT_CREATEWND `wp` is the new window. Class name buffer sized.
@@ -851,13 +860,7 @@ unsafe extern "system" fn round_menu_hook(code: i32, wp: WPARAM, lp: LPARAM) -> 
             let mut name = [0u16; 16];
             let n = GetClassNameW(h, name.as_mut_ptr(), name.len() as i32);
             if n > 0 && String::from_utf16_lossy(&name[..n as usize]) == "#32768" {
-                let pref: i32 = 3; // DWMWCP_ROUNDSMALL
-                windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(
-                    h,
-                    33, // DWMWA_WINDOW_CORNER_PREFERENCE
-                    (&pref as *const i32).cast(),
-                    4,
-                );
+                round_small(h);
             }
         }
         CallNextHookEx(null_mut(), code, wp, lp)
@@ -1347,6 +1350,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     _ => return DefWindowProcW(hwnd, msg, wp, lp),
                 }
                 InvalidateRect(hwnd, std::ptr::null(), 0);
+                0
+            }
+            // A menu is open (`lp` = its window): round it here too, for a menu window Windows reused from before the
+            // creation hook was installed. Idempotent.
+            WM_ENTERIDLE if wp == MSGF_MENU as usize && lp != 0 => {
+                round_small(lp as HWND);
                 0
             }
             WM_MEASUREITEM => {
