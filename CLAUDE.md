@@ -9,12 +9,13 @@ and after every context summary.
 - `crates/`: `core` (shell, modes, settings, install), `ui` (widget kit), `win` (safe Win32 wrappers), `engine` (step scheduler),
   `winget` (winget adapter).
 - `modules/`: one crate per feature page; adding a feature = one new folder + one line in `app/`.
+- `tools/`: `keygen` (release signing), `icons` (Material Symbols subsets), `ui-shots.ps1` (page screenshots).
 - `docs/decisions/`: ADRs (index `README.md`). `docs/claude/`: area gotchas (`rust-win32.md` first).
 - `.github/workflows/ci.yml`: build, clippy, fmt, tests, exe size gate, cargo-audit.
 
 ## Rules
 - Unsafe Win32 code lives in `crates/win` and `crates/ui` behind safe functions; modules stay safe Rust.
-- Elevated modes never read user-writable state (ADR 0003, 0007).
+- Elevated modes never read user-writable state (ADR 0003, 0007); only exception: the theme DWORD (ADR 0010).
 - Every runbook step ends with the step check listed in the facts file.
 
 Last verified: 2026-12-07

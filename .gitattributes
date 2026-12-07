@@ -4,5 +4,6 @@
 *.jpg binary
 *.bmp binary
 *.gif binary
+*.ttf binary
 # Captured real tool outputs used by parser tests: keep the bytes exactly as captured.
 **/tests/fixtures/** -text

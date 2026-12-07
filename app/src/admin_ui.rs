@@ -77,6 +77,17 @@ impl App for AdminUi {
         Page::ALL.iter().map(|p| p.title().to_string()).collect()
     }
 
+    fn nav_icon(&self, index: usize) -> Option<apphub_ui::Icon> {
+        use apphub_ui::Icon;
+        Page::ALL.get(index).map(|p| match p {
+            Page::Maintenance => Icon::Build,
+            Page::Updates => Icon::SystemUpdate,
+            Page::Apps => Icon::Apps,
+            Page::Startup => Icon::RocketLaunch,
+            Page::Update => Icon::Download,
+        })
+    }
+
     fn selected(&self) -> usize {
         Page::ALL.iter().position(|p| *p == self.page).unwrap_or(0)
     }

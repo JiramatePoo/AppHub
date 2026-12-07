@@ -41,7 +41,7 @@ extraExtraLarge 48, full = height / 2.
 ## Type scale (Segoe UI Variable; size / line height, weight)
 | Role | Size / line | Weight | Face |
 |---|---|---|---|
-| headlineSmall | 24 / 32 | 400 | Display |
+| headline (page title) | 24 / 32 | 400 | Display |
 | titleLarge | 22 / 28 | 400 | Display |
 | titleMedium | 16 / 24 | 600 | Text |
 | titleSmall | 14 / 20 | 600 | Text |
@@ -51,9 +51,12 @@ extraExtraLarge 48, full = height / 2.
 | labelLarge | 14 / 20 | 600 | Text |
 | labelMedium | 12 / 16 | 600 | Small |
 
-M3 "Medium" (500) is drawn as 600: Segoe UI Variable has no 500 named instance in GDI. Request the plain family name
-plus `lfWeight`: only plain names are font-linked to Tahoma for Thai (`FontLink\SystemLink`); weight-named faces
-("… Semibold") are not, and GDI cuts names at 31 characters.
+M3 "Medium" (500) is drawn as Semibold (600). Measured 2026-12-07 (`fonts.rs`): `lfWeight` 600 on the plain family
+("Segoe UI Variable Text") selects the Bold instance (w700); the weight-named family ("Segoe UI Variable Text Semibold",
+names cut at 31 characters: "… Display Semib", "… Small Semibol") gives the real w600. Thai still renders in both:
+only plain names are font-linked to Tahoma, but `DrawTextW`'s Uniscribe fallback covers Thai (at regular weight inside
+Semibold faces). Without Segoe UI Variable: "Segoe UI" / "Segoe UI Semibold". The variable font costs ~0.65 MB private
+RAM (3.9 vs 3.2 MB measured); kept because it is within the 5 MB budget.
 
 ## Spacing
 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32, 36, 40, 48, 56, 64, 72. Page margin 24; text lines at most ~60 characters wide.
@@ -74,21 +77,30 @@ No motion when `SPI_GETCLIENTAREAANIMATION` is off or in a Remote Desktop sessio
 ## Components
 | Component | Spec |
 |---|---|
-| Nav rail, expanded (client ≥ 840 dp) | 220 wide, items 56 tall, full pill indicator secondaryContainer, icon 24 + labelLarge, active icon filled |
-| Nav rail, collapsed (< 840 dp) | 96 wide, indicator 56 x 32 pill, labelMedium under the icon |
-| Button | 40 tall, pill, padding 16, icon 20, labelLarge; pressed corners 8; filled = primary, tonal = secondaryContainer |
-| Row button (XS) | 32 tall, pill, padding 12, outlined (outlineVariant 1 dp) or tonal |
-| Segmented (connected group) | 40 tall, 2 dp gaps, outer corners full, inner 8 (pressed 4), selected = secondaryContainer + check |
-| List row | min 56 (one line) / 72 (two lines); groups: 2 dp gaps, outer 16, inner 4; container surfaceContainer |
+| Nav rail, expanded (client ≥ 840 dp, or no icon font) | 220 wide, items 32-48 tall (fit the window), 4 gap, full pill indicator secondaryContainer sliding on spatial default, icon 24 + labelLarge, active icon filled |
+| Nav rail, collapsed (< 840 dp) | 96 wide, items 40-64 tall, indicator 56 x 32 pill, labelMedium under the icon when items >= 56 |
+| Button | 40 tall, pill, padding 24 (16 before an icon), icon 20, labelLarge; pressed corners spring to 8; filled = primary, tonal = secondaryContainer; consecutive buttons share a row |
+| Row button (XS) | 32 tall, pill, padding 14, tonal (secondaryContainer) |
+| Segmented (connected group) | 40 tall, 2 dp gaps, outer corners full, inner 8 (pressed 4), selected = secondaryContainer + check, others surfaceContainerHighest |
+| List row (Item, StepRow) | min 48 (density -2 for a desktop window), padding 16 x 10; consecutive rows form a group: 2 dp gaps, outer corners 16, inner 4; container surfaceContainer; a row with empty text is just its buttons |
 | Banner | tonal card, corner 16, icon 24 + bodyMedium |
 | Text field | outlined, corner 4, 1 dp outline, 3 dp primary when focused, bodyLarge |
 | Progress | 4 dp track + 4 dp gap + 4 dp stop dot; wavy (amplitude 3, wavelength 40) while running without a percentage |
 | Tiles | plate corner 23 % of the icon, state layers, ≤ 2 dp spring lift on hover |
-| Menu | surfaceContainer, corner 4, items 48 tall, labelLarge |
+| Menu | owner-drawn items 44 tall on surfaceContainer, labelLarge, hover layer (square system menu frame) |
 | Scrollbar | 4 dp thumb, outline color, fades in while scrolling and 1 s after |
+
+## Layout and performance
+- Window background (caption tinted to match) = surfaceContainer; content pane = surface, corner 24, 8 dp from the right
+  and bottom edges; page margin 24, top 20; content max 1000 dp wide.
+- Measured 2026-12-07 (release, 920 x 600): first paint 44-47 ms (budget 60), private 3.9-4.2 MB (budget 5),
+  debug frame 2.6 ms median at 100 %. An antialiased GDI+ fill of the whole window cost 1-5 ms per frame: big
+  rectangles use GDI, rounded panels `fill_panel`.
 
 ## Icons
 Material Symbols Rounded subset (`crates/ui/assets/`), outlined (FILL 0) and filled (FILL 1), wght 400, opsz 24.
-Add one: put the name in `tools/icons/icons.txt`, re-run `tools/icons/subset.py`, add the variant to `Icon`.
+Add one: put the name in `tools/icons/icons.txt`, re-run `tools/icons/subset.py` (venv with fonttools; source font and
+hash in `crates/ui/assets/README.md`), add the variant it prints to `Icon`. Icon fonts use grayscale antialiasing
+(ClearType put colour fringes on the glyphs).
 
 Last verified: 2026-12-07

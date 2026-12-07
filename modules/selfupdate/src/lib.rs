@@ -160,6 +160,7 @@ impl UpdatePage {
                     },
                     primary: true,
                     enabled: idle,
+                    icon: Some(apphub_ui::Icon::Download),
                 });
             }
         }
@@ -168,6 +169,7 @@ impl UpdatePage {
             label: "Check for updates".into(),
             primary: false,
             enabled: idle,
+            icon: Some(apphub_ui::Icon::Refresh),
         });
         if self.admin {
             v.push(Node::Button {
@@ -175,6 +177,7 @@ impl UpdatePage {
                 label: "Update from folder...".into(),
                 primary: false,
                 enabled: idle,
+                icon: Some(apphub_ui::Icon::FolderOpen),
             });
             v.push(Node::Muted(
                 "Update from folder: a folder with AppHub.exe, AppHub.manifest.json and AppHub.manifest.sig from an \

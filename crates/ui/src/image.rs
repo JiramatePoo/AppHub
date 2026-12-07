@@ -4,7 +4,7 @@
 //! Composition follows the old picker: an opaque square source covers the whole rounded tile (centre crop); a source
 //! with transparent corners sits inset on a plain plate so its own shape is never cut off.
 
-use crate::theme::Theme;
+use crate::tokens::ICON_CORNER_FRAC;
 use std::ptr::null_mut;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Graphics::GdiPlus::*;
@@ -18,6 +18,9 @@ pub const TILE_PX: i32 = 128;
 pub struct TileImage {
     pub size: i32,
     pub pixels: Vec<u32>,
+    /// Transparent-cornered icon: the window draws a plate in the theme color behind it (never baked in, so a theme
+    /// change needs no re-compose).
+    pub plate: bool,
 }
 
 /// Straight-alpha ARGB source pixels.
@@ -178,6 +181,7 @@ fn is_opaque(s: &Source) -> bool {
 fn compose(s: &Source) -> Option<TileImage> {
     let size = TILE_PX;
     let mut out = vec![0u32; (size * size) as usize];
+    let plate = !is_opaque(s);
     // SAFETY: both GDI+ bitmaps wrap Vec buffers that outlive them; all objects disposed before returning.
     unsafe {
         let mut src_bmp: *mut GpBitmap = null_mut();
@@ -206,9 +210,9 @@ fn compose(s: &Source) -> Option<TileImage> {
         GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
         GdipSetInterpolationMode(g, InterpolationModeHighQualityBicubic);
         GdipSetPixelOffsetMode(g, PixelOffsetModeHighQuality);
-        let r = size as f32 * 0.23;
+        let r = size as f32 * ICON_CORNER_FRAC;
         let path = round_path(0.0, 0.0, size as f32, size as f32, r);
-        if is_opaque(s) {
+        if !plate {
             // Cover: centre square of the source, scaled, clipped to the rounded shape (anti-aliased via a texture fill).
             let side = s.w.min(s.h);
             let mut scaled_px = vec![0u32; (size * size) as usize];
@@ -249,10 +253,6 @@ fn compose(s: &Source) -> Option<TileImage> {
             GdipDisposeImage(scaled as *mut GpImage);
             drop(scaled_px);
         } else {
-            let mut plate: *mut GpSolidFill = null_mut();
-            GdipCreateSolidFill(Theme::PLATE_ARGB, &mut plate);
-            GdipFillPath(g, plate as *mut GpBrush, path);
-            GdipDeleteBrush(plate as *mut GpBrush);
             let inset = (size as f32 * 0.16) as i32;
             let bx = size - 2 * inset;
             let k = (bx as f32 / s.w as f32).min(bx as f32 / s.h as f32);
@@ -271,7 +271,11 @@ fn compose(s: &Source) -> Option<TileImage> {
         GdipDisposeImage(dst as *mut GpImage);
         GdipDisposeImage(src_bmp as *mut GpImage);
     }
-    Some(TileImage { size, pixels: out })
+    Some(TileImage {
+        size,
+        pixels: out,
+        plate,
+    })
 }
 
 pub(crate) fn round_path(x: f32, y: f32, w: f32, h: f32, r: f32) -> *mut GpPath {

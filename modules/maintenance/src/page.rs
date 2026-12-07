@@ -606,6 +606,7 @@ impl Page {
                 label: "Restart now".into(),
                 primary: true,
                 enabled: true,
+                icon: Some(apphub_ui::Icon::Refresh),
             });
         }
     }
@@ -627,6 +628,7 @@ impl Page {
                 label: "Stop".into(),
                 primary: false,
                 enabled: self.cancel.is_some(),
+                icon: Some(apphub_ui::Icon::Close),
             });
         } else {
             v.push(Node::Button {
@@ -634,18 +636,21 @@ impl Page {
                 label: "Run due steps".into(),
                 primary: true,
                 enabled: true,
+                icon: Some(apphub_ui::Icon::PlayArrow),
             });
             v.push(Node::Button {
                 id: ACT_RUN_ALL,
                 label: "Run everything now".into(),
                 primary: false,
                 enabled: true,
+                icon: None,
             });
             v.push(Node::Button {
                 id: ACT_DRY,
                 label: "Dry run (change nothing)".into(),
                 primary: false,
                 enabled: true,
+                icon: None,
             });
         }
         v.push(Node::Header {
@@ -682,6 +687,7 @@ impl Page {
                 },
                 primary: false,
                 enabled: self.phase != Phase::Running,
+                icon: Some(apphub_ui::Icon::Schedule),
             });
         }
         if self.show_settings {
@@ -747,6 +753,7 @@ impl Page {
             label: "Reset settings to defaults".into(),
             primary: false,
             enabled: idle,
+            icon: None,
         });
     }
 

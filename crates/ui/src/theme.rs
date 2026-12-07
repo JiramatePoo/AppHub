@@ -1,42 +1,52 @@
-//! Colors (GDI COLORREF is 0x00BBGGRR; GDI+ ARGB is 0xAARRGGBB). The app stays dark under a light system theme.
+//! Runtime theme: the color scheme for the current Windows look (ADR 0010). Rebuilt when the look changes.
 
-/// Dark theme colors.
-#[derive(Debug, Clone, Copy)]
-pub struct Theme;
+use crate::color::{self, Argb, Scheme};
+use crate::system::{self, Look};
+use crate::tokens;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Theme {
+    pub s: Scheme,
+    /// High contrast: system colors, no translucent layers, outlines on containers, focus always shown.
+    pub hc: bool,
+    pub reduce_motion: bool,
+    gray: Argb,
+}
 
 impl Theme {
-    pub const BG: u32 = 0x0020_1C1C;
-    pub const NAV_BG: u32 = 0x0017_1414;
-    pub const TEXT: u32 = 0x00EE_EEEE;
-    pub const MUTED: u32 = 0x00A0_9A9A;
-    pub const ACCENT: u32 = 0x00F0_B070;
-    pub const TITLE: u32 = 0x00FF_FFFF;
-    // GDI+ ARGB.
-    pub const PANEL_ARGB: u32 = 0xFF33_2D2D;
-    pub const BUTTON_ARGB: u32 = 0xFF3A_3A42;
-    pub const BUTTON_HOVER_ARGB: u32 = 0xFF4A_4A55;
-    pub const PRIMARY_ARGB: u32 = 0xFF2F_6FB5;
-    pub const PRIMARY_HOVER_ARGB: u32 = 0xFF3B_80C8;
-    pub const NAV_SEL_ARGB: u32 = 0xFF2D_2D36;
-    pub const FOCUS_ARGB: u32 = 0xFF70_B0F0;
-    pub const INFO_ARGB: u32 = 0xFF23_3A55;
-    pub const WARN_ARGB: u32 = 0xFF55_4523;
-    pub const ERROR_ARGB: u32 = 0xFF55_2323;
-    pub const OK_ARGB: u32 = 0xFF23_4A2E;
-    pub const DISABLED_TEXT: u32 = 0x0070_6A6A;
-    pub const MENU_BG: u32 = 0x0030_2B2B;
-    pub const MENU_HOT: u32 = 0x0055_4A3A;
-    // Tiles (old picker colors).
-    pub const PLATE_ARGB: u32 = 0xFF3E_3E42;
-    pub const TILE_SEL_ARGB: u32 = 0xFF3A_5880;
-    pub const TILE_HOVER_ARGB: u32 = 0xFF30_3030;
-    pub const SCROLL_ARGB: u32 = 0xFF6E_6E6E;
-    pub const BAR_BG_ARGB: u32 = 0xFF3A_3A42;
-    pub const EDIT_BG: u32 = 0x0033_2B2B;
-    pub const EDIT_BG_ARGB: u32 = 0xFF2B_2B33;
-    // Status colors (COLORREF), from the old maintenance window.
-    pub const OK: u32 = 0x0078_C86E;
-    pub const WARN: u32 = 0x005A_BEE6;
-    pub const ERR: u32 = 0x0064_6EEB;
-    pub const RUN: u32 = 0x00D2_8C56;
+    pub fn new(look: &Look) -> Theme {
+        Theme {
+            s: look.scheme(),
+            hc: look.high_contrast,
+            reduce_motion: look.reduce_motion,
+            gray: if look.high_contrast { system::gray_text() } else { 0 },
+        }
+    }
+
+    /// Disabled content drawn over `container` (38 %; GDI text has no alpha, so it is blended).
+    pub fn disabled(&self, container: Argb) -> Argb {
+        if self.hc {
+            self.gray
+        } else {
+            color::blend(container, self.s.on_surface, tokens::DISABLED_CONTENT)
+        }
+    }
+
+    /// Disabled container (12 % of onSurface over the page).
+    pub fn disabled_container(&self, page: Argb) -> Argb {
+        if self.hc {
+            page
+        } else {
+            color::blend(page, self.s.on_surface, tokens::DISABLED_CONTAINER)
+        }
+    }
+
+    /// A state layer: `content` over `container` at `amount` (0..1 of the full state opacity already applied).
+    pub fn layer(&self, container: Argb, content: Argb, amount: f32) -> Argb {
+        if self.hc || amount <= 0.0 {
+            container
+        } else {
+            color::blend(container, content, amount)
+        }
+    }
 }

@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["app", "crates/*", "modules/*", "tools/*"]
+# Python tooling, not a crate.
+exclude = ["tools/icons"]
 
 [workspace.package]
 version = "0.1.0"

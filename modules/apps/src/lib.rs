@@ -419,17 +419,21 @@ impl AppsPage {
         if let Some((k, m)) = &self.message {
             v.push(Node::Banner(*k, m.clone()));
         }
-        let tab =
-            |id: u32, label: &str, on: bool| (id, if on { format!("• {label}") } else { label.to_string() }, true);
-        v.push(Node::Item {
-            text: self.busy.map(|b| format!("{b}...")).unwrap_or_default(),
-            muted: true,
-            buttons: vec![
-                tab(TAB_SEARCH, "Search", self.tab == Tab::Search),
-                tab(TAB_INSTALLED, "Installed", self.tab == Tab::Installed),
-                tab(TAB_SETS, "App sets", self.tab == Tab::Sets),
+        v.push(Node::Segmented {
+            items: vec![
+                (TAB_SEARCH, "Search".into()),
+                (TAB_INSTALLED, "Installed".into()),
+                (TAB_SETS, "App sets".into()),
             ],
+            selected: match self.tab {
+                Tab::Search => TAB_SEARCH,
+                Tab::Installed => TAB_INSTALLED,
+                Tab::Sets => TAB_SETS,
+            },
         });
+        if let Some(b) = self.busy {
+            v.push(Node::Muted(format!("{b}...")));
+        }
         let idle = self.busy.is_none() && !self.running;
         let item = |text: String, buttons: Vec<(u32, String, bool)>| Node::Item {
             text,

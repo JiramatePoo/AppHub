@@ -27,6 +27,25 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
 - COM from window callbacks: call through `tasks::on_mta` (short MTA thread + join). An STA call can pump messages
   and re-enter the window procedure while its state is borrowed. Never call COM while painting.
 
+## Drawing and fonts (Material restyle, 2026-12-07)
+- **A GDI+ `Graphics` made from an HDC restores that DC's state when deleted.** A clip set with `IntersectClipRect` and
+  cleared with `SelectClipRgn(hdc, NULL)` *before* the Graphics was dropped came back on the drop; the next frame's
+  first fill was clipped to the content pane and the nav rail never repainted (the indicator looked "stuck"). Set the DC
+  clip after creating the Graphics and clear it after dropping it.
+- An antialiased GDI+ fill of the whole client area costs 1-5 ms per frame (release): fill big rectangles with GDI
+  `FillRect`; rounded panels with `gfx::fill_panel` (GDI rect + four AA quarter circles).
+- f64 `powf/exp/ln/atan2/sin/cos` link the static CRT's math with its tables: ~45 KB of exe (seen in a `/MAP`
+  build). `crates/ui/src/math.rs` replaces them. Find size growth with `cargo rustc --release -p apphub --bin AppHub --
+  -C link-arg=/MAP:<file>` (a `RUSTFLAGS` `/MAP` breaks build scripts).
+- Segoe UI Variable in GDI: `lfWeight` 600 on "Segoe UI Variable Text" picks the Bold instance (w700); use the
+  weight-named family "Segoe UI Variable Text Semibold" (names are cut at 31 characters). Only the plain family names
+  are font-linked to Tahoma, but `DrawTextW` still renders Thai in the weight-named faces (Uniscribe fallback, regular
+  weight). The variable font costs ~0.65 MB private RAM.
+- `AddFontMemResourceEx`: windows-sys declares the font-count out parameter `*const u32`; pass
+  `(&mut n as *mut u32).cast_const()` and check `n == 1`. Large icon glyphs need `ANTIALIASED_QUALITY` (ClearType
+  shows colour fringes).
+- Screenshots: `tools/ui-shots.ps1` (PrintWindow per nav page, debug env overrides for look/DPI).
+
 ## Build
 - Static CRT through `.cargo/config.toml` (`+crt-static`): needed so the exe runs without the VC++ redistributable.
 - `opt-level` "z" and "s" give the same exe size for the tile window; "s" is used (marginally faster).

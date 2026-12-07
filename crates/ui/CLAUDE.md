@@ -1,29 +1,33 @@
-# crates/ui: widget kit (GDI + GDI+)
+# crates/ui: widget kit (GDI + GDI+), Material 3 Expressive look
 
-ADR 0002. One top-level window per mode; the app describes its page as `Vec<Node>` and gets callbacks through `App`.
+ADR 0002 (drawing), ADR 0010 (design system). Design reference with every token and component spec:
+`docs/claude/ui-design.md`; gotchas: `docs/claude/rust-win32.md`. One top-level window per mode; the app describes its page
+as `Vec<Node>` and gets callbacks through `App`.
 
 ## Files
-- `window.rs`: `run(app, RunOptions)`, message loop, layout + painting of `Node`s (incl. `Tiles` grids and `Header`),
-  hit-testing, keyboard focus (Tab/Shift+Tab, Enter/Space, arrows/Home/End in grids via `grid_move`, Up/Down in the nav,
-  menu key / Shift+F10, Esc closes), owner-drawn dark context menu, mouse wheel scroll + thin scroll indicator,
-  `Waker` (worker threads → `App::wake`), DPI changes, WM_COPYDATA forwarding, `--measure` footprint output,
-  `APPHUB_TEST_DPI` (debug builds only).
-- `image.rs`: `TileImage` (premultiplied BGRA, `Send`), `tile_from_file` / `tile_from_exe` (worker-safe), composition
-  rules (opaque = cover, transparent corners = inset on a plate), `start_gdiplus` for tools/tests.
-- `gfx.rs`: GDI+ startup guard, rounded rectangle fill/stroke.
-- `theme.rs`: colors (GDI COLORREF = 0x00BBGGRR, GDI+ = 0xAARRGGBB).
+- `window.rs`: `run(app, RunOptions)`, `State`, message loop, mouse/keyboard focus (Tab, Enter/Space, grid arrows, nav
+  Up/Down, menu key, Esc closes), owner-drawn context menu, theme-change messages (debounced into `WM_LOOK`, also re-read
+  on `WM_ACTIVATE`), animation clock (timer 2 at 16 ms, runs only while something moves), kept back buffer, `--measure`,
+  `APPHUB_TEST_DPI` / `APPHUB_FRAME_STATS` (debug only).
+- `paint.rs`: layout + painting per frame: nav rail (expanded >= 840 dp, else collapsed), rounded content pane, every
+  `Node` component, state layers, focus rings, wavy progress, scrollbar.
+- `color.rs`: HCT port of material-color-utilities (tested against its reference values) and `Scheme` (2025 TonalSpot).
+- `math.rs`: own `ln/exp/pow/sin_cos/atan2` (the CRT versions cost ~45 KB of exe).
+- `system.rs`: `Look` (light/dark DWORD, DWM accent, high contrast, animations, Remote Desktop), caption tint,
+  `APPHUB_TEST_LOOK/ACCENT/MOTION` (debug only). `theme.rs`: runtime `Theme` + disabled/state-layer blends.
+- `tokens.rs`: shapes, spacing, type roles, springs, component sizes. `motion.rs`: `Spring`, `Anim<Key>`.
+- `fonts.rs`: type-scale fonts (Segoe UI Variable, fallback Segoe UI) + icon fonts. `icons.rs`: `Icon` code points,
+  embedded Material Symbols subsets (`assets/`, regenerate with `tools/icons/subset.py`).
+- `image.rs`: `TileImage` composed on workers (plate NOT baked in: `plate` flag, drawn at paint time). `gfx.rs`: GDI+
+  rounded shapes per corner, `fill_panel` (GDI rect + AA corners), polylines, GDI `fill_rect`.
 
 ## Invariants
-- Text always through `DrawTextW` (Uniscribe shaping: Thai correct). Font "Segoe UI" (Thai via font linking).
-- Pages are rebuilt after every callback; callbacks must be quick (long work goes to worker threads, from Step 4).
-- `State` lives in `GWLP_USERDATA`, freed in `WM_NCDESTROY`.
-- Sizes are in 96-DPI pixels, scaled with `sc()`.
-- `Node::TextBox` (child EDIT, dark via WM_CTLCOLOREDIT, subclassed so Enter → `App::action(id)`, changes →
-  `App::text_changed`; boxes not on the current page are hidden, not destroyed).
-- `Node::Item` (list row: wrapped text + small right-aligned buttons; use it for lists, not one `Button` per line).
-- `Node::StepRow` (state mark, title, detail, progress bar), `Ctx::flash` (taskbar, no focus), `Ctx::confirm` (Yes/No).
-- `App::can_close` is asked on close button, Alt+F4 and Esc (Esc posts WM_CLOSE): pages with work in progress say no.
-- Text helpers return early on empty strings (an empty Vec's pointer crashed DrawTextW; `docs/claude/rust-win32.md`).
-- GDI+ is started once and never shut down (workers may still be decoding). Screenshot tests: `docs/claude/launcher.md`.
+- Text always through `DrawTextW` (Thai shaping); helpers return early on empty strings (empty Vec pointer crashed).
+- Colors only from `Theme`/`Scheme` roles; never hard-coded. High contrast: system colors, no translucent layers.
+- No per-frame GDI object without its delete; big areas via GDI fills, not antialiased GDI+ fills (ms per frame).
+- A GDI+ `Graphics` restores the DC state on delete: set/clear DC clips around its lifetime (see `paint::paint`).
+- Page content is cached (`State::nodes`); `dirty` is set after every app callback / text change.
+- Animated values are dp or 0..1, never pixels; reduced motion = `Anim::to(.., instant)`.
+- Sizes are 96-DPI dp scaled with `sc()`. `State` lives in `GWLP_USERDATA`, freed in `WM_NCDESTROY`.
 
 Last verified: 2026-12-07

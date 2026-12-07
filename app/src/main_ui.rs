@@ -154,6 +154,7 @@ impl MainUi {
                 label: "Remove".into(),
                 primary: false,
                 enabled: true,
+                icon: Some(apphub_ui::Icon::Delete),
             });
         }
         v.push(Node::Button {
@@ -161,6 +162,7 @@ impl MainUi {
             label: "Add folder…".into(),
             primary: false,
             enabled: true,
+            icon: Some(apphub_ui::Icon::Add),
         });
         for p in &self.settings.problems {
             v.push(Node::Banner(BannerKind::Warn, format!("Settings file: {p}")));
@@ -190,6 +192,7 @@ impl MainUi {
             label: "Install / repair…".into(),
             primary: false,
             enabled: true,
+            icon: Some(apphub_ui::Icon::Build),
         });
         v.push(Node::Header {
             text: "Updates for App Hub".into(),
@@ -209,6 +212,22 @@ impl App for MainUi {
 
     fn nav(&self) -> Vec<String> {
         NAV.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn nav_icon(&self, index: usize) -> Option<apphub_ui::Icon> {
+        use apphub_ui::Icon;
+        [
+            Icon::Home,
+            Icon::Terminal,
+            Icon::Build,
+            Icon::SystemUpdate,
+            Icon::Apps,
+            Icon::RocketLaunch,
+            Icon::HardDrive,
+            Icon::Settings,
+        ]
+        .get(index)
+        .copied()
     }
 
     fn selected(&self) -> usize {
@@ -267,6 +286,7 @@ impl App for MainUi {
                 label: format!("Open {} (admin)", page.title()),
                 primary: page != Page::Apps,
                 enabled: true,
+                icon: Some(apphub_ui::Icon::OpenInNew),
             });
             match page {
                 Page::Updates => v.extend(self.updates.nodes()),

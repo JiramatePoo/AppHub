@@ -1,0 +1,28 @@
+# Material Symbols Rounded names embedded in App Hub (one per line). Order = `Icon` enum order in
+# crates/ui/src/icons.rs. After a change run: python -I tools/icons/subset.py <MaterialSymbolsRounded variable TTF>
+home
+terminal
+build
+system_update
+apps
+rocket_launch
+hard_drive
+settings
+info
+check_circle
+warning
+error
+schedule
+play_arrow
+remove
+refresh
+check
+close
+delete
+folder_open
+search
+download
+more_vert
+open_in_new
+add
+update

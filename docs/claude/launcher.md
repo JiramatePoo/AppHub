@@ -16,7 +16,7 @@
 
 ## Testing the UI
 - Never screenshot with `CopyFromScreen`: the window may be covered and the capture then shows the user's screen.
-  Use `PrintWindow(hwnd, hdc, 2)` (renders only that window).
+  Use `PrintWindow(hwnd, hdc, 2)` (renders only that window); `tools/ui-shots.ps1` does this for every nav page.
 - Debug builds honour `APPHUB_TEST_DPI=144` to lay out as at 150 % without changing system scaling.
 
 Last verified: 2026-12-07

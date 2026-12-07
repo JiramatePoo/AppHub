@@ -3,7 +3,7 @@
 Docs/PLAN.md C5.4. Safe Rust only. `AppsPage` with the queue in both windows (user window = default; ADR 0009).
 
 ## Files
-- `lib.rs`: tabs Search | Installed | App sets; worker jobs (search, `winget list`, versions, export, queue run);
+- `lib.rs`: tabs Search | Installed | App sets (`Node::Segmented`); worker jobs (search, `winget list`, versions, export, queue run);
   queue of `Action` (Install, Uninstall, Rollback = restore point + uninstall + install old version + blocking pin,
   Pin), one item at a time, per-item result, retry, pause when an installer needs a restart first; dedupe by action+id.
 - `sets.rs`: app set = winget export JSON + top-level `AppHub` key (`FormatVersion`, `Pins`); validated reader

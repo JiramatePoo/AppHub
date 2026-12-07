@@ -148,6 +148,12 @@ References like (C5.2) point to Part C.
   | Step | Exe (B) |
   |---|---|
   | Baseline | 967,168 |
+  | First full build (tokens, HCT color, icons, motion, components) | 1,055,232 (over the gate) |
+  | Own math instead of CRT pow/exp/log/trig (-38 KB) | 1,017,344 |
+
+  After: first paint 44-47 ms, private 3.9-4.2 MB (Segoe UI Variable +0.65 MB), GDI 40 / USER 18-21 flat over 300 page
+  switches, debug frame 2.6 ms median. Light/dark/high contrast/grey accent/150 % checked by screenshot (`tools/ui-shots.ps1`).
+  Not done: rounded corners on the owner-drawn context menu (system menu frame stays square).
 
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).

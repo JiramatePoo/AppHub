@@ -89,10 +89,12 @@ impl HomePage {
             muted: false,
             buttons,
         };
-        v.push(Node::Item {
-            text: String::new(),
-            muted: true,
-            buttons: vec![(REFRESH, "Refresh".into(), true)],
+        v.push(Node::Button {
+            id: REFRESH,
+            label: "Refresh".into(),
+            primary: false,
+            enabled: true,
+            icon: Some(apphub_ui::Icon::Refresh),
         });
 
         let reasons = power::pending_reasons();

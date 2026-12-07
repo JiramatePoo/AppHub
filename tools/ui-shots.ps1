@@ -1,0 +1,60 @@
+param(
+    [Parameter(Mandatory)] [string]$Exe,
+    [Parameter(Mandatory)] [string]$OutDir,
+    [string]$Tag = "",
+    [int]$Pages = 8,
+    # Page left selected at the end (the user window remembers its last page).
+    [int]$RestorePage = 1,
+    # Debug builds read APPHUB_TEST_LOOK=light|dark|hc, APPHUB_TEST_ACCENT=RRGGBB, APPHUB_TEST_MOTION=off,
+    # APPHUB_TEST_DPI=144, APPHUB_FRAME_STATS=<file>.
+    [hashtable]$EnvVars = @{},
+    # Nav rail geometry in dp (first item centre, item pitch): expanded rail, 8 items at 920 x 600.
+    [int]$NavTop = 40,
+    [int]$NavStep = 52
+)
+# Captures every nav page of the user window with PrintWindow (PW_RENDERFULLCONTENT), never CopyFromScreen (that would
+# capture whatever window is in front). Clicks are posted messages, so the real mouse is not moved.
+# Example: powershell -File tools/ui-shots.ps1 -Exe target\debug\AppHub.exe -OutDir $env:TEMP\shots -EnvVars @{APPHUB_TEST_LOOK='light'}
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+Add-Type -Namespace Shot -Name W -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+[DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+[StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+'@
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+foreach ($k in $EnvVars.Keys) { Set-Item "env:$k" $EnvVars[$k] }
+$p = Start-Process $Exe -PassThru
+try {
+    $h = [IntPtr]::Zero
+    for ($i = 0; $i -lt 50 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh(); $h = $p.MainWindowHandle }
+    if ($h -eq [IntPtr]::Zero) { throw "window not found (another instance running?)" }
+    Start-Sleep -Milliseconds 700
+    $dpi = [Shot.W]::GetDpiForWindow($h); if ($dpi -eq 0) { $dpi = 96 }
+    function Save-Shot([string]$name) {
+        $r = New-Object Shot.W+RECT; [void][Shot.W]::GetWindowRect($h, [ref]$r)
+        $bmp = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
+        $g = [System.Drawing.Graphics]::FromImage($bmp); $hdc = $g.GetHdc()
+        [void][Shot.W]::PrintWindow($h, $hdc, 2); $g.ReleaseHdc($hdc); $g.Dispose()
+        $bmp.Save((Join-Path $OutDir "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    }
+    function Click-Nav([int]$i) {
+        $x = [int](60 * $dpi / 96)
+        $y = [int](($NavTop + $i * $NavStep) * $dpi / 96)
+        $l = [IntPtr](($y -shl 16) -bor $x)
+        [void][Shot.W]::PostMessageW($h, 0x0200, [IntPtr]0, $l)
+        [void][Shot.W]::PostMessageW($h, 0x0201, [IntPtr]1, $l)
+        [void][Shot.W]::PostMessageW($h, 0x0202, [IntPtr]0, $l)
+    }
+    for ($i = 0; $i -lt $Pages; $i++) {
+        Click-Nav $i; Start-Sleep -Milliseconds 900
+        Save-Shot ("p{0}{1}" -f $i, $Tag)
+    }
+    Click-Nav $RestorePage; Start-Sleep -Milliseconds 400
+}
+finally {
+    if (-not $p.HasExited) { [void]$p.CloseMainWindow(); if (-not $p.WaitForExit(3000)) { $p.Kill() } }
+    foreach ($k in $EnvVars.Keys) { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+}
