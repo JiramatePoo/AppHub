@@ -129,7 +129,74 @@ pub fn delete_tree(root: Root, key: &str) -> Result<()> {
     }
 }
 
-/// True when the key exists.
+/// Every string value (REG_SZ / REG_MULTI_SZ parts) of a key; `None` when the key cannot be opened (access denied).
+pub fn multi_string_values(root: Root, key: &str) -> Option<Vec<String>> {
+    let k = wz(key);
+    let mut out = Vec::new();
+    // SAFETY: key handle closed below; buffers sized per call.
+    unsafe {
+        let mut h: HKEY = null_mut();
+        if RegOpenKeyExW(root.hkey(), k.as_ptr(), 0, KEY_READ | KEY_WOW64_64KEY, &mut h) != ERROR_SUCCESS {
+            return None;
+        }
+        let mut i = 0u32;
+        loop {
+            let mut name = vec![0u16; 512];
+            let mut name_len = name.len() as u32;
+            let mut ty = 0u32;
+            let mut data = vec![0u8; 8192];
+            let mut data_len = data.len() as u32;
+            let rc = RegEnumValueW(
+                h,
+                i,
+                name.as_mut_ptr(),
+                &mut name_len,
+                null_mut(),
+                &mut ty,
+                data.as_mut_ptr(),
+                &mut data_len,
+            );
+            if rc == windows_sys::Win32::Foundation::ERROR_NO_MORE_ITEMS {
+                break;
+            }
+            if rc != ERROR_SUCCESS {
+                // Access denied or a value too large: the answer is unknown, never "no values".
+                RegCloseKey(h);
+                return None;
+            }
+            if ty == REG_SZ || ty == REG_MULTI_SZ || ty == REG_EXPAND_SZ {
+                let w: Vec<u16> = data[..data_len as usize]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_le_bytes(*c))
+                    .collect();
+                for part in w.split(|&c| c == 0).filter(|p| !p.is_empty()) {
+                    out.push(String::from_utf16_lossy(part));
+                }
+            }
+            i += 1;
+        }
+        RegCloseKey(h);
+    }
+    Some(out)
+}
+
+/// True only when the key definitely does not exist (access denied is NOT missing).
+pub fn key_missing(root: Root, key: &str) -> bool {
+    let k = wz(key);
+    // SAFETY: NUL-terminated string; handle closed when opened.
+    unsafe {
+        let mut h: HKEY = null_mut();
+        let rc = RegOpenKeyExW(root.hkey(), k.as_ptr(), 0, KEY_READ | KEY_WOW64_64KEY, &mut h);
+        if rc == ERROR_SUCCESS {
+            RegCloseKey(h);
+        }
+        rc == ERROR_FILE_NOT_FOUND
+    }
+}
+
+/// True when the key exists and can be opened for reading.
 pub fn key_exists(root: Root, key: &str) -> bool {
     let k = wz(key);
     // SAFETY: NUL-terminated string; handle closed below.

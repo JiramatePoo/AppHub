@@ -1,10 +1,16 @@
 [package]
 name = "apphub-maintenance"
-description = "Maintenance steps, one file per step (Step 6)."
+description = "Maintenance steps, one file per step: restore point, drive health, crashes, volume, Windows Update, Store, winget, Defender, cleanup, Delivery Optimization cache, DISM."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[dependencies]
+apphub-core.workspace = true
+apphub-engine.workspace = true
+apphub-win.workspace = true
+apphub-winget.workspace = true
 
 [lints]
 workspace = true

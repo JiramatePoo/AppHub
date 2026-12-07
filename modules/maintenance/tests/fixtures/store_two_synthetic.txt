@@ -1,0 +1,8 @@
+Checking for updates…
+┌────────────────────────────────────────────────────────────┐
+│ Name            │ Publisher       │ Version      │ Date       │
+│ Netflix         │ Netflix, Inc.   │ 7.1.2.0      │ 2026-12-01 │
+│ ไลน์ (LINE)     │ LINE Corp       │ 9.3.0.0      │ 2026-12-02 │
+└────────────────────────────────────────────────────────────┘
+2 updates can be installed together.
+Do you want to install the updates? [y/n]

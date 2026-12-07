@@ -1,0 +1,141 @@
+//! App updates through winget: list (pinned apps excluded by winget itself), then one exact upgrade per row with its
+//! source and version; App Installer last (updating winget can end the run); cut-off ids and excluded apps skipped.
+//! Never killed. Outcomes from the verified exit code list.
+
+use apphub_engine::{Lock, Needs, Step, StepCtx, StepResult};
+use apphub_winget::{Outcome, args, classify, codes::mentions_restart, rows, run};
+use std::time::Duration;
+
+pub struct WingetApps {
+    pub excluded: Vec<String>,
+}
+
+impl Step for WingetApps {
+    fn id(&self) -> &'static str {
+        "winget"
+    }
+    fn title(&self) -> String {
+        "App updates (winget)".into()
+    }
+    fn needs(&self) -> Needs {
+        Needs {
+            admin: true,
+            network: true,
+        }
+    }
+    fn locks(&self) -> &[Lock] {
+        &[Lock::AppPackages, Lock::MsiInstall]
+    }
+    fn after(&self) -> &[&'static str] {
+        &["restore_point"]
+    }
+    fn killable(&self) -> bool {
+        false
+    }
+    fn run(&self, ctx: &StepCtx) -> StepResult {
+        let Ok(wg) = run::winget() else {
+            return StepResult::failed("winget not found (install App Installer from the Microsoft Store).");
+        };
+        ctx.progress(None, "Checking app updates...");
+        let listed = match run::run(&wg, &args::upgrade_list(), Duration::from_secs(10 * 60), true, &|| {
+            ctx.cancelled()
+        }) {
+            Ok(o) => o,
+            Err(e) => return StepResult::failed(format!("could not run winget ({e:?})")),
+        };
+        let list = rows::parse_upgrade(&listed.text);
+        if list.rows.is_empty() {
+            // No rows because the listing failed (offline, source error) is not "up to date".
+            if listed.code != 0 && classify(listed.code) != Outcome::NoMatch {
+                return StepResult::warn(format!("Could not check for app updates (winget: {}).", list.last_line));
+            }
+            let pins = if list.pinned > 0 {
+                format!(" {} pinned app(s) not checked.", list.pinned)
+            } else {
+                String::new()
+            };
+            return StepResult::ok(format!("All apps up to date.{pins}"));
+        }
+        let mut queue: Vec<&rows::UpgradeRow> = list
+            .rows
+            .iter()
+            .filter(|r| !self.excluded.iter().any(|x| x.eq_ignore_ascii_case(&r.id)))
+            .collect();
+        queue.sort_by_key(|r| r.id == "Microsoft.AppInstaller");
+        let excluded = list.rows.len() - queue.len();
+        if ctx.dry_run() {
+            let names: Vec<String> = queue
+                .iter()
+                .map(|r| format!("{} {} -> {}", r.name, r.version, r.available))
+                .collect();
+            return StepResult::ok(format!("Would update: {}.", names.join("; ")));
+        }
+        let n = queue.len();
+        let (mut ok, mut fails, mut changes, mut restart) = (0, Vec::new(), Vec::new(), None);
+        for (i, r) in queue.iter().enumerate() {
+            if ctx.cancelled() {
+                fails.push(format!("{}: skipped (stopped)", r.name));
+                continue;
+            }
+            ctx.progress(
+                Some((i * 100 / n.max(1)) as u8),
+                format!("{} ({} of {n})", r.name, i + 1),
+            );
+            let Ok(a) = args::upgrade_one(r) else {
+                fails.push(format!("{}: id cut off or unusual, update it by hand", r.name));
+                continue;
+            };
+            let out = match run::run(&wg, &a, Duration::from_secs(60 * 60), false, &|| false) {
+                Ok(o) => o,
+                Err(e) => {
+                    fails.push(format!("{}: {e:?}", r.name));
+                    continue;
+                }
+            };
+            match classify(out.code) {
+                Outcome::Ok if mentions_restart(&out.text) => {
+                    ok += 1;
+                    restart = Some(format!("winget: {} needs a restart to finish", r.name));
+                    changes.push(format!("{} {} -> {}", r.name, r.version, r.available));
+                }
+                Outcome::Ok => {
+                    ok += 1;
+                    changes.push(format!("{} {} -> {}", r.name, r.version, r.available));
+                }
+                Outcome::OkRestart => {
+                    ok += 1;
+                    restart = Some(format!("winget: {} needs a restart to finish", r.name));
+                    changes.push(format!("{} {} -> {}", r.name, r.version, r.available));
+                }
+                Outcome::AlreadyCurrent | Outcome::Pinned => ok += 1,
+                Outcome::RestartFirst => {
+                    restart = Some(format!("winget: restart, then update {} again", r.name));
+                    fails.push(format!("{}: restart, then run again", r.name));
+                }
+                Outcome::InUse => fails.push(format!("{}: in use, close it and run again", r.name)),
+                Outcome::VersionGone => fails.push(format!("{}: version no longer offered, check again", r.name)),
+                Outcome::HashMismatch => fails.push(format!("{}: installer hash mismatch (not installed)", r.name)),
+                _ => fails.push(format!(
+                    "{}: {} ({})",
+                    r.name,
+                    out.text.lines().last().unwrap_or("no output").trim(),
+                    crate::util::hex(out.code)
+                )),
+            }
+        }
+        let skipped = if excluded > 0 {
+            format!(" {excluded} excluded.")
+        } else {
+            String::new()
+        };
+        let msg = format!("{ok} of {n} updated.{skipped}");
+        let mut res = if fails.is_empty() {
+            StepResult::ok(msg)
+        } else {
+            StepResult::warn(format!("{msg} Needs a look: {}.", fails.join("; ")))
+        };
+        res.changes = changes;
+        res.restart = restart;
+        res
+    }
+}

@@ -1,0 +1,22 @@
+# modules/maintenance: maintenance steps
+
+Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust only. Ported from the reviewed
+`maintenance.ps1`; behaviour notes and gotchas: `docs/claude/maintenance.md`.
+
+## Steps (id: locks / after)
+- `restore_point.rs` (`restore_point`): installs run after it. Skips when a point exists from the last 24 h.
+- `drive_health.rs`, `crashes.rs` (HKLM `SOFTWARE\AppHub\LastCrashCheckUtc`, migrates the old value), `volume.rs` (Audio).
+- `windows_update.rs` (CbsServicing + DeliveryOptCache / restore_point), never killed.
+- `store.rs` (AppPackages / restore_point): store CLI, MDM scan fallback; `parse_store_output`.
+- `winget_apps.rs` (AppPackages + MsiInstall / restore_point): App Installer last, excluded ids skipped.
+- `defender.rs` (Defender / windows_update): MpCmdRun from the newest Platform folder; threats from WMI.
+- `cleanup.rs` (every 3 days), `do_cache.rs` (DeliveryOptCache, weekly), `dism.rs` (CbsServicing / windows_update, weekly).
+- `util.rs`: `Config` (old defaults, D6 = 10 %), sizes, CIM/round-trip time parsing.
+- `lib.rs`: `all_steps(cfg)`, `title_of`. `examples/dry_run.rs`: dry run of every step with a timeline.
+
+## Invariants
+- Every file delete goes through `apphub_win::safe_delete`.
+- A failed read is "unknown", never "off"/"none"/"up to date" (dry-run comparison found one such bug).
+- Steps never panic (release aborts); non-killable steps: restore point, Windows Update, Store, winget, DISM.
+
+Last verified: 2026-12-07

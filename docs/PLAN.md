@@ -1,6 +1,6 @@
 # Plan: AppHub, one lightweight Windows 11 app (full rewrite), single-session runbook
 
-Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-5 done; Part A answered 2026-12-07. Next: Step 6 (maintenance steps).**
+Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-6 done; Part A answered 2026-12-07. Next: Step 7 (auto-run, deploy point 2, real run).**
 Goal of this layout: one Claude Code session builds everything from Step 1 to Step 14 without stopping for decisions.
 All decisions and approvals are collected in **Part A** at the start; Part B is the ordered runbook; Part C is reference.
 
@@ -99,7 +99,7 @@ References like (C5.2) point to Part C.
 - [x] **Step 4. Engine** Done 2026-12-07: 18 unit tests (locks, parallel, after, cycles, cancel vs non-killable, dry run, crash, due/clock rules, history round trip). Note: release `panic = "abort"`, so steps must not panic. (C4.2): phases from locks + `after`, dry-run, progress, cancel, log + run history, per-step due check (D2 schedule).
 - [x] **Step 5. winget adapter** Done 2026-12-07: 23 tests on real captures (pins with empty/`>` versions, search, versions, error outputs) + synthetic upgrade table (Thai width, second table, cut-off id); exit codes verified against returnCodes.md; CLI-only in v1 (ADR 0005 amendment, no COM bindings). `crates/winget` (C3.4, C5.4): CLI table parser with captured real outputs (Thai/odd names, `> 3.22`,
   second table, error lines), COM search where available.
-- [ ] **Step 6. Maintenance steps** (C5.2), one file each, each with `--dry-run`, compared with `maintenance.ps1 -DryRun` on this PC;
+- [x] **Step 6. Maintenance steps** Done 2026-12-07: 11 steps; dry run matches `maintenance.ps1 -DryRun` on this PC (one bug found and fixed: unreadable SPP key read as "off"); link-safe delete suite 9 tests incl. junction swap race, redirected root, hard links, >260 chars (long-path bug found and fixed). (C5.2), one file each, each with `--dry-run`, compared with `maintenance.ps1 -DryRun` on this PC;
   link-safe delete port + its security tests (junction swap race, hard links, redirected root).
 - [ ] **Step 7. Auto-run** (C5.2): `--auto`, network wait, metered check, What changed window, restart-needed reasons + Restart now.
   *Done when:* **deploy point 2** (UAC), then the **one real run** (A2.3) from the Maintenance page; What changed matches the log.

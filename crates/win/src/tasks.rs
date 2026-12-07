@@ -21,6 +21,13 @@ impl Com {
         let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         Com(hr.is_ok())
     }
+
+    /// Initialises the multithreaded apartment (worker threads: WMI, Windows Update Agent, Core Audio).
+    pub fn init_mta() -> Self {
+        // SAFETY: paired with CoUninitialize in Drop when it succeeded.
+        let hr = unsafe { CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+        Com(hr.is_ok())
+    }
 }
 
 impl Drop for Com {

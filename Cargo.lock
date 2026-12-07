@@ -47,6 +47,12 @@ dependencies = [
 [[package]]
 name = "apphub-maintenance"
 version = "0.1.0"
+dependencies = [
+ "apphub-core",
+ "apphub-engine",
+ "apphub-win",
+ "apphub-winget",
+]
 
 [[package]]
 name = "apphub-startup"

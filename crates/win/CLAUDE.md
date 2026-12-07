@@ -17,6 +17,12 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
   Execution Aliases like `wt.exe`, folders), find/stop running copies (skips own parent), `quote_arg`.
 - `dialog.rs`: folder picker (IFileOpenDialog).
 - `package.rs`: files inside MSIX packages by family (`winget_exe()`), newest version, only under WindowsApps.
+- `safe_delete.rs`: link-safe delete (handle-based real-path check, no reparse points, no hard links, `\\?\` paths) +
+  security tests (junction swap race, redirected root, hard links, read-only, locked, >260 chars).
+- `child.rs`: hidden system tools, stdout streamed by line (`\r` too), time limit, kill only when allowed.
+- `wmi.rs` (query, call method), `wua.rs` (Windows Update Agent), `events.rs` (EvtQuery XPath), `system.rs`
+  (Recycle Bin, fixed drives, System Protection, restore point, volume).
+- COM on worker threads: `tasks::Com::init_mta()`.
 - `files.rs`: replace/move, delete-on-reboot.
 - `tasks.rs`: Task Scheduler COM (root folder): register from XML, run with `$(Arg0)`, enable, delete. `Com` guard.
 - `shortcut.rs`: `.lnk` via IShellLinkW.

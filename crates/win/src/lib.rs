@@ -3,20 +3,26 @@
 //! Rules (ADR 0003, 0007): functions used by elevated code never read user-writable state unless their name says so
 //! (`user_*`), and every path handed to another process is absolute and quoted by the caller.
 
+pub mod child;
 pub mod dialog;
 pub mod env;
+pub mod events;
 pub mod files;
 pub mod instance;
 pub mod package;
 pub mod paths;
 pub mod process;
 pub mod reg;
+pub mod safe_delete;
 pub mod secure_dir;
 pub mod shortcut;
+pub mod system;
 pub mod tasks;
 pub mod token;
 pub mod wide;
 pub mod window;
+pub mod wmi;
+pub mod wua;
 
 /// Win32 error code wrapper used by the safe functions in this crate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
