@@ -8,6 +8,7 @@ mod defender;
 mod dism;
 mod do_cache;
 mod drive_health;
+pub mod page;
 mod restore_point;
 mod store;
 mod util;

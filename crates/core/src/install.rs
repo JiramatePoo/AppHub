@@ -93,8 +93,14 @@ pub fn install(source: &Path) -> Result<(), (i32, String)> {
 
     let user = token::session_user().ok_or_else(|| fail("cannot read the signed-in user".into()))?;
     let _com = tasks::Com::init();
-    // Keep the auto-run's on/off state across repairs; new installs start with it off until Step 7 enables it.
-    let auto_on = tasks::enabled(TASK_AUTO).unwrap_or(false);
+    // The auto-run is on after the first install that configures it; later repairs keep whatever the user chose.
+    let configured = reg::get_dword(Root::LocalMachine, HKLM_KEY, "AutoRunConfigured") == Some(1);
+    let auto_on = if configured {
+        tasks::enabled(TASK_AUTO).unwrap_or(false)
+    } else {
+        true
+    };
+    let _ = reg::set_dword(Root::LocalMachine, HKLM_KEY, "AutoRunConfigured", 1);
     step(
         "task AppHub Admin",
         tasks::register(TASK_ADMIN, &task_xml::admin(&target, &user), &user),

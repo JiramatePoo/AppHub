@@ -29,9 +29,9 @@ missing_debug_implementations = "allow"
 all = { level = "warn", priority = -1 }
 # Unsafe code is confined to crates/win and crates/ui; modules and app use #![forbid(unsafe_code)].
 
-# Size-first release build (ADR 0001, measured in Step 0).
+# Size-first release build (ADR 0001). "z" since Step 7: -11 % size at the same start time (re-measured).
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"

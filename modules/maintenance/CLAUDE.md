@@ -13,6 +13,9 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - `cleanup.rs` (every 3 days), `do_cache.rs` (DeliveryOptCache, weekly), `dism.rs` (CbsServicing / windows_update, weekly).
 - `util.rs`: `Config` (old defaults, D6 = 10 %), sizes, CIM/round-trip time parsing.
 - `lib.rs`: `all_steps(cfg)`, `title_of`. `examples/dry_run.rs`: dry run of every step with a timeline.
+- `page.rs`: Maintenance page for the admin and auto-run windows (run/stop, live rows, What changed, Restart now,
+  auto-run toggle, history). Worker thread: network check (auto waits 3 min) → `SkipStep` for offline/metered/not due
+  → engine. Last runs: HKLM `SOFTWARE\AppHub\LastRun\<id>`; history: `%ProgramData%\AppHub\history`.
 
 ## Invariants
 - Every file delete goes through `apphub_win::safe_delete`.

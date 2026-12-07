@@ -18,6 +18,8 @@ ADR 0002. One top-level window per mode; the app describes its page as `Vec<Node
 - Pages are rebuilt after every callback; callbacks must be quick (long work goes to worker threads, from Step 4).
 - `State` lives in `GWLP_USERDATA`, freed in `WM_NCDESTROY`.
 - Sizes are in 96-DPI pixels, scaled with `sc()`.
+- `Node::StepRow` (state mark, title, detail, progress bar), `Ctx::flash` (taskbar, no focus), `Ctx::confirm` (Yes/No).
+- `App::can_close` is asked on close button, Alt+F4 and Esc (Esc posts WM_CLOSE): pages with work in progress say no.
 - GDI+ is started once and never shut down (workers may still be decoding). Screenshot tests: `docs/claude/launcher.md`.
 
 Last verified: 2026-12-07

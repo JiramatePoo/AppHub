@@ -22,6 +22,8 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - `child.rs`: hidden system tools, stdout streamed by line (`\r` too), time limit, kill only when allowed.
 - `wmi.rs` (query, call method), `wua.rs` (Windows Update Agent), `events.rs` (EvtQuery XPath), `system.rs`
   (Recycle Bin, fixed drives, System Protection, restore point, volume).
+- `net.rs` (internet + metered via Network List Manager), `power.rs` (pending-restart reasons, `restart_now`).
+- `reg.rs` also: `get_multi`/`set_multi`, `key_missing` (not found) vs `key_exists` (openable).
 - COM on worker threads: `tasks::Com::init_mta()`.
 - `files.rs`: replace/move, delete-on-reboot.
 - `tasks.rs`: Task Scheduler COM (root folder): register from XML, run with `$(Arg0)`, enable, delete. `Com` guard.

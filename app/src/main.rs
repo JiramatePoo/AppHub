@@ -38,10 +38,7 @@ fn main() {
     let code = match mode {
         Mode::User { measure } => run_user(measure),
         Mode::Admin(page) => run_admin(page, elevated),
-        Mode::Auto => {
-            log::info("auto: not available before Step 7; nothing to do");
-            0
-        }
+        Mode::Auto => run_auto(elevated),
         Mode::Install => run_install(&exe, elevated),
         Mode::Uninstall => run_uninstall(&exe, elevated),
     };
@@ -116,12 +113,49 @@ fn run_admin(page: Page, elevated: bool) -> i32 {
         }
     };
     log::info(&format!("admin: window opened for page {}", page.id()));
+    let _com = apphub_win::tasks::Com::init();
     apphub_ui::run(
         Box::new(admin_ui::AdminUi::new(page)),
         RunOptions {
             class: CLASS_ADMIN,
             size: (860, 580),
             show: Show::Normal,
+            measure: None,
+        },
+    )
+}
+
+/// `--auto` (task "AppHub Auto-run", at sign-in): runs the due steps in a window that opens minimized, then stays open
+/// with what changed. Nothing due: exits without a window.
+fn run_auto(elevated: bool) -> i32 {
+    if !elevated {
+        log::warn("refused --auto: process is not elevated");
+        return 65;
+    }
+    let _guard = match instance::claim_admin("Auto") {
+        Ok(Claim::AlreadyRunning) => {
+            log::info("auto: already running");
+            return 0;
+        }
+        Ok(Claim::First(g)) => Some(g),
+        Err(e) => {
+            log::warn(&format!("auto: single instance unavailable ({e}); starting anyway"));
+            None
+        }
+    };
+    let due = apphub_maintenance::page::due_ids(&apphub_maintenance::page::load_config());
+    if due.is_empty() {
+        log::info("auto: nothing is due");
+        return 0;
+    }
+    log::info(&format!("auto: due steps {due:?}"));
+    let _com = apphub_win::tasks::Com::init();
+    apphub_ui::run(
+        Box::new(admin_ui::AutoUi::new()),
+        RunOptions {
+            class: CLASS_AUTO,
+            size: (860, 640),
+            show: Show::MinimizedNoActivate,
             measure: None,
         },
     )

@@ -63,7 +63,26 @@ pub enum Node {
     },
     /// Grid of tiles (phone-style), keyboard: arrows, Home/End, Enter, menu key.
     Tiles(Vec<Tile>),
+    /// One maintenance step row: state mark, title, detail text, progress bar while running.
+    StepRow {
+        title: String,
+        state: RowState,
+        detail: String,
+        /// `Some(pct)` shows a filled bar; `None` while running shows an "in progress" bar.
+        pct: Option<u8>,
+    },
     Gap(i32),
+}
+
+/// State of a [`Node::StepRow`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowState {
+    Waiting,
+    Running,
+    Ok,
+    Warn,
+    Failed,
+    Skipped,
 }
 
 /// Window commands available to app callbacks.
@@ -77,6 +96,32 @@ impl Ctx {
     /// Closes the window after the callback returns.
     pub fn close(&mut self) {
         self.close = true;
+    }
+    /// Flashes the taskbar button once (no focus stealing).
+    pub fn flash(&self) {
+        let fi = FLASHWINFO {
+            cbSize: size_of::<FLASHWINFO>() as u32,
+            hwnd: self.hwnd,
+            dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG,
+            uCount: 1,
+            dwTimeout: 0,
+        };
+        // SAFETY: valid window handle.
+        unsafe { FlashWindowEx(&fi) };
+    }
+    /// Modal Yes/No question with a warning icon; true for Yes.
+    pub fn confirm(&self, title: &str, text: &str) -> bool {
+        let t: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+        let m: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
+        // SAFETY: owner is this window; strings NUL-terminated.
+        unsafe {
+            MessageBoxW(
+                self.hwnd,
+                m.as_ptr(),
+                t.as_ptr(),
+                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+            ) == IDYES
+        }
     }
     /// Raw window handle (owner for dialogs).
     pub fn hwnd(&self) -> isize {
@@ -122,6 +167,10 @@ pub trait App {
     /// A second instance forwarded a string (admin page id). Validate it again: the sender is only checked for
     /// elevation, not trusted with arbitrary input.
     fn forwarded(&mut self, _data: &str, _ctx: &mut Ctx) {}
+    /// Asked before the window closes (close button, Alt+F4, Esc); false keeps it open (e.g. a run in progress).
+    fn can_close(&mut self, _ctx: &mut Ctx) -> bool {
+        true
+    }
 }
 
 /// How the window first appears.
@@ -664,6 +713,82 @@ fn paint_into(s: &mut State, hdc: HDC, w: i32, h: i32) {
             Node::Tiles(tiles) => {
                 y = paint_tiles(s, hdc, &g, &tiles, x, y, width);
             }
+            Node::StepRow {
+                title,
+                state,
+                detail,
+                pct,
+            } => {
+                let (mark, color) = match state {
+                    RowState::Waiting => ("\u{25CB}", Theme::MUTED),
+                    RowState::Running => ("\u{25B6}", Theme::RUN),
+                    RowState::Ok => ("\u{2714}", Theme::OK),
+                    RowState::Warn => ("!", Theme::WARN),
+                    RowState::Failed => ("\u{2716}", Theme::ERR),
+                    RowState::Skipped => ("\u{2013}", Theme::MUTED),
+                };
+                let mark_w = s.sc(22);
+                let title_w = s.sc(230).min(width / 3);
+                let dx = x + mark_w + title_w + s.sc(10);
+                let dw = (x + width - dx).max(s.sc(60));
+                let th = text_height(hdc, s.fonts.body, &detail, dw).max(text_height(hdc, s.fonts.body, "Ag", dw));
+                draw_text(
+                    hdc,
+                    s.fonts.nav,
+                    color,
+                    mark,
+                    RECT {
+                        left: x,
+                        top: y,
+                        right: x + mark_w,
+                        bottom: y + th,
+                    },
+                    DT_SINGLELINE,
+                );
+                draw_text(
+                    hdc,
+                    s.fonts.nav,
+                    Theme::TEXT,
+                    &title,
+                    RECT {
+                        left: x + mark_w,
+                        top: y,
+                        right: x + mark_w + title_w,
+                        bottom: y + th,
+                    },
+                    DT_SINGLELINE | DT_END_ELLIPSIS,
+                );
+                let dcolor = if state == RowState::Waiting || state == RowState::Skipped {
+                    Theme::MUTED
+                } else {
+                    Theme::TEXT
+                };
+                draw_text(
+                    hdc,
+                    s.fonts.body,
+                    dcolor,
+                    &detail,
+                    RECT {
+                        left: dx,
+                        top: y,
+                        right: dx + dw,
+                        bottom: y + th,
+                    },
+                    DT_WORDBREAK,
+                );
+                y += th + s.sc(4);
+                if state == RowState::Running {
+                    let bar = (x + mark_w, y, x + mark_w + title_w, y + s.sc(4));
+                    g.fill_round(bar, s.sc(2), Theme::BAR_BG_ARGB);
+                    let fill = match pct {
+                        Some(p) => (title_w * p.min(100) as i32 / 100).max(s.sc(4)),
+                        None => title_w / 3,
+                    };
+                    g.fill_round((bar.0, bar.1, bar.0 + fill, bar.3), s.sc(2), Theme::FOCUS_ARGB);
+                    y += s.sc(8);
+                }
+                y += s.sc(8);
+            }
             Node::Gap(px) => y += s.sc(px),
         }
     }
@@ -1161,7 +1286,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         }
                     }
                     k if k == VK_ESCAPE => {
-                        DestroyWindow(hwnd);
+                        PostMessageW(hwnd, WM_CLOSE, 0, 0);
                     }
                     _ => return DefWindowProcW(hwnd, msg, wp, lp),
                 }
@@ -1215,6 +1340,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     }
                     SetForegroundWindow(hwnd);
                     return 1;
+                }
+                0
+            }
+            WM_CLOSE => {
+                let mut ctx = Ctx { hwnd, close: false };
+                if s.app.can_close(&mut ctx) {
+                    DestroyWindow(hwnd);
+                } else {
+                    after_callback(hwnd, s, ctx);
                 }
                 0
             }

@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "apphub-core",
  "apphub-launcher",
+ "apphub-maintenance",
  "apphub-ui",
  "apphub-win",
 ]
@@ -50,6 +51,7 @@ version = "0.1.0"
 dependencies = [
  "apphub-core",
  "apphub-engine",
+ "apphub-ui",
  "apphub-win",
  "apphub-winget",
 ]

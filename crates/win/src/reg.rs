@@ -68,6 +68,70 @@ pub fn get_string(root: Root, key: &str, name: &str) -> Option<String> {
     }
 }
 
+/// Reads a REG_MULTI_SZ as its strings. `None` when missing or another type.
+pub fn get_multi(root: Root, key: &str, name: &str) -> Option<Vec<String>> {
+    let (k, n) = (wz(key), wz(name));
+    let mut cb = 0u32;
+    // SAFETY: first call sizes, second fills a buffer of that size.
+    unsafe {
+        let rc = RegGetValueW(
+            root.hkey(),
+            k.as_ptr(),
+            n.as_ptr(),
+            RRF_RT_REG_MULTI_SZ,
+            null_mut(),
+            null_mut(),
+            &mut cb,
+        );
+        if rc != ERROR_SUCCESS || cb == 0 {
+            return None;
+        }
+        let mut buf: Vec<u16> = vec![0; (cb as usize).div_ceil(2) + 1];
+        let mut cb2 = (buf.len() * 2) as u32;
+        if RegGetValueW(
+            root.hkey(),
+            k.as_ptr(),
+            n.as_ptr(),
+            RRF_RT_REG_MULTI_SZ,
+            null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut cb2,
+        ) != ERROR_SUCCESS
+        {
+            return None;
+        }
+        Some(
+            buf.split(|&c| c == 0)
+                .filter(|p| !p.is_empty())
+                .map(String::from_utf16_lossy)
+                .collect(),
+        )
+    }
+}
+
+/// Writes a REG_MULTI_SZ (empty list = an empty value).
+pub fn set_multi(root: Root, key: &str, name: &str, values: &[String]) -> Result<()> {
+    let (k, n) = (wz(key), wz(name));
+    let mut data: Vec<u16> = Vec::new();
+    for v in values.iter().filter(|v| !v.is_empty()) {
+        data.extend(v.encode_utf16());
+        data.push(0);
+    }
+    data.push(0);
+    // SAFETY: data pointer valid for the byte count.
+    let rc = unsafe {
+        RegSetKeyValueW(
+            root.hkey(),
+            k.as_ptr(),
+            n.as_ptr(),
+            REG_MULTI_SZ,
+            data.as_ptr().cast(),
+            (data.len() * 2) as u32,
+        )
+    };
+    ok(rc)
+}
+
 /// Writes a REG_SZ, creating the key if needed.
 pub fn set_string(root: Root, key: &str, name: &str, value: &str) -> Result<()> {
     let (k, n, v) = (wz(key), wz(name), wz(value));
