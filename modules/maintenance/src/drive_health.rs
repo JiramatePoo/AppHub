@@ -36,15 +36,9 @@ impl Step for DriveHealth {
         let (mut issues, mut info) = (Vec::new(), Vec::new());
         match Wmi::connect(r"root\Microsoft\Windows\Storage") {
             Ok(w) => {
-                let counters = w
-                    .query(
-                        "SELECT DeviceId, Temperature, Wear, ReadErrorsUncorrected FROM MSFT_StorageReliabilityCounter",
-                    )
-                    .unwrap_or_default();
-                for d in w
-                    .query("SELECT DeviceId, FriendlyName, HealthStatus FROM MSFT_PhysicalDisk")
-                    .unwrap_or_default()
-                {
+                // Counters are reached through each disk's association (a plain query of the counter class returns
+                // nothing, seen in the first real run 2026-12-07); this is what Get-StorageReliabilityCounter does.
+                for d in w.query("SELECT * FROM MSFT_PhysicalDisk").unwrap_or_default() {
                     if ctx.cancelled() {
                         return StepResult::cancelled();
                     }
@@ -53,10 +47,19 @@ impl Step for DriveHealth {
                     if health != "Healthy" {
                         issues.push(format!("{name} health is {health}"));
                     }
-                    let id = d.text("DeviceId").unwrap_or_default();
-                    let rc = counters
-                        .iter()
-                        .find(|c| c.text("DeviceId").as_deref() == Some(id.as_str()));
+                    let counters = d
+                        .text("__PATH")
+                        .and_then(|p| {
+                            w.query(&format!(
+                                "ASSOCIATORS OF {{{p}}} WHERE ResultClass = MSFT_StorageReliabilityCounter"
+                            ))
+                            .ok()
+                        })
+                        .unwrap_or_default();
+                    if counters.is_empty() {
+                        apphub_core::log::info(&format!("drive_health: no reliability counters for {name}"));
+                    }
+                    let rc = counters.first();
                     let temp = rc.and_then(|c| c.num("Temperature")).filter(|t| *t > 0);
                     let wear = rc.and_then(|c| c.num("Wear"));
                     if let Some(t) = temp

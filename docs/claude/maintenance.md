@@ -6,6 +6,15 @@ results for every step (restore point "unknown", disk health + free space, crash
 Store none, winget up to date with 1 pin, 619 MB temp). Found and fixed: `SPP\Clients` cannot even be opened
 unelevated, and "cannot open" was read as "System Protection off" (`reg::key_missing` vs access denied).
 
+## First real run (2026-12-07, deploy point 2, "Run everything now", 42 s)
+All 11 steps ok; history file matches the admin log (4 changes, 530 MB freed). Windows Update installed KB2267602;
+restore point skipped (one from 03:10 UTC); DISM finished in 1 s with exit 0 (dism.log: clean session, "Reboot
+required=no": little to clean right after the update, not an error). Crash-check value migrated and the old one deleted.
+Bug found: `SELECT ... FROM MSFT_StorageReliabilityCounter` returns nothing even elevated; counters come only through
+`ASSOCIATORS OF {<disk __PATH>} WHERE ResultClass = MSFT_StorageReliabilityCounter` (fixed; verify at deploy point 3).
+A normal-rights process cannot `PrintWindow` the elevated admin window (UIPI: blank image): check admin pages through
+the admin log and the user's eyes.
+
 ## API facts
 - `SRSetRestorePointW` returns TRUE with the PREVIOUS sequence number when Windows skips creation (point within 24 h,
   `SystemRestorePointCreationFrequency`). Detect by comparing with the newest `SystemRestore` WMI object before.

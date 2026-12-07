@@ -1,6 +1,6 @@
 # Plan: AppHub, one lightweight Windows 11 app (full rewrite), single-session runbook
 
-Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-6 done; Part A answered 2026-12-07. Next: Step 7 (auto-run, deploy point 2, real run).**
+Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-7 done; Part A answered 2026-12-07. Next: Step 8 (updates module).**
 Goal of this layout: one Claude Code session builds everything from Step 1 to Step 14 without stopping for decisions.
 All decisions and approvals are collected in **Part A** at the start; Part B is the ordered runbook; Part C is reference.
 
@@ -101,7 +101,7 @@ References like (C5.2) point to Part C.
   second table, error lines), COM search where available.
 - [x] **Step 6. Maintenance steps** Done 2026-12-07: 11 steps; dry run matches `maintenance.ps1 -DryRun` on this PC (one bug found and fixed: unreadable SPP key read as "off"); link-safe delete suite 9 tests incl. junction swap race, redirected root, hard links, >260 chars (long-path bug found and fixed). (C5.2), one file each, each with `--dry-run`, compared with `maintenance.ps1 -DryRun` on this PC;
   link-safe delete port + its security tests (junction swap race, hard links, redirected root).
-- [ ] **Step 7. Auto-run** (C5.2): `--auto`, network wait, metered check, What changed window, restart-needed reasons + Restart now.
+- [x] **Step 7. Auto-run** Done 2026-12-07: deploy point 2 ok, auto-run task enabled; real run (A2.3) 42 s, all 11 steps ok, history = log (KB2267602 installed, 530 MB freed). Drive counters bug (association needed) fixed, verify at deploy point 3. Reboot/sign-in test of `--auto` is Step 14. (C5.2): `--auto`, network wait, metered check, What changed window, restart-needed reasons + Restart now.
   *Done when:* **deploy point 2** (UAC), then the **one real run** (A2.3) from the Maintenance page; What changed matches the log.
 - [ ] **Step 8. Updates module** (C5.3): winget pins first, then WUA hide/unhide, drivers policy, feature-version hold test on Home
   (A2.5; hide the control if Home ignores it), history, Blocked tab.
