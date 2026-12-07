@@ -306,6 +306,8 @@ pub struct AppsPage {
     message: Option<(BannerKind, String)>,
     jobs: Option<Sender<Job>>,
     rx: Option<Receiver<Msg>>,
+    /// Icons of installed apps (Uninstall registry), read with each installed list.
+    arp: Vec<apphub_winget::arp::ArpIcon>,
 }
 
 impl Default for AppsPage {
@@ -329,6 +331,7 @@ impl AppsPage {
             message: None,
             jobs: None,
             rx: None,
+            arp: Vec::new(),
         }
     }
 
@@ -362,6 +365,7 @@ impl AppsPage {
                     self.busy = None;
                 }
                 Msg::List(r) => {
+                    self.arp = apphub_winget::arp::read();
                     self.installed = Some(r);
                     self.busy = None;
                 }
@@ -464,7 +468,19 @@ impl AppsPage {
                                 "Add to install queue".into(),
                                 rows::is_safe_id(&s.id),
                             )];
-                            v.push(item(format!("{} ({}) {} · {}", s.name, s.id, s.version, s.source), b));
+                            let short = apphub_core::names::short_app_name(&s.name);
+                            let full = if short != s.name.trim() {
+                                format!("{} · ", s.name)
+                            } else {
+                                String::new()
+                            };
+                            v.push(Node::Entry {
+                                icon: apphub_winget::arp::find(&self.arp, &s.id, &s.name).map(str::to_string),
+                                title: short,
+                                detail: format!("{full}{} · {} · {}", s.id, s.version, s.source),
+                                muted: false,
+                                buttons: b,
+                            });
                         }
                     }
                     Some(Err(e)) => v.push(Node::Banner(BannerKind::Warn, format!("Search failed: {e}"))),
@@ -497,19 +513,24 @@ impl AppsPage {
                             } else {
                                 b.push((SETTINGS_UNINSTALL + i as u32, "Uninstall in Settings".into(), true));
                             }
-                            v.push(item(
-                                format!(
-                                    "{} {}{upd} · {}",
-                                    r.name,
-                                    r.version,
-                                    if r.source.is_empty() {
-                                        "not from winget"
-                                    } else {
-                                        r.source.as_str()
-                                    }
-                                ),
-                                b,
-                            ));
+                            let short = apphub_core::names::short_app_name(&r.name);
+                            let full = if short != r.name.trim() {
+                                format!("{} · ", r.name)
+                            } else {
+                                String::new()
+                            };
+                            let source = if r.source.is_empty() {
+                                "not from winget"
+                            } else {
+                                r.source.as_str()
+                            };
+                            v.push(Node::Entry {
+                                icon: apphub_winget::arp::find(&self.arp, &r.id, &r.name).map(str::to_string),
+                                title: short,
+                                detail: format!("{} {}{upd} · {full}{source}", r.version, r.id),
+                                muted: false,
+                                buttons: b,
+                            });
                             if let Some((id, _, vers)) = &self.versions
                                 && id == &r.id
                             {

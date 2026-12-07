@@ -83,6 +83,16 @@ pub enum Node {
         muted: bool,
         buttons: Vec<(u32, String, bool)>,
     },
+    /// List row for an app or program: icon (or a letter plate), one-line title, one-line muted detail (both cut with
+    /// an ellipsis), buttons on the right. `icon` is an icon location (`C:\x.exe`, `"C:\x.exe",2`, `C:\x.ico`),
+    /// loaded in the background. Groups with `Item` rows.
+    Entry {
+        title: String,
+        detail: String,
+        icon: Option<String>,
+        muted: bool,
+        buttons: Vec<(u32, String, bool)>,
+    },
     /// One maintenance step row: state icon, title, detail text, progress bar while running.
     StepRow {
         title: String,
@@ -254,6 +264,12 @@ pub(crate) enum Key {
     Page,
     /// Ripple growth (0..1) on the pressed item.
     Ripple(Hit),
+    /// Selected look (0..1) of a connected button.
+    Select(Hit),
+    /// Shown percentage of a progress bar (keyed by its position).
+    Progress(u32),
+    /// Focus look (0..1) of a text box.
+    Focus(u32),
 }
 
 pub(crate) struct Item {
@@ -314,6 +330,8 @@ pub(crate) struct State {
     /// Set by paint while something needs frames without a spring (wavy progress).
     pub wants_frames: bool,
     frames: Option<crate::vsync::FrameClock>,
+    /// Last target of each value animated by `follow` (cleared on page change).
+    pub shown: Vec<(Key, f32)>,
     last_tick: Instant,
     pub clock: Instant,
     /// Scrollbar fades out after this moment.
@@ -339,6 +357,23 @@ impl State {
         if !instant {
             self.ensure_frames();
         }
+    }
+
+    /// Value of `key` springing toward `target`; a new target starts from wherever it is now. The first sight of a key
+    /// shows its target at once (nothing animates in on page open).
+    pub fn follow(&mut self, key: Key, target: f32, spec: tokens::SpringSpec) -> f32 {
+        match self.shown.iter().position(|(k, _)| *k == key) {
+            Some(i) => {
+                let last = self.shown[i].1;
+                if last != target {
+                    self.shown[i].1 = target;
+                    let from = self.anim.value(key, last);
+                    self.animate(key, from, target, spec);
+                }
+            }
+            None => self.shown.push((key, target)),
+        }
+        self.anim.value(key, target)
     }
 
     pub fn ensure_frames(&mut self) {
@@ -441,6 +476,7 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             nav_shown: 0,
             wants_frames: false,
             frames: None,
+            shown: Vec::new(),
             last_tick: now,
             clock: now,
             scroll_hide_at: None,
@@ -641,6 +677,12 @@ fn show_scrollbar(s: &mut State) {
 }
 
 /// The scroll position as drawn (springing toward the target).
+/// Repaints a window from any thread (an icon arrived). A closed window is ignored.
+pub(crate) fn repaint(hwnd: isize) {
+    // SAFETY: InvalidateRect validates the handle and may be called from any thread.
+    unsafe { InvalidateRect(hwnd as HWND, std::ptr::null(), 0) };
+}
+
 pub(crate) fn drawn_scroll(s: &State) -> i32 {
     s.anim.value(Key::Scroll, s.scroll as f32).round() as i32
 }

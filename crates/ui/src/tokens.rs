@@ -104,6 +104,13 @@ pub const RIPPLE: SpringSpec = SpringSpec {
     damping: 1.0,
     stiffness: 260.0,
 };
+/// Determinate progress fill (Compose ProgressIndicatorDefaults.ProgressAnimationSpec).
+pub const PROGRESS_FILL: SpringSpec = SpringSpec {
+    damping: 1.0,
+    stiffness: 50.0,
+};
+/// App icon (or letter plate) in front of an `Entry` row (dp).
+pub const ENTRY_ICON: i32 = 32;
 /// Most the content moves at an edge bounce (dp).
 pub const OVERSCROLL_MAX: i32 = 48;
 /// New page slides up this far while it fades in (dp).

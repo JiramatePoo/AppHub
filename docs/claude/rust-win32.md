@@ -58,8 +58,10 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
   `DwmFlush`; both return at once with the monitor asleep or nothing composed, so a short wait sleeps one period.
   `DWM_TIMING_INFO.qpcRefreshPeriod` has been seen absurd (Chromium): use `rateRefresh`, sanity-checked. Only one frame
   message in the queue at a time (`pending` flag), so slow paints drop frames instead of piling up.
-- The exe is ~1 KB under the 1 MB gate (2026-12-07): `OnceLock`, iterator chains and `Duration::from_secs_f64` each
-  cost hundreds of bytes in hot UI code; check the size after every UI change.
+- Exe size: `std::process::Command` (spawn path, env map, PATH search) cost ~59 KB; replaced by `win::spawn`
+  (2026-12-07: 1,050,112 -> 990,720 B). Find the next big item with the link map (`cargo rustc --release -p apphub
+  --bin AppHub -- -C link-arg=/MAP:<file>`, sort symbols by size). Small ones: `OnceLock`, iterator chains,
+  `Duration::from_secs_f64` cost hundreds of bytes each in hot UI code.
 
 ## Build
 - Static CRT through `.cargo/config.toml` (`+crt-static`): needed so the exe runs without the VC++ redistributable.

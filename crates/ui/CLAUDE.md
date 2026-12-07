@@ -18,6 +18,8 @@ as `Vec<Node>` and gets callbacks through `App`.
   `APPHUB_TEST_LOOK/ACCENT/MOTION` (debug only). `theme.rs`: runtime `Theme` + disabled/state-layer blends.
 - `vsync.rs`: `FrameClock`, a thread posting `WM_FRAME` once per display refresh (compositor clock, else `DwmFlush`)
   while something moves; dropped when everything rests.
+- `appicon.rs`: icons of `Node::Entry` rows by icon location (`DisplayIcon` format), one worker thread, cache of
+  500 x 48 px, repaint on arrival; network paths never opened. `image::small_icon` extracts them.
 - `tokens.rs`: shapes, spacing, type roles, springs, component sizes. `motion.rs`: `Spring`, `Anim<Key>`.
 - `fonts.rs`: type-scale fonts (Segoe UI Variable, fallback Segoe UI) + icon fonts. `icons.rs`: `Icon` code points,
   embedded Material Symbols subsets (`assets/`, regenerate with `tools/icons/subset.py`).
@@ -30,6 +32,8 @@ as `Vec<Node>` and gets callbacks through `App`.
 - No per-frame GDI object without its delete; big areas via GDI fills, not antialiased GDI+ fills (ms per frame).
 - A GDI+ `Graphics` restores the DC state on delete: set/clear DC clips around its lifetime (see `paint::paint`).
 - Page content is cached (`State::nodes`); `dirty` is set after every app callback / text change.
+- `State::follow(key, target, spec)` animates any value toward a new target (segmented selection, progress fill,
+  text field focus); first sight shows the target at once; cleared on page change.
 - Animated values are dp or 0..1, except `Key::Scroll`/`Overscroll` (pixels: cancelled on DPI change); reduced motion = `Anim::to(.., instant)`.
 - Sizes are 96-DPI dp scaled with `sc()`. The process is per-monitor DPI v2 through `app/AppHub.manifest`
   (embedded by `app/build.rs`); without it Windows would stretch the window. `State` lives in `GWLP_USERDATA`, freed in `WM_NCDESTROY`.

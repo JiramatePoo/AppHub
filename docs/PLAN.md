@@ -171,6 +171,11 @@ References like (C5.2) point to Part C.
   edge bounce, Page Up/Down/Home/End, draggable scrollbar, press ripples, page fade-in (ADR 0010 amendment).
   Exe 1,047,552 B (1 KB under the gate: the next feature must make room first).
 
+- [x] **Added 2026-12-07 (owner): expressive selection, app rows.** Connected buttons morph to the pill when selected
+  (colors, check, 15 % press widening), progress values glide, text field focus fades. App rows (`Node::Entry`) on
+  Startup, Apps and Updates: icon first (exe icon / Uninstall `DisplayIcon`), short name, one-line detail.
+  `std::process::Command` replaced by `win::spawn` (-59 KB). Exe 1,010,176 B.
+
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
 

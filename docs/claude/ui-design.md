@@ -90,11 +90,12 @@ No motion when `SPI_GETCLIENTAREAANIMATION` is off or in a Remote Desktop sessio
 | Nav rail, collapsed (< 840 dp) | 96 wide, items 40-64 tall, indicator 56 x 32 pill, labelMedium under the icon when items >= 56 |
 | Button | 40 tall, pill, padding 24 (16 before an icon), icon 20, labelLarge; pressed corners spring to 8; filled = primary, tonal = secondaryContainer; consecutive buttons share a row |
 | Row button (XS) | 32 tall, pill, padding 14, tonal (secondaryContainer) |
-| Segmented (connected group) | 40 tall, 2 dp gaps, outer corners full, inner 8 (pressed 4), selected = secondaryContainer + check, others surfaceContainerHighest |
+| Segmented (connected group) | 40 tall, 2 dp gaps, outer corners full, inner 8 (pressed 4), selected = secondaryContainer + check, others surfaceContainerHighest. Selection animates on spatial fast (0.6 / 800): inner corners morph to the full pill, colors cross-fade, the check slides in; the pressed button widens 15 % and its neighbours give the room (Compose `ButtonGroupDefaults`) |
+| App row (Entry) | as a list row, plus a 32 dp app icon (or letter plate: secondaryContainer, corner 8, titleMedium) 16 dp before the text; title labelLarge one line, detail bodyMedium one line in onSurfaceVariant, both with an ellipsis; short app name as title (`core::names`), full name in the detail |
 | List row (Item, StepRow) | min 48 (density -2 for a desktop window), padding 16 x 10; consecutive rows form a group: 2 dp gaps, outer corners 16, inner 4; container surfaceContainer; a row with empty text is just its buttons |
 | Banner | tonal card, corner 16, icon 24 + bodyMedium |
-| Text field | outlined, corner 4, 1 dp outline, 3 dp primary when focused, bodyLarge |
-| Progress | 4 dp track + 4 dp gap + 4 dp stop dot; wavy (amplitude 3, wavelength 40) while running without a percentage |
+| Text field | outlined, corner 4, 1 dp outline, 2 dp primary when focused (fades on effects fast), bodyLarge |
+| Progress | value glides on a spring 1.0 / 50 (Compose ProgressAnimationSpec); 4 dp track + 4 dp gap + 4 dp stop dot; wavy (amplitude 3, wavelength 40) while running without a percentage |
 | Tiles | plate corner 23 % of the icon, state layers, ≤ 2 dp spring lift on hover |
 | Menu | owner-drawn items 44 tall on surfaceContainer, labelLarge, hover layer (square system menu frame) |
 | Scrollbar | 4 dp thumb (6 while shown), outline color, fades in while scrolling or hovered and 1 s after; draggable |

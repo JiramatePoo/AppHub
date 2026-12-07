@@ -326,8 +326,10 @@ impl StartupPage {
             } else {
                 ""
             };
-            v.push(Node::Item {
-                text: format!("{} · {} · {}{note}\n{}", e.name, state, e.source.word(), e.command),
+            v.push(Node::Entry {
+                title: display_name(&e.name),
+                detail: format!("{state} · {}{note} · {}", e.source.word(), e.command),
+                icon: exe_of(&e.command),
                 muted: e.enabled == Some(false),
                 buttons,
             });
@@ -395,8 +397,56 @@ impl StartupPage {
     }
 }
 
+/// Title of an entry: a task's last path segment, a shortcut without `.lnk`, then the short app name.
+pub fn display_name(name: &str) -> String {
+    let n = name.rsplit('\\').next().unwrap_or(name);
+    let n = n.strip_suffix(".lnk").or_else(|| n.strip_suffix(".LNK")).unwrap_or(n);
+    apphub_core::names::short_app_name(n)
+}
+
+/// Program of a command line, for its icon: the quoted first part, or everything up to `.exe`. `None` for
+/// shortcuts, relative names, `%VAR%` paths (not expanded here) and network paths.
+pub fn exe_of(command: &str) -> Option<String> {
+    let c = command.trim();
+    let path = if let Some(rest) = c.strip_prefix('"') {
+        rest.split('"').next()?
+    } else {
+        let lower = c.to_ascii_lowercase();
+        match lower.find(".exe") {
+            Some(i) => &c[..i + 4],
+            None => c.split(' ').next()?,
+        }
+    };
+    let abs = path.as_bytes().get(1) == Some(&b':') && path.as_bytes().get(2) == Some(&b'\\');
+    let lower = path.to_ascii_lowercase();
+    (abs && !path.contains('%') && (lower.ends_with(".exe") || lower.ends_with(".ico"))).then(|| path.to_string())
+}
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn exe_and_names_for_rows() {
+        use super::{display_name, exe_of};
+        assert_eq!(
+            exe_of(r#""C:\Program Files\A B\a.exe" --min"#),
+            Some(r"C:\Program Files\A B\a.exe".into())
+        );
+        assert_eq!(
+            exe_of(r"C:\Program Files\X\x.exe -s"),
+            Some(r"C:\Program Files\X\x.exe".into())
+        );
+        assert_eq!(exe_of(r"C:\Tools\ไทย.EXE"), Some(r"C:\Tools\ไทย.EXE".into()));
+        assert_eq!(exe_of(r"%windir%\system32\x.exe"), None);
+        assert_eq!(exe_of(r"rundll32.exe shell32.dll,Foo"), None);
+        assert_eq!(exe_of(r"C:\Users\a\Start Menu\x.lnk"), None);
+        assert_eq!(exe_of(r"\\server\x.exe"), None);
+        assert_eq!(exe_of(""), None);
+        assert_eq!(
+            display_name(r"\Microsoft\Office\Office Feature Updates"),
+            "Office Feature Updates"
+        );
+        assert_eq!(display_name("Discord.lnk"), "Discord");
+        assert_eq!(display_name("Steam 2.10.91.91 (x64)"), "Steam");
+    }
     use super::*;
 
     #[test]

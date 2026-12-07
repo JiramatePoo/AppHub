@@ -174,6 +174,8 @@ pub struct UpdatesPage {
     pending: Option<Pending>,
     ticker: Option<Ticker>,
     waker: Option<Waker>,
+    /// Icons of installed apps (Uninstall registry), read with each check.
+    arp: Vec<apphub_winget::arp::ArpIcon>,
 }
 
 impl Default for UpdatesPage {
@@ -194,6 +196,7 @@ impl UpdatesPage {
             pending: None,
             ticker: None,
             waker: None,
+            arp: Vec::new(),
         }
     }
 
@@ -262,6 +265,7 @@ impl UpdatesPage {
                             blocks: d.pins.len() + d.wu_hidden.len() + d.excluded.len(),
                         });
                     }
+                    self.arp = apphub_winget::arp::read();
                     self.data = Some(*d);
                 }
                 Msg::Done(r) => {
@@ -403,10 +407,19 @@ impl UpdatesPage {
                 let valid = apphub_core::action::valid_package_id(&a.id);
                 buttons.push(b(A_EXCLUDE + i as u32, "Exclude", !ex && valid));
             }
-            v.push(item(
-                format!("{} {} → {} ({}){state}", a.name, a.version, a.available, a.source),
+            let short = apphub_core::names::short_app_name(&a.name);
+            let full = if short != a.name.trim() {
+                format!("{} · ", a.name)
+            } else {
+                String::new()
+            };
+            v.push(Node::Entry {
+                icon: apphub_winget::arp::find(&self.arp, &a.id, &a.name).map(str::to_string),
+                title: short,
+                detail: format!("{} → {}{state} · {full}{} · {}", a.version, a.available, a.id, a.source),
+                muted: false,
                 buttons,
-            ));
+            });
         }
 
         v.push(Node::Header {

@@ -3,6 +3,7 @@
 //! that follows the Windows theme and accent. The app describes its page as a list of [`Node`]s; the window lays them
 //! out, keeps the hit-test rectangles and calls back into [`App`] on actions.
 
+mod appicon;
 pub mod color;
 mod fonts;
 mod gfx;

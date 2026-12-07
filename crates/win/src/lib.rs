@@ -21,6 +21,7 @@ pub mod reg;
 pub mod safe_delete;
 pub mod secure_dir;
 pub mod shortcut;
+pub mod spawn;
 pub mod system;
 pub mod tasks;
 pub mod token;

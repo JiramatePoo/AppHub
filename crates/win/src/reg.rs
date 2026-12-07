@@ -289,6 +289,39 @@ pub fn enum_values(root: Root, key: &str) -> Option<Vec<(String, u32, Vec<u8>)>>
     Some(out)
 }
 
+/// Names of the subkeys of a key (empty when it cannot be opened).
+pub fn enum_keys(root: Root, key: &str) -> Vec<String> {
+    let k = wz(key);
+    let mut out = Vec::new();
+    // SAFETY: key handle closed below; name buffer holds the longest key name (255 chars).
+    unsafe {
+        let mut h: HKEY = null_mut();
+        if RegOpenKeyExW(root.hkey(), k.as_ptr(), 0, KEY_READ | KEY_WOW64_64KEY, &mut h) != ERROR_SUCCESS {
+            return out;
+        }
+        let mut name = [0u16; 256];
+        for i in 0.. {
+            let mut len = name.len() as u32;
+            let rc = RegEnumKeyExW(
+                h,
+                i,
+                name.as_mut_ptr(),
+                &mut len,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            );
+            if rc != ERROR_SUCCESS {
+                break;
+            }
+            out.push(String::from_utf16_lossy(&name[..len as usize]));
+        }
+        RegCloseKey(h);
+    }
+    out
+}
+
 /// UTF-16 registry string data (REG_SZ/REG_EXPAND_SZ) to text, NUL-trimmed.
 pub fn data_to_string(data: &[u8]) -> String {
     let w: Vec<u16> = data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();

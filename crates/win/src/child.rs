@@ -3,13 +3,9 @@
 //! allowed. Executables are always given by full path from system locations, never looked up on PATH.
 
 use std::io::Read;
-use std::os::windows::process::CommandExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// How a run ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,14 +29,11 @@ pub fn run(
     stop: &dyn Fn() -> bool,
     on_line: &mut dyn FnMut(&str),
 ) -> std::io::Result<Ended> {
-    let mut child = Command::new(exe)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()?;
-    let mut out = child.stdout.take().expect("piped");
+    let mut child =
+        crate::spawn::spawn(exe, args, true, true).map_err(|e| std::io::Error::from_raw_os_error(e.0 as i32))?;
+    let Some(mut out) = child.stdout.take() else {
+        return Err(std::io::Error::other("no output pipe"));
+    };
     let (tx, rx) = channel::<String>();
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
@@ -87,16 +80,16 @@ pub fn run(
             }
             Err(RecvTimeoutError::Disconnected) => {
                 if exit.is_none() {
-                    exit = child.wait().ok().and_then(|s| s.code()).map(|c| c as u32);
+                    exit = child.wait();
                 }
                 break;
             }
             Err(RecvTimeoutError::Timeout) => {}
         }
         if exit.is_none()
-            && let Ok(Some(s)) = child.try_wait()
+            && let Some(c) = child.try_wait()
         {
-            exit = s.code().map(|c| c as u32);
+            exit = Some(c);
             exited_at = Some(Instant::now());
         }
         // A grandchild can keep the pipe open after the tool exits: stop reading 3 s after the exit.
@@ -106,8 +99,8 @@ pub fn run(
         if exit.is_none() && (start.elapsed() > limit || stop()) {
             timed_out = start.elapsed() > limit;
             if killable {
-                let _ = child.kill();
-                exit = child.wait().ok().and_then(|s| s.code()).map(|c| c as u32);
+                child.kill();
+                exit = child.try_wait();
             }
             break;
         }

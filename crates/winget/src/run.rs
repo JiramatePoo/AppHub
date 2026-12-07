@@ -3,13 +3,9 @@
 //! keep it open after winget exits: then the output is taken 3 s after the exit without the rest (old script rule).
 
 use std::io::Read;
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Result of one winget run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,17 +39,13 @@ pub fn run(
     kill_on_timeout: bool,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Output, RunError> {
-    let mut child = Command::new(exe)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .map_err(|e| RunError::Start(e.to_string()))?;
+    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut child = apphub_win::spawn::spawn(exe, &argv, true, true).map_err(|e| RunError::Start(e.to_string()))?;
     let buf = Arc::new(Mutex::new(Vec::<u8>::new()));
     let done = Arc::new(Mutex::new(false));
-    let mut out = child.stdout.take().expect("piped stdout");
+    let Some(mut out) = child.stdout.take() else {
+        return Err(RunError::Start("no output pipe".into()));
+    };
     let (b2, d2) = (Arc::clone(&buf), Arc::clone(&done));
     std::thread::spawn(move || {
         let mut chunk = [0u8; 8192];
@@ -78,14 +70,14 @@ pub fn run(
     let start = Instant::now();
     let mut timed_out = false;
     let status = loop {
-        if let Ok(Some(s)) = child.try_wait() {
-            break Some(s);
+        if let Some(c) = child.try_wait() {
+            break Some(c);
         }
         if start.elapsed() > limit || cancelled() {
             timed_out = start.elapsed() > limit;
             if kill_on_timeout {
-                let _ = child.kill();
-                break child.wait().ok();
+                child.kill();
+                break child.try_wait();
             }
             // Not killable: keep waiting for it to finish on its own.
             if !kill_on_timeout && start.elapsed() > limit * 4 {
@@ -100,7 +92,7 @@ pub fn run(
         std::thread::sleep(Duration::from_millis(50));
     }
     let bytes = buf.lock().map(|b| b.clone()).unwrap_or_default();
-    let code = status.and_then(|s| s.code()).map(|c| c as u32).unwrap_or(u32::MAX);
+    let code = status.unwrap_or(u32::MAX);
     Ok(Output {
         code,
         text: String::from_utf8_lossy(&bytes).into_owned(),

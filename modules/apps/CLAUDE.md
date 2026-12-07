@@ -6,6 +6,7 @@ Docs/PLAN.md C5.4. Safe Rust only. `AppsPage` with the queue in both windows (us
 - `lib.rs`: tabs Search | Installed | App sets (`Node::Segmented`); worker jobs (search, `winget list`, versions, export, queue run);
   queue of `Action` (Install, Uninstall, Rollback = restore point + uninstall + install old version + blocking pin,
   Pin), one item at a time, per-item result, retry, pause when an installer needs a restart first; dedupe by action+id.
+- Search and Installed rows are `Node::Entry` (short name, icon from `winget::arp` read with each installed list).
 - `sets.rs`: app set = winget export JSON + top-level `AppHub` key (`FormatVersion`, `Pins`); validated reader
   (problems listed, never fatal), `add_extras` for saving.
 - `tests/fixtures/set_jq.json`: also used by the CI "fresh Windows" step.

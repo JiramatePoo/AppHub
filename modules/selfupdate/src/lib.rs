@@ -285,21 +285,18 @@ fn install(f: &release::Files, tag: Option<&str>) -> Result<String, String> {
 
 /// Runs `AppHub.exe --post-update` (re-registers tasks and the uninstall entry) and waits up to 2 minutes.
 fn start_check(exe: &Path) -> Result<(), String> {
-    let mut child = std::process::Command::new(exe)
-        .arg("--post-update")
-        .spawn()
-        .map_err(|e| format!("could not start: {e}"))?;
+    let child =
+        apphub_win::spawn::spawn(exe, &["--post-update"], false, false).map_err(|e| format!("could not start: {e}"))?;
     let start = Instant::now();
     loop {
-        match child.try_wait() {
-            Ok(Some(s)) if s.success() => return Ok(()),
-            Ok(Some(s)) => return Err(format!("exit code {}", s.code().unwrap_or(-1))),
-            Ok(None) if start.elapsed() > Duration::from_secs(120) => {
-                let _ = child.kill();
+        match child.wait_ms(200) {
+            Some(0) => return Ok(()),
+            Some(c) => return Err(format!("exit code {}", c as i32)),
+            None if start.elapsed() > Duration::from_secs(120) => {
+                child.kill();
                 return Err("no answer within 2 minutes".into());
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(200)),
-            Err(e) => return Err(e.to_string()),
+            None => {}
         }
     }
 }

@@ -43,7 +43,12 @@ pub fn tile_from_file(path: &std::path::Path) -> Option<TileImage> {
 
 /// Tile from the large icon of an exe.
 pub fn tile_from_exe(path: &std::path::Path) -> Option<TileImage> {
-    compose(&source_from_exe(path)?)
+    compose(&source_from_exe(path, 0, 256)?)
+}
+
+/// List-row icon: icon `index` of `file` (exe, dll or ico) fitted into `size`² pixels, kept as drawn (no plate).
+pub(crate) fn small_icon(file: &str, index: i32, size: i32) -> Option<TileImage> {
+    fit(&source_from_exe(std::path::Path::new(file), index, size)?, size)
 }
 
 fn source_from_file(path: &std::path::Path) -> Option<Source> {
@@ -103,7 +108,7 @@ unsafe fn read_argb(bmp: *mut GpBitmap) -> Option<Source> {
 const PIXEL_FORMAT_32BPP_ARGB: i32 = 0x0026_200A;
 const PIXEL_FORMAT_32BPP_PARGB: i32 = 0x000E_200B;
 
-fn source_from_exe(path: &std::path::Path) -> Option<Source> {
+fn source_from_exe(path: &std::path::Path, index: i32, px: i32) -> Option<Source> {
     let w: Vec<u16> = path
         .as_os_str()
         .to_string_lossy()
@@ -114,7 +119,7 @@ fn source_from_exe(path: &std::path::Path) -> Option<Source> {
     unsafe {
         let mut icon: HICON = null_mut();
         let mut id = 0u32;
-        let n = PrivateExtractIconsW(w.as_ptr(), 0, 256, 256, &mut icon, &mut id, 1, 0);
+        let n = PrivateExtractIconsW(w.as_ptr(), index, px, px, &mut icon, &mut id, 1, 0);
         if n == 0 || n == u32::MAX || icon.is_null() {
             return None;
         }
@@ -278,6 +283,58 @@ fn compose(s: &Source) -> Option<TileImage> {
     })
 }
 
+/// Scales a source to fit `size`² (aspect kept, centred, transparent around).
+fn fit(s: &Source, size: i32) -> Option<TileImage> {
+    let mut out = vec![0u32; (size * size) as usize];
+    // SAFETY: both GDI+ bitmaps wrap Vec buffers that outlive them; all objects disposed before returning.
+    unsafe {
+        let mut src_bmp: *mut GpBitmap = null_mut();
+        GdipCreateBitmapFromScan0(
+            s.w,
+            s.h,
+            s.w * 4,
+            PIXEL_FORMAT_32BPP_ARGB,
+            s.argb.as_ptr() as *mut u8,
+            &mut src_bmp,
+        );
+        let mut dst: *mut GpBitmap = null_mut();
+        GdipCreateBitmapFromScan0(
+            size,
+            size,
+            size * 4,
+            PIXEL_FORMAT_32BPP_PARGB,
+            out.as_mut_ptr().cast(),
+            &mut dst,
+        );
+        let mut ok = false;
+        if !src_bmp.is_null() && !dst.is_null() {
+            let mut g: *mut GpGraphics = null_mut();
+            GdipGetImageGraphicsContext(dst as *mut GpImage, &mut g);
+            GdipSetInterpolationMode(g, InterpolationModeHighQualityBicubic);
+            GdipSetPixelOffsetMode(g, PixelOffsetModeHighQuality);
+            let k = (size as f32 / s.w as f32).min(size as f32 / s.h as f32);
+            let (w, h) = (((s.w as f32 * k) as i32).max(1), ((s.h as f32 * k) as i32).max(1));
+            GdipDrawImageRectI(g, src_bmp as *mut GpImage, (size - w) / 2, (size - h) / 2, w, h);
+            GdipDeleteGraphics(g);
+            ok = true;
+        }
+        if !dst.is_null() {
+            GdipDisposeImage(dst as *mut GpImage);
+        }
+        if !src_bmp.is_null() {
+            GdipDisposeImage(src_bmp as *mut GpImage);
+        }
+        if !ok {
+            return None;
+        }
+    }
+    Some(TileImage {
+        size,
+        pixels: out,
+        plate: false,
+    })
+}
+
 pub(crate) fn round_path(x: f32, y: f32, w: f32, h: f32, r: f32) -> *mut GpPath {
     let mut path: *mut GpPath = null_mut();
     let d = (r * 2.0).min(w).min(h).max(1.0);
@@ -328,6 +385,18 @@ mod tests {
             }
         }
         Source { w, h, argb }
+    }
+
+    #[test]
+    fn small_icons_from_system_files() {
+        start_gdiplus();
+        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let img = small_icon(&format!("{sys}\\notepad.exe"), 0, 48).expect("notepad icon");
+        assert_eq!((img.size, img.pixels.len()), (48, 48 * 48));
+        assert!(img.pixels.iter().any(|p| p >> 24 != 0), "some visible pixels");
+        // shell32 icon by index; a missing file gives nothing.
+        assert!(small_icon(&format!("{sys}\\System32\\shell32.dll"), 3, 48).is_some());
+        assert!(small_icon(r"C:\does\not\exist.exe", 0, 48).is_none());
     }
 
     #[test]

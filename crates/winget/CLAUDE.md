@@ -9,6 +9,8 @@ ADR 0005 (+ amendment: CLI only in v1). Safe Rust only. Shared by Apps, Updates 
   `pin_list`, `pin_add` (Pinning/Blocking/Gating range, `--force` = overwrite the existing pin, verified), `pin_remove`,
   `search`, `show_versions`); ids/versions/ranges validated; never `--force` on install/uninstall, never
   `--ignore-security-hash`. `pin list --id X` ignores the filter (lists all pins).
+- `arp.rs`: app icons from the Uninstall registry (`read()`; `find()` by `ARP\...` key, exact name, or a unique
+  entry starting with a name winget cut with `…`).
 - `rows.rs`: typed parsers (`parse_upgrade` first table only + pinned count + last line, `parse_pins`,
   `parse_search`, `parse_versions`, `parse_list` (ARP/MSIX ids may contain spaces; `managed()`)), id shape/safety
   checks.

@@ -1,7 +1,7 @@
 //! Layout and painting of a page (Material 3 Expressive, `docs/claude/ui-design.md`): navigation rail, content pane,
 //! components, state layers, focus rings, progress, scrollbar. Called with the window's back buffer.
 
-use crate::color::{Argb, colorref, with_alpha};
+use crate::color::{Argb, blend, colorref, with_alpha};
 use crate::gfx::Graphics;
 use crate::icons::Icon;
 use crate::image;
@@ -120,6 +120,31 @@ impl P<'_> {
         );
     }
 
+    /// App icon of a list row, or a letter plate while it loads and when there is none.
+    fn app_icon(&self, s: &State, icon: Option<&str>, title: &str, r: RECT, muted: bool) {
+        let t = s.theme;
+        let side = r.right - r.left;
+        match icon.and_then(|loc| crate::appicon::get(loc, s.hwnd as isize)) {
+            Some(img) => image::draw(self.g.raw(), &img, r.left, r.top, side),
+            None => {
+                self.g
+                    .fill_round(tuple(&r), s.sc(tk::CORNER_S), t.s.secondary_container);
+                let letter: String = title
+                    .chars()
+                    .find(|c| c.is_alphanumeric())
+                    .map(|c| c.to_uppercase().collect())
+                    .unwrap_or_default();
+                let on = if muted {
+                    t.s.on_surface_variant
+                } else {
+                    t.s.on_secondary_container
+                };
+                let f = s.fonts.get(Type::TitleMedium);
+                draw_text(self.hdc, f, on, &letter, r, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+            }
+        }
+    }
+
     /// State layer: the content color over a shape at the summed state opacity (none in high contrast).
     fn layer(&self, s: &State, r: RECT, radius: i32, content: Argb, amount: f32) {
         if !s.theme.hc && amount > 0.001 {
@@ -209,6 +234,7 @@ pub(crate) fn paint(s: &mut State, hdc: HDC, w: i32, h: i32) {
         let from = s.anim.value(Key::Nav, s.nav_shown as f32);
         s.animate(Key::Nav, from, sel as f32, tk::SPATIAL_DEFAULT);
         s.nav_shown = sel;
+        s.shown.clear();
         // The new page fades in and slides up a little (Material fade-through, incoming half).
         if !s.theme.reduce_motion && !s.theme.hc {
             s.anim.kick(Key::Page, 0.0, 1.0, tk::EFFECTS_SLOW);
@@ -276,7 +302,8 @@ pub(crate) fn paint(s: &mut State, hdc: HDC, w: i32, h: i32) {
     // Springs of things no longer on the page.
     let items: Vec<Hit> = s.items.iter().map(|i| i.hit).collect();
     s.anim.retain(|k| match k {
-        Key::Hover(h) | Key::Press(h) | Key::Ripple(h) => items.contains(h),
+        Key::Hover(h) | Key::Press(h) | Key::Ripple(h) | Key::Select(h) => items.contains(h),
+        Key::Progress(_) | Key::Focus(_) => true,
         Key::Nav | Key::Scrollbar | Key::Scroll | Key::Overscroll | Key::Page => true,
     });
 }
@@ -398,6 +425,7 @@ fn rail(s: &mut State, p: &P, sel: usize, w: i32, h: i32) -> i32 {
 fn group_kind(n: Option<&Node>) -> u8 {
     match n {
         Some(Node::Item { text, .. }) if !text.is_empty() => 1,
+        Some(Node::Entry { .. }) => 1,
         Some(Node::StepRow { .. }) => 2,
         _ => 0,
     }
@@ -515,7 +543,30 @@ fn content(s: &mut State, p: &P, x: i32, mut y: i32, width: i32) -> i32 {
             }
             Node::Tiles(tiles) => y = paint_tiles(s, p, tiles, x, y, width),
             Node::Item { text, muted, buttons } => {
-                y = list_item(s, p, (text, *muted, buttons), (x, y, width), (prev_same, next_same));
+                y = list_item(
+                    s,
+                    p,
+                    (text, *muted, buttons),
+                    None,
+                    (x, y, width),
+                    (prev_same, next_same),
+                );
+            }
+            Node::Entry {
+                title,
+                detail,
+                icon,
+                muted,
+                buttons,
+            } => {
+                y = list_item(
+                    s,
+                    p,
+                    (detail, *muted, buttons),
+                    Some((title, icon.as_deref())),
+                    (x, y, width),
+                    (prev_same, next_same),
+                );
             }
             Node::StepRow {
                 title,
@@ -615,10 +666,12 @@ fn list_item(
     s: &mut State,
     p: &P,
     (text, muted, buttons): (&str, bool, &[(u32, String, bool)]),
+    lead: Option<(&str, Option<&str>)>,
     (x, y, width): (i32, i32, i32),
     (prev_same, next_same): (bool, bool),
 ) -> i32 {
     let t = s.theme;
+    let lead_w = if lead.is_some() { s.sc(tk::ENTRY_ICON + 16) } else { 0 };
     let f = s.fonts.get(Type::BodyMedium);
     let bf = s.fonts.get(Type::LabelLarge);
     let (bh, bpad, gap) = (s.sc(tk::SMALL_BUTTON_H), s.sc(tk::SMALL_BUTTON_PAD), s.sc(8));
@@ -628,10 +681,21 @@ fn list_item(
         .collect();
     let total: i32 = widths.iter().sum::<i32>() + gap * widths.len().saturating_sub(1) as i32;
     let px = s.sc(tk::ROW_PAD_X);
-    let tw = (width - 2 * px - total - if total > 0 { s.sc(12) } else { 0 }).max(s.sc(120));
-    let text_h = text_height(p.hdc, f, text, tw);
+    let tw = (width - 2 * px - lead_w - total - if total > 0 { s.sc(12) } else { 0 }).max(s.sc(120));
+    let tf = s.fonts.get(Type::LabelLarge);
+    // Entry: title line + one detail line, both cut with an ellipsis (long app names and command lines).
+    let line = text_height(p.hdc, f, "Ag", tw);
+    let title_h = if lead.is_some() {
+        text_height(p.hdc, tf, "Ag", tw)
+    } else {
+        0
+    };
+    let text_h = match lead {
+        Some(_) => title_h + if text.is_empty() { 0 } else { line },
+        None => text_height(p.hdc, f, text, tw),
+    };
     // A row without text is just its buttons, right-aligned, without a card.
-    let bare = text.is_empty();
+    let bare = text.is_empty() && lead.is_none();
     let rh = if bare {
         bh
     } else {
@@ -646,14 +710,26 @@ fn list_item(
     }
     let c = if muted { t.s.on_surface_variant } else { t.s.on_surface };
     let ty = y + (rh - text_h) / 2;
-    draw_text(
-        p.hdc,
-        f,
-        c,
-        text,
-        rect(x + px, ty, x + px + tw, ty + text_h),
-        DT_WORDBREAK,
-    );
+    let tx = x + px + lead_w;
+    match lead {
+        Some((title, icon)) => {
+            let side = s.sc(tk::ENTRY_ICON);
+            let ir = rect(x + px, y + (rh - side) / 2, x + px + side, y + (rh - side) / 2 + side);
+            p.app_icon(s, icon, title, ir, muted);
+            let one = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX;
+            draw_text(p.hdc, tf, c, title, rect(tx, ty, tx + tw, ty + title_h), one);
+            let dy = ty + title_h;
+            draw_text(
+                p.hdc,
+                f,
+                t.s.on_surface_variant,
+                text,
+                rect(tx, dy, tx + tw, dy + line),
+                one,
+            );
+        }
+        None => draw_text(p.hdc, f, c, text, rect(tx, ty, tx + tw, ty + text_h), DT_WORDBREAK),
+    }
     let mut bx = x + width - px - total;
     for ((id, label, enabled), bw) in buttons.iter().zip(widths) {
         let br = rect(bx, y + (rh - bh) / 2, bx + bw, y + (rh - bh) / 2 + bh);
@@ -791,7 +867,10 @@ fn progress(s: &mut State, p: &P, x0: i32, x1: i32, cy: i32, pct: Option<u8>) {
     };
     match pct {
         Some(v) => {
-            let end = x0f + len * v.min(100) as f32 / 100.0;
+            // The fill glides to each new value (Compose ProgressAnimationSpec: spring 1.0 / 50).
+            let key = Key::Progress(x0 as u32 ^ ((cy as u32) << 16));
+            let shown = s.follow(key, v.min(100) as f32, tk::PROGRESS_FILL).clamp(0.0, 100.0);
+            let end = x0f + len * shown / 100.0;
             wave(x0f, end.max(x0f + 1.0));
             track(end + gap, x1f);
             // Stop indicator at the end of the track.
@@ -844,12 +923,13 @@ fn text_box(s: &mut State, p: &P, id: u32, initial: &str, bw: i32, x: i32, y: i3
     let r = rect(x, y, x + w2, y + h);
     let radius = s.sc(tk::CORNER_XS);
     p.g.fill_round(tuple(&r), radius, t.s.surface);
-    let (oc, ow) = if has_focus {
-        (t.s.primary, s.sc(2).max(2))
-    } else {
-        (t.s.outline, s.sc(1).max(1))
-    };
-    p.g.stroke_round(tuple(&r), radius, oc, ow as f32);
+    // Focus fades the outline to primary and thickens it (Compose text field indicator animation).
+    let k = s
+        .follow(Key::Focus(id), if has_focus { 1.0 } else { 0.0 }, tk::EFFECTS_FAST)
+        .clamp(0.0, 1.0);
+    let oc = blend(t.s.outline, t.s.primary, k);
+    let ow = s.sc(1).max(1) as f32 + (s.sc(2).max(2) - s.sc(1).max(1)) as f32 * k;
+    p.g.stroke_round(tuple(&r), radius, oc, ow);
     let f = s.fonts.get(Type::BodyLarge);
     let eh = text_height(p.hdc, f, "Ag", w2);
     let (ex, ey, ew) = (x + s.sc(12), y + (h - eh) / 2, w2 - s.sc(24));
@@ -875,27 +955,53 @@ fn segmented(s: &mut State, p: &P, items: &[(u32, String)], selected: u32, x: i3
     let (h, pad, gap) = (s.sc(tk::SEGMENT_H), s.sc(16), s.sc(tk::SEGMENT_GAP));
     let check = if s.icons { s.sc(18 + 8) } else { 0 };
     let n = items.len();
+    // Selection (0..1, overshoots on the spatial spring): inner corners morph to the full pill, colors cross-fade, the
+    // check mark slides in (Compose ToggleButton + ButtonGroupDefaults.connected*ButtonShapes).
+    let sel: Vec<f32> = items
+        .iter()
+        .map(|(id, _)| {
+            let target = if *id == selected { 1.0 } else { 0.0 };
+            s.follow(Key::Select(Hit::Button(*id)), target, tk::SPATIAL_FAST)
+        })
+        .collect();
+    let mut widths: Vec<i32> = items
+        .iter()
+        .zip(&sel)
+        .map(|((_, label), k)| {
+            text_width(p.hdc, f, label) + 2 * pad + (check as f32 * k.clamp(0.0, 1.0)).round() as i32
+        })
+        .collect();
+    // The pressed button widens by 15 % and its neighbours give the room (ButtonGroupDefaults.ExpandedRatio).
+    if let Some(i) = items.iter().position(|(id, _)| press(s, Hit::Button(*id)) > 0.001) {
+        let grow = (widths[i] as f32 * 0.15 * press(s, Hit::Button(items[i].0)).clamp(0.0, 1.2)).round() as i32;
+        let (l, r) = (i > 0, i + 1 < n);
+        let parts = l as i32 + r as i32;
+        if parts > 0 && grow > 0 {
+            widths[i] += grow;
+            if l {
+                widths[i - 1] -= grow / parts;
+            }
+            if r {
+                widths[i + 1] -= grow - grow / parts * (parts - 1);
+            }
+        }
+    }
     let mut bx = x;
     for (i, (id, label)) in items.iter().enumerate() {
         let on_sel = *id == selected;
-        let bw = text_width(p.hdc, f, label) + 2 * pad + if on_sel { check } else { 0 };
-        let bw = bw.min(x + width - bx).max(s.sc(40));
+        let k = sel[i];
+        let kc = k.clamp(0.0, 1.0);
+        let bw = widths[i].min(x + width - bx).max(s.sc(40));
         let r = rect(bx, y, bx + bw, y + h);
         let hit = Hit::Button(*id);
         let full = (h / 2) as f32;
         let inner = s.sc(tk::CORNER_S) as f32 - press(s, hit).clamp(0.0, 1.2) * s.sc(4) as f32;
-        let corners = if on_sel {
-            [full; 4]
-        } else {
-            let l = if i == 0 { full } else { inner };
-            let rr = if i + 1 == n { full } else { inner };
-            [l, rr, rr, l]
-        };
-        let (container, on) = if on_sel {
-            (t.s.secondary_container, t.s.on_secondary_container)
-        } else {
-            (t.s.surface_container_highest, t.s.on_surface_variant)
-        };
+        let inner = (inner + (full - inner) * k).clamp(0.0, full);
+        let l = if i == 0 { full } else { inner };
+        let rr = if i + 1 == n { full } else { inner };
+        let corners = [l, rr, rr, l];
+        let container = blend(t.s.surface_container_highest, t.s.secondary_container, kc);
+        let on = blend(t.s.on_surface_variant, t.s.on_secondary_container, kc);
         p.g.fill_corners(tuple(&r), corners, container);
         if t.hc {
             p.g.stroke_round(tuple(&r), s.sc(tk::CORNER_S), on, if on_sel { 2.0 } else { 1.0 });
@@ -906,9 +1012,19 @@ fn segmented(s: &mut State, p: &P, items: &[(u32, String)], selected: u32, x: i3
         }
         p.ripple(s, hit, r, (h / 2).min(s.sc(tk::CORNER_S)), on);
         let mut lx = r.left + pad;
-        if on_sel && check > 0 {
-            p.icon(s, Icon::Check, false, 20, rect(lx, r.top, lx + s.sc(18), r.bottom), on);
-            lx += check;
+        if check > 0 && kc > 0.01 {
+            let shown = (check as f32 * kc).round() as i32;
+            // The check fades and scales in with the room it gets.
+            let ic = blend(container, on, kc);
+            p.icon(
+                s,
+                Icon::Check,
+                false,
+                20,
+                rect(lx, r.top, lx + s.sc(18).min(shown), r.bottom),
+                ic,
+            );
+            lx += shown;
         }
         draw_text(
             p.hdc,

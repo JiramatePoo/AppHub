@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod args;
+pub mod arp;
 pub mod codes;
 pub mod rows;
 pub mod run;
