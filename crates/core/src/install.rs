@@ -21,6 +21,7 @@ pub mod exit {
 pub fn ensure_data_dirs() -> Outcome {
     secure_dir::ensure(&data_dir(), secure_dir::ADMIN_WRITE_USERS_READ).map_err(|e| format!("data folder: {e}"))?;
     secure_dir::ensure(&admin_log_dir(), secure_dir::ADMIN_WRITE_USERS_READ).map_err(|e| format!("log folder: {e}"))?;
+    secure_dir::ensure(&run_dir(), secure_dir::ADMIN_WRITE_USERS_READ).map_err(|e| format!("run folder: {e}"))?;
     secure_dir::ensure(&admin_temp_dir(), secure_dir::ADMIN_ONLY).map_err(|e| format!("temp folder: {e}"))?;
     Ok(())
 }
@@ -37,6 +38,12 @@ fn step<T>(name: &str, r: Result<T, impl std::fmt::Display>) -> Result<T, String
             Err(m)
         }
     }
+}
+
+/// A maintenance run (manual helper or sign-in auto-run) is working: stopping it would cut DISM or winget off in the
+/// middle (the manual helper has no window to close).
+pub fn maintenance_running() -> bool {
+    instance::admin_running("Auto") || instance::admin_running("Run")
 }
 
 /// Stops other running AppHub copies of the installed exe (windows asked to close first, then terminated).
@@ -56,8 +63,8 @@ pub fn install(source: &Path) -> Result<(), (i32, String)> {
     install_with(source, true)
 }
 
-/// `--post-update`: the new exe is already in place (self-update swap); the admin window that started it keeps
-/// running, so other copies are not stopped. Re-registers tasks, shortcut and the uninstall entry for the new version.
+/// `--post-update`: the new exe is already in place (self-update swap); the admin helper that started it and the user
+/// window keep running (the user restarts into the new version), so other copies are not stopped. Re-registers tasks, shortcut and the uninstall entry for the new version.
 pub fn post_update() -> Result<(), (i32, String)> {
     install_with(&installed_exe(), false)
 }
@@ -67,10 +74,10 @@ fn install_with(source: &Path, stop_others: bool) -> Result<(), (i32, String)> {
     if !token::is_elevated() {
         return Err((exit::NOT_ELEVATED, "install needs administrator rights".into()));
     }
-    if stop_others && instance::admin_running("Auto") {
+    if stop_others && maintenance_running() {
         return Err((
             exit::AUTO_RUNNING,
-            "the auto-run is working; install again when it has finished".into(),
+            "maintenance is running; install again when it has finished".into(),
         ));
     }
     log::info(&format!(
@@ -175,10 +182,10 @@ pub fn uninstall(running: &Path) -> Result<(), (i32, String)> {
     if !token::is_elevated() {
         return Err((exit::NOT_ELEVATED, "uninstall needs administrator rights".into()));
     }
-    if instance::admin_running("Auto") {
+    if maintenance_running() {
         return Err((
             exit::AUTO_RUNNING,
-            "the auto-run is working; uninstall when it has finished".into(),
+            "maintenance is running; uninstall when it has finished".into(),
         ));
     }
     log::info("uninstall: start");

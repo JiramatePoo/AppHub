@@ -60,14 +60,16 @@ impl RunRecord {
     }
 }
 
-fn esc(s: &str) -> String {
+/// Escapes tabs, newlines and backslashes (tab-separated record lines).
+pub fn esc(s: &str) -> String {
     s.replace('\\', "\\\\")
         .replace('\t', "\\t")
         .replace('\n', "\\n")
         .replace('\r', "\\r")
 }
 
-fn unesc(s: &str) -> String {
+/// Reverses [esc].
+pub fn unesc(s: &str) -> String {
     let mut o = String::new();
     let mut it = s.chars();
     while let Some(c) = it.next() {

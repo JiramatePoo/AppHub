@@ -1,53 +1,9 @@
-//! Command line → mode. Strict: anything not exactly matching a known form is refused (ADR 0007: the admin task passes
-//! `$(Arg0)` raw into `--admin $(Arg0)`, so a caller could try to smuggle extra arguments or odd page ids).
+//! Command line → mode. Strict: anything not exactly matching a known form is refused. The admin task passes
+//! `$(Arg0)` raw into `--admin $(Arg0)` (ADR 0007, 0011), so a caller could try to smuggle extra arguments: the single
+//! argument after `--admin` is an action token checked by `action::Request::parse`.
 
+use crate::action::Request;
 use std::path::PathBuf;
-
-/// Admin pages the "AppHub Admin" task may open. Fixed list; ids are exact lowercase ASCII.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Page {
-    Maintenance,
-    Updates,
-    Apps,
-    Startup,
-    /// AppHub's own update (ADR 0008).
-    Update,
-}
-
-impl Page {
-    pub const ALL: [Page; 5] = [
-        Page::Maintenance,
-        Page::Updates,
-        Page::Apps,
-        Page::Startup,
-        Page::Update,
-    ];
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Page::Maintenance => "maintenance",
-            Page::Updates => "updates",
-            Page::Apps => "apps",
-            Page::Startup => "startup",
-            Page::Update => "update",
-        }
-    }
-
-    pub fn title(self) -> &'static str {
-        match self {
-            Page::Maintenance => "Maintenance",
-            Page::Updates => "Updates",
-            Page::Apps => "Apps",
-            Page::Startup => "Startup apps",
-            Page::Update => "App Hub update",
-        }
-    }
-
-    /// Exact match against the allow-list.
-    pub fn parse(id: &str) -> Option<Page> {
-        Page::ALL.into_iter().find(|p| p.id() == id)
-    }
-}
 
 /// How this process was asked to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,7 +12,8 @@ pub enum Mode {
     User {
         measure: Option<PathBuf>,
     },
-    Admin(Page),
+    /// One admin action, elevated, no window (ADR 0011).
+    AdminAction(Request),
     Auto,
     Install,
     Uninstall,
@@ -69,7 +26,7 @@ pub enum Mode {
 /// Why the command line was refused (logged; never echoed into an elevated action).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refused {
-    UnknownPage(String),
+    BadAction(&'static str, String),
     BadArguments(Vec<String>),
 }
 
@@ -77,7 +34,7 @@ impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // Debug formatting escapes control characters, so a hostile argument cannot forge log lines.
         match self {
-            Refused::UnknownPage(p) => write!(f, "unknown admin page id {p:?}"),
+            Refused::BadAction(why, a) => write!(f, "refused admin action ({why}) {a:?}"),
             Refused::BadArguments(a) => write!(f, "unsupported arguments {a:?}"),
         }
     }
@@ -91,9 +48,9 @@ pub fn parse(args: &[String]) -> Result<Mode, Refused> {
         ["--measure", file] if !file.is_empty() => Ok(Mode::User {
             measure: Some(PathBuf::from(file)),
         }),
-        ["--admin", id] => Page::parse(id)
-            .map(Mode::Admin)
-            .ok_or_else(|| Refused::UnknownPage(clip(id))),
+        ["--admin", token] => Request::parse(token)
+            .map(Mode::AdminAction)
+            .map_err(|why| Refused::BadAction(why, clip(token))),
         ["--auto"] => Ok(Mode::Auto),
         ["--install"] => Ok(Mode::Install),
         ["--uninstall"] => Ok(Mode::Uninstall),
@@ -111,32 +68,40 @@ fn clip(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::action::Action;
 
     fn p(a: &[&str]) -> Result<Mode, Refused> {
         parse(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     }
 
     #[test]
-    fn every_page_id_round_trips() {
-        for page in Page::ALL {
-            assert_eq!(p(&["--admin", page.id()]), Ok(Mode::Admin(page)));
-        }
+    fn admin_action_parses() {
+        assert_eq!(
+            p(&["--admin", "run-due.n0000000000000007"]),
+            Ok(Mode::AdminAction(Request {
+                action: Action::RunDue,
+                id: 7
+            }))
+        );
     }
 
     #[test]
-    fn unknown_or_odd_page_ids_are_refused() {
+    fn old_page_ids_and_odd_tokens_are_refused() {
         for bad in [
             "",
+            "maintenance",
+            "updates",
+            "apps",
+            "startup",
+            "update",
             "Maintenance",
-            "maintenance ",
-            " maintenance",
-            "maint",
+            "run-due",
             "../maintenance",
             "updates;apps",
             "อัปเดต",
         ] {
             assert!(
-                matches!(p(&["--admin", bad]), Err(Refused::UnknownPage(_))),
+                matches!(p(&["--admin", bad]), Err(Refused::BadAction(..))),
                 "{bad:?} accepted"
             );
         }
@@ -144,14 +109,14 @@ mod tests {
 
     #[test]
     fn smuggled_arguments_are_refused() {
-        // `$(Arg0)` = "maintenance --install" arrives as two arguments.
+        // `$(Arg0)` = "run-due.n… --install" arrives as two arguments.
         assert!(matches!(
-            p(&["--admin", "maintenance", "--install"]),
+            p(&["--admin", "run-due.n0000000000000001", "--install"]),
             Err(Refused::BadArguments(_))
         ));
         assert!(matches!(p(&["--admin"]), Err(Refused::BadArguments(_))));
         assert!(matches!(
-            p(&["--install", "--admin", "apps"]),
+            p(&["--install", "--admin", "run-due.n0000000000000001"]),
             Err(Refused::BadArguments(_))
         ));
         assert!(matches!(p(&["--INSTALL"]), Err(Refused::BadArguments(_))));
@@ -177,6 +142,6 @@ mod tests {
         let r = p(&["--admin", "x\r\nFAKE LOG LINE"]).unwrap_err().to_string();
         assert!(!r.contains('\n') && !r.contains('\r'));
         let long = "a".repeat(500);
-        assert!(p(&["--admin", &long]).unwrap_err().to_string().len() < 120);
+        assert!(p(&["--admin", &long]).unwrap_err().to_string().len() < 140);
     }
 }

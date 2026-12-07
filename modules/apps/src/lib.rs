@@ -1,7 +1,7 @@
-//! Apps (docs/PLAN.md C5.4): Search | Installed | App sets. The user window views; the admin window installs,
-//! uninstalls and rolls back through a queue that runs one item at a time (Windows Installer runs one MSI at a time),
-//! with a result per item and retry. Install queues and set files are built and chosen inside the window that runs
-//! them, never passed in from outside (ADR 0007).
+//! Apps (docs/PLAN.md C5.4): Search | Installed | App sets. The user window installs, uninstalls and rolls back
+//! through a queue that runs one item at a time (Windows Installer runs one MSI at a time), with a result per item and
+//! retry (ADR 0009: winget refuses per-user packages elevated; installers for all users show their own Windows prompt).
+//! Install queues and set files are built and chosen inside the window that runs them, never passed in from outside.
 #![forbid(unsafe_code)]
 
 pub mod sets;
@@ -294,7 +294,6 @@ fn worker(jobs: Receiver<Job>, tx: Sender<Msg>, waker: Waker) {
 }
 
 pub struct AppsPage {
-    admin: bool,
     tab: Tab,
     query: String,
     results: Option<Result<Vec<SearchRow>, String>>,
@@ -309,10 +308,15 @@ pub struct AppsPage {
     rx: Option<Receiver<Msg>>,
 }
 
+impl Default for AppsPage {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AppsPage {
-    pub fn new(admin: bool) -> Self {
+    pub fn new() -> Self {
         Self {
-            admin,
             tab: Tab::Search,
             query: String::new(),
             results: None,
@@ -618,11 +622,10 @@ impl AppsPage {
                 ],
             ));
         }
-        v.push(Node::Muted(if self.admin {
-            "Admin window: for apps installed for all users. Apps installed only for you must be changed in the normal window (winget refuses them here).".into()
-        } else {
-            "Apps installed only for you change here without admin rights; installers for all users may show a Windows prompt.".into()
-        }));
+        v.push(Node::Muted(
+            "Apps installed only for you change without admin rights; installers for all users may show a Windows prompt."
+                .into(),
+        ));
         v
     }
 

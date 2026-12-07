@@ -1,6 +1,6 @@
 //! Self-update (ADR 0008): manual check against GitHub Releases, Ed25519-signed manifest, verified swap with
-//! rollback. The user window only shows the check; every change happens in the admin window, which checks again
-//! itself (it never trusts what the user window found).
+//! rollback. The user window checks and asks; the elevated admin helper (ADR 0011) checks GitHub again itself (it
+//! never trusts what the user window found), downloads, verifies and swaps.
 #![forbid(unsafe_code)]
 
 pub mod manifest;
@@ -8,9 +8,11 @@ pub mod release;
 pub mod swap;
 pub mod version;
 
+use apphub_core::action::Action;
+use apphub_core::admin::{Pending, Poll, Ticker};
 use apphub_core::{layout, log};
 use apphub_ui::{BannerKind, Ctx, Node, Waker};
-use apphub_win::{dialog, instance, reg};
+use apphub_win::reg;
 use release::Release;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
@@ -22,9 +24,9 @@ use version::Version;
 pub const PUBLIC_KEY_HEX: &str = "3785d4eb9ce84a639a679e9bbc7fc2bd9b05a2b41edf5963048a5fa14a066103";
 
 pub const ACT_CHECK: u32 = 9001;
-/// In the user window the main window handles this id (opens the admin page); in the admin window it updates.
 pub const ACT_UPDATE: u32 = 9002;
-const ACT_FROM_FILE: u32 = 9003;
+/// "Restart App Hub" after an update: the main window closes and the new version starts (see `restart_requested`).
+pub const ACT_RESTART_APP: u32 = 9004;
 
 pub fn public_key() -> [u8; 32] {
     manifest::unhex(PUBLIC_KEY_HEX)
@@ -51,28 +53,45 @@ fn windows_build() -> u32 {
 
 enum Msg {
     Checked(Result<Option<Release>, String>),
-    Done(Result<String, String>),
 }
 
 pub struct UpdatePage {
-    admin: bool,
     waker: Option<Waker>,
     rx: Option<Receiver<Msg>>,
     busy: Option<&'static str>,
     found: Option<Result<Option<Release>, String>>,
     message: Option<(BannerKind, String)>,
+    pending: Option<Pending>,
+    ticker: Option<Ticker>,
+    /// The new version is installed: offer to restart into it.
+    updated: bool,
+    restart: bool,
+}
+
+impl Default for UpdatePage {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl UpdatePage {
-    pub fn new(admin: bool) -> Self {
+    pub fn new() -> Self {
         Self {
-            admin,
             waker: None,
             rx: None,
             busy: None,
             found: None,
             message: None,
+            pending: None,
+            ticker: None,
+            updated: false,
+            restart: false,
         }
+    }
+
+    /// The user pressed "Restart App Hub": the main window closes and starts the installed exe again.
+    pub fn restart_requested(&self) -> bool {
+        self.restart
     }
 
     pub fn set_waker(&mut self, w: Waker) {
@@ -80,7 +99,7 @@ impl UpdatePage {
     }
 
     pub fn is_busy(&self) -> bool {
-        self.busy.is_some()
+        self.busy.is_some() || self.pending.is_some()
     }
 
     /// The release the last check found, if newer than this version.
@@ -115,33 +134,48 @@ impl UpdatePage {
     }
 
     pub fn wake(&mut self) {
+        if let Some(Poll::Done(r)) = self.pending.as_ref().map(Pending::poll) {
+            self.pending = None;
+            self.ticker = None;
+            match r {
+                Ok(t) => {
+                    self.found = None;
+                    self.updated = true;
+                    self.message = Some((BannerKind::Ok, t));
+                }
+                Err(e) => self.message = Some((BannerKind::Error, e)),
+            }
+        }
         let Some(m) = self.rx.as_ref().and_then(|rx| rx.try_recv().ok()) else {
             return;
         };
         self.rx = None;
         self.busy = None;
-        match m {
-            Msg::Checked(r) => self.found = Some(r),
-            Msg::Done(Ok(s)) => {
-                self.found = None;
-                self.message = Some((BannerKind::Info, s));
-            }
-            Msg::Done(Err(e)) => self.message = Some((BannerKind::Error, e)),
-        }
+        let Msg::Checked(r) = m;
+        self.found = Some(r);
     }
 
     pub fn nodes(&self) -> Vec<Node> {
         let mut v = Vec::new();
-        if self.admin {
-            v.push(Node::Text(format!("Installed version {}", apphub_core::VERSION)));
-        }
         if let Some((k, m)) = &self.message {
             v.push(Node::Banner(*k, m.clone()));
         }
         if let Some(b) = self.busy {
             v.push(Node::Muted(b.into()));
         }
-        let idle = self.busy.is_none();
+        if let Some(p) = &self.pending {
+            v.push(Node::Muted(format!("{}...", p.label)));
+        }
+        if self.updated {
+            v.push(Node::Button {
+                id: ACT_RESTART_APP,
+                label: "Restart App Hub".into(),
+                primary: true,
+                enabled: true,
+                icon: Some(apphub_ui::Icon::Refresh),
+            });
+        }
+        let idle = self.busy.is_none() && self.pending.is_none();
         match &self.found {
             None => {}
             Some(Err(e)) => v.push(Node::Banner(BannerKind::Warn, e.clone())),
@@ -153,11 +187,7 @@ impl UpdatePage {
                 }
                 v.push(Node::Button {
                     id: ACT_UPDATE,
-                    label: if self.admin {
-                        format!("Update now to {}", r.version)
-                    } else {
-                        "Update now (admin window)".into()
-                    },
+                    label: format!("Update now to {}", r.version),
                     primary: true,
                     enabled: idle,
                     icon: Some(apphub_ui::Icon::Download),
@@ -171,20 +201,6 @@ impl UpdatePage {
             enabled: idle,
             icon: Some(apphub_ui::Icon::Refresh),
         });
-        if self.admin {
-            v.push(Node::Button {
-                id: ACT_FROM_FILE,
-                label: "Update from folder...".into(),
-                primary: false,
-                enabled: idle,
-                icon: Some(apphub_ui::Icon::FolderOpen),
-            });
-            v.push(Node::Muted(
-                "Update from folder: a folder with AppHub.exe, AppHub.manifest.json and AppHub.manifest.sig from an \
-                 AppHub release. The same signature and version checks apply."
-                    .into(),
-            ));
-        }
         v
     }
 
@@ -192,56 +208,31 @@ impl UpdatePage {
     pub fn action(&mut self, id: u32, ctx: &mut Ctx) -> bool {
         match id {
             ACT_CHECK => self.check(),
-            ACT_UPDATE if self.admin => {
+            ACT_RESTART_APP => self.restart = true,
+            ACT_UPDATE => {
                 let Some(r) = self.found().cloned() else { return true };
                 if self.busy.is_none()
+                    && self.pending.is_none()
                     && ctx.confirm(
                         "Update App Hub?",
                         &format!(
                             "Update App Hub from {} to {}?\n\nThe new version is downloaded, its signature and contents \
-                             are checked, then it replaces the installed one. Other App Hub windows keep running the \
-                             old version until you open them again.",
+                             are checked, then it replaces the installed one. Restart App Hub afterwards to use it.",
                             apphub_core::VERSION,
                             r.version
                         ),
                     )
                 {
-                    log::info(&format!("selfupdate: update to {} confirmed", r.tag));
+                    log::info(&format!("selfupdate: update to {} requested", r.tag));
                     self.message = None;
-                    self.run("Downloading and checking the new version...", move || {
-                        Msg::Done(release::download(&r).and_then(|f| install(&f, Some(&r.tag))))
-                    });
-                }
-            }
-            ACT_FROM_FILE if self.admin => {
-                if self.busy.is_some() {
-                    return true;
-                }
-                let Some(dir) = dialog::pick_folder(ctx.hwnd(), "Folder with the App Hub release files") else {
-                    return true;
-                };
-                match read_folder(&dir) {
-                    Err(e) => self.message = Some((BannerKind::Error, e)),
-                    Ok(f) => {
-                        let version = manifest::check_signature(&f.manifest, &f.sig, &public_key())
-                            .and_then(|_| manifest::parse(&f.manifest))
-                            .map(|m| m.version.to_string());
-                        match version {
-                            Err(e) => self.message = Some((BannerKind::Error, format!("Not installed: {e}."))),
-                            Ok(ver) => {
-                                if ctx.confirm(
-                                    "Update App Hub?",
-                                    &format!(
-                                        "Update App Hub from {} to {ver} from this folder?",
-                                        apphub_core::VERSION
-                                    ),
-                                ) {
-                                    log::info(&format!("selfupdate: update from folder to {ver} confirmed"));
-                                    self.message = None;
-                                    self.run("Checking and installing...", move || Msg::Done(install(&f, None)));
-                                }
+                    match Pending::start(Action::SelfUpdate(r.tag.clone()), format!("Updating to {}", r.version)) {
+                        Ok(p) => {
+                            self.pending = Some(p);
+                            if let Some(w) = self.waker {
+                                self.ticker = Some(Ticker::start(move || w.wake()));
                             }
                         }
+                        Err(e) => self.message = Some((BannerKind::Error, e.to_string())),
                     }
                 }
             }
@@ -251,26 +242,21 @@ impl UpdatePage {
     }
 }
 
-/// Reads the three files from a folder into memory (size-capped) so the bytes checked are the bytes installed.
-fn read_folder(dir: &Path) -> Result<release::Files, String> {
-    let read = |name: &str, max: usize| -> Result<Vec<u8>, String> {
-        let p = dir.join(name);
-        let len = std::fs::metadata(&p)
-            .map_err(|_| format!("{name} is missing in that folder."))?
-            .len();
-        if len > max as u64 {
-            return Err(format!("{name} is larger than expected."));
-        }
-        std::fs::read(&p).map_err(|e| format!("Could not read {name} ({e})."))
-    };
-    Ok(release::Files {
-        manifest: read(release::MANIFEST, manifest::MAX_MANIFEST)?,
-        sig: read(release::SIG, manifest::MAX_SIG)?,
-        exe: read(release::EXE, manifest::MAX_EXE)?,
-    })
+/// Elevated (admin helper): installs release `tag`. Checks GitHub itself; the tag must be the newest release and
+/// newer than this version, then download, verify, swap.
+pub fn admin_update(tag: &str) -> Result<String, String> {
+    let cur = current();
+    let r = release::latest(&cur)?
+        .filter(|r| r.version > cur)
+        .ok_or_else(|| "No newer App Hub release was found.".to_string())?;
+    if r.tag != tag {
+        return Err(format!("The newest release is {}, not {tag}: check again.", r.tag));
+    }
+    log::info(&format!("selfupdate: installing {}", r.tag));
+    release::download(&r).and_then(|f| install(&f, Some(&r.tag)))
 }
 
-/// Verifies and installs (elevated, admin window only).
+/// Verifies and installs (elevated admin helper only).
 fn install(f: &release::Files, tag: Option<&str>) -> Result<String, String> {
     let m = manifest::verify(
         &f.manifest,
@@ -285,8 +271,8 @@ fn install(f: &release::Files, tag: Option<&str>) -> Result<String, String> {
         log::warn(&format!("selfupdate: refused: {e}"));
         format!("Not installed: {e}.")
     })?;
-    if instance::admin_running("Auto") {
-        return Err("The auto-run is working: update again when it has finished.".into());
+    if apphub_core::install::maintenance_running() {
+        return Err("Maintenance is running: update again when it has finished.".into());
     }
     log::info(&format!("selfupdate: verified {} ({} bytes)", m.version, m.size));
     swap::swap(&layout::install_dir(), layout::EXE_NAME, &f.exe, start_check).map_err(|e| {
@@ -294,10 +280,7 @@ fn install(f: &release::Files, tag: Option<&str>) -> Result<String, String> {
         e
     })?;
     log::info(&format!("selfupdate: now at {}", m.version));
-    Ok(format!(
-        "Updated to {}. Close App Hub windows and open App Hub again to use it.",
-        m.version
-    ))
+    Ok(format!("Updated to {}. Restart App Hub to use it.", m.version))
 }
 
 /// Runs `AppHub.exe --post-update` (re-registers tasks and the uninstall entry) and waits up to 2 minutes.

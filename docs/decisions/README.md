@@ -10,7 +10,8 @@ Nygard format (context, decision, consequences). Supersede, never delete: a repl
 | [0004](0004-program-files-and-scheduled-tasks.md) | Program Files install, scheduled tasks | accepted |
 | [0005](0005-winget-cli-and-com.md) | winget CLI for changes and pins, COM for search | accepted |
 | [0006](0006-startupapproved-format.md) | Undocumented StartupApproved format (risk accepted) | accepted |
-| [0007](0007-admin-task-without-uac-prompt.md) | Admin pages through an on-demand task, Administrator Protection fallback | accepted |
+| [0007](0007-admin-task-without-uac-prompt.md) | Admin pages through an on-demand task, Administrator Protection fallback | accepted; safeguard 1 superseded by 0011 |
 | [0008](0008-self-update-signed-manifest.md) (amended 2026-12-07) | Self-update with an Ed25519-signed manifest, manual check | accepted |
 | [0009](0009-apps-queue-in-user-window.md) | Apps queue in the user window (winget refuses per-user packages elevated) | accepted |
 | [0010](0010-material-3-expressive-design-system.md) | Material 3 Expressive design system (follows Windows theme and accent) | accepted |
+| [0011](0011-one-window-admin-actions.md) | One window: admin actions through the task without a window or prompt | accepted |

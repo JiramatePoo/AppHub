@@ -1,13 +1,17 @@
 //! Updates (docs/PLAN.md C5.3): one list of everything that can update, grouped by source, plus a Blocked list with every
-//! active block and its undo. View in the user window; changes split by where they belong:
-//! - winget pins are per user: changed from the user window (also correct under Administrator Protection);
-//! - Windows Update hide/unhide, policies and auto-run exclusions are machine-wide: admin window only.
+//! active block and its undo, all in the user window. Changes split by where they run:
+//! - winget pins are per user: run by this window itself (also correct under Administrator Protection);
+//! - Windows Update hide/unhide, policies and auto-run exclusions are machine-wide: sent to the elevated admin helper
+//!   (ADR 0011), which runs `admin.rs`.
 //!
-//! Loading and every change run on a worker thread; the page is rebuilt when they report back.
+//! Loading and pin changes run on a worker thread; the page is rebuilt when they report back.
 #![forbid(unsafe_code)]
 
+pub mod admin;
 pub mod policy;
 
+use apphub_core::action::Action;
+use apphub_core::admin::{Pending, Poll, Ticker};
 use apphub_core::log;
 use apphub_core::time::iso_utc;
 use apphub_ui::{BannerKind, Node, Waker};
@@ -66,7 +70,6 @@ enum Msg {
 enum Job {
     Load,
     Winget(Vec<String>, String),
-    Hide(String, bool, String),
 }
 
 /// winget part of the page (fast: about 3 s).
@@ -150,15 +153,6 @@ fn worker(jobs: Receiver<Job>, tx: Sender<Msg>, waker: Waker) {
                     },
                     Err(_) => Err("winget not found".into()),
                 }),
-                Job::Hide(id, hide, what) => {
-                    let _com = Com::init_mta();
-                    Msg::Done(
-                        wua::Session::new("AppHub")
-                            .and_then(|s| s.set_hidden_by_id(&id, hide))
-                            .map(|_| what.clone())
-                            .map_err(|e| format!("{what}: {e} (mandatory updates cannot be hidden)")),
-                    )
-                }
             };
             if tx.send(msg).is_err() {
                 return;
@@ -169,7 +163,6 @@ fn worker(jobs: Receiver<Job>, tx: Sender<Msg>, waker: Waker) {
 }
 
 pub struct UpdatesPage {
-    admin: bool,
     data: Option<Data>,
     busy: bool,
     /// A change (pin, hide) is running: row buttons are disabled until it reports back.
@@ -177,23 +170,54 @@ pub struct UpdatesPage {
     jobs: Option<Sender<Job>>,
     rx: Option<Receiver<Msg>>,
     message: Option<(BannerKind, String)>,
+    /// A machine-wide change sent to the admin helper (ADR 0011).
+    pending: Option<Pending>,
+    ticker: Option<Ticker>,
+    waker: Option<Waker>,
+}
+
+impl Default for UpdatesPage {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl UpdatesPage {
-    pub fn new(admin: bool) -> Self {
+    pub fn new() -> Self {
         Self {
-            admin,
             data: None,
             busy: false,
             job: false,
             jobs: None,
             rx: None,
             message: None,
+            pending: None,
+            ticker: None,
+            waker: None,
+        }
+    }
+
+    /// Sends a machine-wide change to the admin helper; the page waits for its answer and reloads.
+    fn ask(&mut self, action: Action, label: String) {
+        if self.pending.is_some() {
+            return;
+        }
+        match Pending::start(action, label.clone()) {
+            Ok(p) => {
+                log::info(&format!("updates: asked the admin helper: {label}"));
+                self.pending = Some(p);
+                self.job = true;
+                if let Some(w) = self.waker {
+                    self.ticker = Some(Ticker::start(move || w.wake()));
+                }
+            }
+            Err(e) => self.message = Some((BannerKind::Error, e.to_string())),
         }
     }
 
     /// Starts the worker and the first load.
     pub fn start(&mut self, waker: Waker) {
+        self.waker = Some(waker);
         let (jtx, jrx) = channel();
         let (tx, rx) = channel();
         worker(jrx, tx, waker);
@@ -210,13 +234,26 @@ impl UpdatesPage {
 
     /// Collects worker results.
     pub fn wake(&mut self) {
+        if let Some(Poll::Done(r)) = self.pending.as_ref().map(Pending::poll) {
+            let label = self.pending.take().map(|p| p.label).unwrap_or_default();
+            self.ticker = None;
+            self.job = false;
+            match r {
+                Ok(t) => self.message = Some((BannerKind::Ok, format!("{t}."))),
+                Err(e) => {
+                    log::warn(&format!("updates: {label}: {e}"));
+                    self.message = Some((BannerKind::Error, e));
+                }
+            }
+            self.send(Job::Load);
+        }
         let Some(rx) = &self.rx else { return };
         let msgs: Vec<Msg> = rx.try_iter().collect();
         for m in msgs {
             match m {
                 Msg::Loaded(d) => {
                     self.busy = d.wu_pending;
-                    if !d.wu_pending && !self.admin {
+                    if !d.wu_pending {
                         // Home shows these counts without calling winget or Windows Update itself.
                         apphub_home::write_updates_cache(&apphub_home::UpdatesCache {
                             when: apphub_core::time::now_unix(),
@@ -258,13 +295,13 @@ impl UpdatesPage {
         if let Some((k, m)) = &self.message {
             v.push(Node::Banner(*k, m.clone()));
         }
-        let status = if self.busy {
-            "Checking winget and Windows Update..."
-        } else {
-            ""
+        let status = match &self.pending {
+            Some(p) => format!("{}...", p.label),
+            None if self.busy => "Checking winget and Windows Update...".into(),
+            None => String::new(),
         };
         v.push(Node::Item {
-            text: status.into(),
+            text: status,
             muted: true,
             buttons: vec![(A_REFRESH, "Check again".into(), !self.busy)],
         });
@@ -299,11 +336,7 @@ impl UpdatesPage {
                 String::new()
             };
             let installed = if p.version.is_empty() { " (not installed)" } else { "" };
-            let undo = if self.admin {
-                vec![]
-            } else {
-                vec![b(A_UNPIN + i as u32, "Remove pin", true)]
-            };
+            let undo = vec![b(A_UNPIN + i as u32, "Remove pin", true)];
             v.push(item(
                 format!(
                     "{} ({}): {}{range}{installed}",
@@ -315,19 +348,11 @@ impl UpdatesPage {
             ));
         }
         for (i, u) in d.wu_hidden.iter().enumerate() {
-            let undo = if self.admin {
-                vec![b(A_UNHIDE + i as u32, "Unhide", true)]
-            } else {
-                vec![]
-            };
+            let undo = vec![b(A_UNHIDE + i as u32, "Unhide", true)];
             v.push(item(format!("Windows update hidden: {}", u.title), undo));
         }
         for (i, x) in d.excluded.iter().enumerate() {
-            let undo = if self.admin {
-                vec![b(A_INCLUDE + i as u32, "Include again", true)]
-            } else {
-                vec![]
-            };
+            let undo = vec![b(A_INCLUDE + i as u32, "Include again", true)];
             v.push(item(format!("Excluded from the auto-run: {x}"), undo));
         }
         if drivers {
@@ -358,10 +383,7 @@ impl UpdatesPage {
                 .map(|p| format!(" [{}]", Self::pin_word(p.pin_type)))
                 .unwrap_or_default();
             let mut buttons = Vec::new();
-            if self.admin {
-                let ex = d.excluded.iter().any(|x| x.eq_ignore_ascii_case(&a.id));
-                buttons.push(b(A_EXCLUDE + i as u32, "Exclude from auto-run", !ex && a.usable()));
-            } else if a.usable() {
+            if a.usable() {
                 buttons.push(b(
                     A_BLOCK + i as u32,
                     "Block",
@@ -377,6 +399,9 @@ impl UpdatesPage {
                 if !major.is_empty() && major.chars().all(|c| c.is_ascii_digit()) {
                     buttons.push(b(A_GATE + i as u32, &format!("Keep {major}.*"), true));
                 }
+                let ex = d.excluded.iter().any(|x| x.eq_ignore_ascii_case(&a.id));
+                let valid = apphub_core::action::valid_package_id(&a.id);
+                buttons.push(b(A_EXCLUDE + i as u32, "Exclude", !ex && valid));
             }
             v.push(item(
                 format!("{} {} → {} ({}){state}", a.name, a.version, a.available, a.source),
@@ -405,11 +430,7 @@ impl UpdatesPage {
             } else {
                 ""
             };
-            let buttons = if self.admin {
-                vec![b(A_HIDE + i as u32, "Hide", !u.mandatory)]
-            } else {
-                vec![]
-            };
+            let buttons = vec![b(A_HIDE + i as u32, "Hide", !u.mandatory)];
             v.push(item(format!("{} ({kind}{mand})", u.title), buttons));
         }
 
@@ -417,19 +438,15 @@ impl UpdatesPage {
             text: "Policies and settings".into(),
             dim: false,
         });
-        let drivers_btn = if self.admin {
-            vec![b(
-                A_DRIVERS,
-                if drivers {
-                    "Include drivers again"
-                } else {
-                    "Never include drivers"
-                },
-                true,
-            )]
-        } else {
-            vec![]
-        };
+        let drivers_btn = vec![b(
+            A_DRIVERS,
+            if drivers {
+                "Include drivers again"
+            } else {
+                "Never include drivers"
+            },
+            true,
+        )];
         let dtext = if drivers {
             "never included"
         } else {
@@ -444,19 +461,15 @@ impl UpdatesPage {
                     policy::current_version()
                 ),
             };
-            let btn = if self.admin {
-                vec![b(
-                    A_HOLD,
-                    if hold.is_some() {
-                        "Allow new versions"
-                    } else {
-                        "Stay on this version"
-                    },
-                    true,
-                )]
-            } else {
-                vec![]
-            };
+            let btn = vec![b(
+                A_HOLD,
+                if hold.is_some() {
+                    "Allow new versions"
+                } else {
+                    "Stay on this version"
+                },
+                true,
+            )];
             v.push(item(text, btn));
         }
         v.push(item(
@@ -484,23 +497,7 @@ impl UpdatesPage {
                 v.push(note(&format!("{} · {r} · {}", iso_utc(h.unix), h.title)));
             }
         }
-        if !self.admin {
-            v.push(note(
-                "Hiding Windows updates, policies and auto-run exclusions are changed in the admin window.",
-            ));
-        }
         v
-    }
-
-    fn set_excluded(&mut self, list: Vec<String>, what: String) {
-        match reg::set_multi(Root::LocalMachine, r"SOFTWARE\AppHub", "ExcludedApps", &list) {
-            Ok(()) => {
-                log::info(&format!("updates: {what}"));
-                self.message = Some((BannerKind::Ok, format!("{what}.")));
-            }
-            Err(e) => self.message = Some((BannerKind::Error, format!("{what}: {e}"))),
-        }
-        self.send(Job::Load);
     }
 
     /// Handles an action id; returns false when it is not one of the page's.
@@ -525,46 +522,40 @@ impl UpdatesPage {
             A_WU_SETTINGS => {
                 let _ = process::shell_open("ms-settings:windowsupdate", "", None);
             }
-            A_DRIVERS if self.admin => {
+            A_DRIVERS => {
                 let on = !policy::drivers_excluded();
-                let r = policy::set_drivers_excluded(on);
-                self.after_policy(
-                    r,
-                    if on {
-                        "Drivers excluded from Windows Update"
-                    } else {
-                        "Drivers included again"
-                    },
-                );
+                let what = if on {
+                    "Excluding drivers"
+                } else {
+                    "Including drivers again"
+                };
+                self.ask(Action::Drivers(on), what.into());
             }
-            A_HOLD if self.admin => {
+            A_HOLD => {
                 let on = policy::feature_hold().is_none();
-                let r = policy::set_feature_hold(on);
-                self.after_policy(
-                    r,
-                    if on {
-                        "Windows version hold set"
-                    } else {
-                        "Windows version hold removed"
-                    },
-                );
+                let what = if on {
+                    "Holding this Windows version"
+                } else {
+                    "Allowing new Windows versions"
+                };
+                self.ask(Action::Hold(on), what.into());
             }
             _ => {
-                if let Some(i) = idx(A_BLOCK).filter(|_| !self.admin) {
+                if let Some(i) = idx(A_BLOCK) {
                     let a = &d.apps[i.min(d.apps.len().saturating_sub(1))];
                     wg(
                         self,
                         args::pin_add(&a.id, &a.source, &PinKind::Blocking),
                         format!("Blocked {}", a.name),
                     );
-                } else if let Some(i) = idx(A_PIN).filter(|_| !self.admin) {
+                } else if let Some(i) = idx(A_PIN) {
                     let a = &d.apps[i.min(d.apps.len().saturating_sub(1))];
                     wg(
                         self,
                         args::pin_add(&a.id, &a.source, &PinKind::Pinning),
                         format!("Pinned {}", a.name),
                     );
-                } else if let Some(i) = idx(A_GATE).filter(|_| !self.admin) {
+                } else if let Some(i) = idx(A_GATE) {
                     let a = &d.apps[i.min(d.apps.len().saturating_sub(1))];
                     let major = a
                         .version
@@ -578,7 +569,7 @@ impl UpdatesPage {
                         args::pin_add(&a.id, &a.source, &PinKind::Gating(format!("{major}.*"))),
                         format!("{} kept within {major}.*", a.name),
                     );
-                } else if let Some(i) = idx(A_UNPIN).filter(|_| !self.admin) {
+                } else if let Some(i) = idx(A_UNPIN) {
                     let p = &d.pins[i.min(d.pins.len().saturating_sub(1))];
                     let src = if p.source.is_empty() {
                         "winget"
@@ -590,41 +581,35 @@ impl UpdatesPage {
                         args::pin_remove(&p.id, src),
                         format!("Removed the pin of {}", p.name),
                     );
-                } else if let Some(i) = idx(A_HIDE).filter(|_| self.admin) {
-                    let u = &d.wu[i.min(d.wu.len().saturating_sub(1))];
-                    self.job = true;
-                    self.send(Job::Hide(u.id.clone(), true, format!("Hid {}", u.title)));
-                } else if let Some(i) = idx(A_UNHIDE).filter(|_| self.admin) {
-                    let u = &d.wu_hidden[i.min(d.wu_hidden.len().saturating_sub(1))];
-                    self.job = true;
-                    self.send(Job::Hide(u.id.clone(), false, format!("Unhid {}", u.title)));
-                } else if let Some(i) = idx(A_EXCLUDE).filter(|_| self.admin) {
-                    let a = &d.apps[i.min(d.apps.len().saturating_sub(1))];
-                    let mut list = d.excluded.clone();
-                    list.push(a.id.clone());
-                    self.set_excluded(list, format!("{} excluded from the auto-run", a.name));
-                } else if let Some(i) = idx(A_INCLUDE).filter(|_| self.admin) {
-                    let mut list = d.excluded.clone();
-                    let x = list.remove(i.min(list.len().saturating_sub(1)));
-                    self.set_excluded(list, format!("{x} included in the auto-run again"));
+                } else if let Some(u) = idx(A_HIDE).and_then(|i| d.wu.get(i)) {
+                    self.ask(Action::Hide(u.id.to_ascii_lowercase()), format!("Hiding {}", u.title));
+                } else if let Some(u) = idx(A_UNHIDE).and_then(|i| d.wu_hidden.get(i)) {
+                    self.ask(
+                        Action::Unhide(u.id.to_ascii_lowercase()),
+                        format!("Unhiding {}", u.title),
+                    );
+                } else if let Some(a) = idx(A_EXCLUDE).and_then(|i| d.apps.get(i)) {
+                    self.ask(
+                        Action::Exclude(a.id.clone()),
+                        format!("Excluding {} from the auto-run", a.name),
+                    );
+                } else if let Some(x) = idx(A_INCLUDE).and_then(|i| d.excluded.get(i)) {
+                    self.ask(
+                        Action::Include(x.clone()),
+                        format!("Including {x} in the auto-run again"),
+                    );
+                } else if idx(A_HIDE)
+                    .or(idx(A_UNHIDE))
+                    .or(idx(A_EXCLUDE))
+                    .or(idx(A_INCLUDE))
+                    .is_some()
+                {
+                    // The row vanished with a reload: nothing to do.
                 } else {
                     return false;
                 }
             }
         }
         true
-    }
-
-    fn after_policy(&mut self, r: apphub_win::Result<()>, what: &str) {
-        match r {
-            Ok(()) => {
-                log::info(&format!(
-                    "updates: {what}; Windows Update policy state now {:?}",
-                    policy::policy_state()
-                ));
-                self.message = Some((BannerKind::Ok, format!("{what}.")));
-            }
-            Err(e) => self.message = Some((BannerKind::Error, format!("{what}: {e}"))),
-        }
     }
 }

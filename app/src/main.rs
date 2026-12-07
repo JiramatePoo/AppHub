@@ -2,7 +2,8 @@
 #![windows_subsystem = "windows"]
 #![forbid(unsafe_code)]
 
-mod admin_ui;
+mod admin_action;
+mod auto_ui;
 mod main_ui;
 #[cfg(debug_assertions)]
 mod selftest;
@@ -10,7 +11,7 @@ mod selftest;
 use apphub_core::install::{self, exit};
 use apphub_core::layout::*;
 use apphub_core::log;
-use apphub_core::mode::{self, Mode, Page};
+use apphub_core::mode::{self, Mode};
 use apphub_ui::{RunOptions, Show};
 use apphub_win::instance::{self, Claim};
 use apphub_win::{env, paths, process, token, window};
@@ -39,7 +40,7 @@ fn main() {
     };
     let code = match mode {
         Mode::User { measure } => run_user(measure),
-        Mode::Admin(page) => run_admin(page, elevated),
+        Mode::AdminAction(req) => admin_action::run(req, elevated),
         Mode::Auto => run_auto(elevated),
         #[cfg(debug_assertions)]
         Mode::SelfTest => selftest::run(elevated),
@@ -66,7 +67,7 @@ fn prepare_elevated() {
     }
 }
 
-/// `--post-update` (started by the self-update in the admin window, elevated): the new version's start check.
+/// `--post-update` (started by the self-update in the admin helper, elevated): the new version's start check.
 fn run_post_update(elevated: bool) -> i32 {
     if !elevated {
         log::warn("refused --post-update: process is not elevated");
@@ -94,7 +95,7 @@ fn prepare_user_log() {
 fn run_user(measure: Option<PathBuf>) -> i32 {
     // COM apartment for the UI thread (task start, folder dialog).
     let _com = apphub_win::tasks::Com::init();
-    let _guard = if measure.is_none() {
+    let guard = if measure.is_none() {
         match instance::claim_user("Main") {
             Ok(Claim::AlreadyRunning) => {
                 window::focus_existing(CLASS_MAIN);
@@ -109,48 +110,25 @@ fn run_user(measure: Option<PathBuf>) -> i32 {
     } else {
         None
     };
-    apphub_ui::run(
-        Box::new(main_ui::MainUi::new()),
+    let restart = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let code = apphub_ui::run(
+        Box::new(main_ui::MainUi::new(restart.clone())),
         RunOptions {
             class: CLASS_MAIN,
             size: (920, 600),
             show: Show::Normal,
             measure,
         },
-    )
-}
-
-fn run_admin(page: Page, elevated: bool) -> i32 {
-    if !elevated {
-        log::warn(&format!("refused --admin {}: process is not elevated", page.id()));
-        return 65;
+    );
+    if restart.load(std::sync::atomic::Ordering::Relaxed) {
+        // After a self-update: release the single-instance name first, or the new copy would only focus this one.
+        drop(guard);
+        log::info("restarting into the updated App Hub");
+        if let Err(e) = process::spawn(&installed_exe(), &[]) {
+            log::warn(&format!("could not restart App Hub ({e})"));
+        }
     }
-    let _guard = match instance::claim_admin("Admin") {
-        Ok(Claim::AlreadyRunning) => {
-            let ok = window::forward_to_elevated(CLASS_ADMIN, apphub_ui::COPYDATA_PAGE, page.id());
-            log::info(&format!(
-                "admin: forwarded page {} to the running admin window (delivered: {ok})",
-                page.id()
-            ));
-            return 0;
-        }
-        Ok(Claim::First(g)) => Some(g),
-        Err(e) => {
-            log::warn(&format!("admin: single instance unavailable ({e}); starting anyway"));
-            None
-        }
-    };
-    log::info(&format!("admin: window opened for page {}", page.id()));
-    let _com = apphub_win::tasks::Com::init();
-    apphub_ui::run(
-        Box::new(admin_ui::AdminUi::new(page)),
-        RunOptions {
-            class: CLASS_ADMIN,
-            size: (860, 580),
-            show: Show::Normal,
-            measure: None,
-        },
-    )
+    code
 }
 
 /// `--auto` (task "AppHub Auto-run", at sign-in): runs the due steps in a window shown without taking focus, then stays open
@@ -171,7 +149,7 @@ fn run_auto(elevated: bool) -> i32 {
             None
         }
     };
-    let due = apphub_maintenance::page::due_ids(&apphub_maintenance::page::load_config());
+    let due = apphub_maintenance::runner::due_ids(&apphub_maintenance::settings::load_config());
     if due.is_empty() {
         log::info("auto: nothing is due; window shows the next run");
     } else {
@@ -179,7 +157,7 @@ fn run_auto(elevated: bool) -> i32 {
     }
     let _com = apphub_win::tasks::Com::init();
     apphub_ui::run(
-        Box::new(admin_ui::AutoUi::new(due.is_empty())),
+        Box::new(auto_ui::AutoUi::new(due.is_empty())),
         RunOptions {
             class: CLASS_AUTO,
             size: (860, 640),
@@ -201,7 +179,7 @@ fn run_install(exe: &Path, elevated: bool) -> i32 {
             Ok(c) if c == exit::AUTO_RUNNING as u32 => {
                 window::message_box(
                     "App Hub",
-                    "The maintenance auto-run is working. Install again when it has finished.",
+                    "Maintenance is running. Install again when it has finished.",
                     true,
                 );
                 c as i32

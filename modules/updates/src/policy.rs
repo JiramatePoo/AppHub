@@ -1,4 +1,4 @@
-//! Windows Update policies AppHub can set (admin): "never include drivers" and "stay on the current Windows version".
+//! Windows Update policies App Hub can set (through the elevated admin helper): "never include drivers" and "stay on the current Windows version".
 //! Microsoft documents both for Pro/Enterprise/Education; Home support is tested on the PC (Step 8) and recorded in
 //! HKLM. When AppHub created the policy key itself, removing the last value removes the key (absent vs 0, C8).
 

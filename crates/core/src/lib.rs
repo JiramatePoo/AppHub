@@ -1,6 +1,7 @@
 //! App shell: modes and the strict argument allow-list, logging, install/uninstall, task XML, opening admin pages.
 #![forbid(unsafe_code)]
 
+pub mod action;
 pub mod admin;
 pub mod install;
 pub mod json;

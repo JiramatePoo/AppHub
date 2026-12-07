@@ -15,7 +15,6 @@ use std::sync::Arc;
 use std::time::Instant;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
-use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
@@ -200,9 +199,6 @@ pub trait App {
     fn started(&mut self, _waker: Waker) {}
     /// A worker called [`Waker::wake`]: collect its results.
     fn wake(&mut self, _ctx: &mut Ctx) {}
-    /// A second instance forwarded a string (admin page id). Validate it again: the sender is only checked for
-    /// elevation, not trusted with arbitrary input.
-    fn forwarded(&mut self, _data: &str, _ctx: &mut Ctx) {}
     /// The text of a [`Node::TextBox`] changed.
     fn text_changed(&mut self, _id: u32, _text: &str) {}
     /// Asked before the window closes (close button, Alt+F4, Esc); false keeps it open (e.g. a run in progress).
@@ -441,13 +437,16 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             hwnd: null_mut(),
             buffer: None,
         });
+        // Created hidden on the work area of the monitor under the mouse (where the user just clicked the shortcut), so
+        // GetDpiForWindow already reports that monitor's DPI; centered there before the first show.
+        let work = work_area_under_cursor();
         let hwnd = CreateWindowExW(
             0,
             class.as_ptr(),
             title.as_ptr(),
             WS_OVERLAPPEDWINDOW,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
+            work.left,
+            work.top,
             opts.size.0,
             opts.size.1,
             null_mut(),
@@ -468,15 +467,8 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             s.apply_look(look);
             s.app.started(Waker(hwnd as isize));
         }
-        SetWindowPos(
-            hwnd,
-            null_mut(),
-            0,
-            0,
-            opts.size.0 * dpi as i32 / 96,
-            opts.size.1 * dpi as i32 / 96,
-            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
-        );
+        let (x, y, w, h) = centered(work, opts.size.0 * dpi as i32 / 96, opts.size.1 * dpi as i32 / 96);
+        SetWindowPos(hwnd, null_mut(), x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
         ShowWindow(
             hwnd,
             match opts.show {
@@ -499,6 +491,34 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
         }
         msg.wParam as i32
     }
+}
+
+/// Work area (screen minus taskbar) of the monitor under the mouse pointer; the primary one if that fails.
+fn work_area_under_cursor() -> RECT {
+    let mut pt = POINT { x: 0, y: 0 };
+    // SAFETY: plain queries with out-structures sized as required.
+    unsafe {
+        GetCursorPos(&mut pt);
+        let mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(mon, &mut mi) != 0 {
+            return mi.rcWork;
+        }
+    }
+    RECT {
+        left: 0,
+        top: 0,
+        right: 1280,
+        bottom: 720,
+    }
+}
+
+/// Window rectangle (x, y, w, h) of size `w` x `h` centered in `work`, never larger than it.
+pub(crate) fn centered(work: RECT, w: i32, h: i32) -> (i32, i32, i32, i32) {
+    let (ww, wh) = ((work.right - work.left).max(1), (work.bottom - work.top).max(1));
+    let (w, h) = (w.clamp(1, ww), h.clamp(1, wh));
+    (work.left + (ww - w) / 2, work.top + (wh - h) / 2, w, h)
 }
 
 /// Debug builds only: `APPHUB_TEST_DPI=144` lays the window out as at 150 % for screenshot checks without changing the
@@ -1179,22 +1199,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 }
                 0
             }
-            WM_COPYDATA => {
-                let cds = &*(lp as *const COPYDATASTRUCT);
-                if cds.dwData == crate::COPYDATA_PAGE && !cds.lpData.is_null() && cds.cbData <= 256 {
-                    let units = std::slice::from_raw_parts(cds.lpData as *const u16, cds.cbData as usize / 2);
-                    let text = String::from_utf16_lossy(units);
-                    let mut ctx = Ctx { hwnd, close: false };
-                    s.app.forwarded(&text, &mut ctx);
-                    after_callback(hwnd, s, ctx);
-                    if IsIconic(hwnd) != 0 {
-                        ShowWindow(hwnd, SW_RESTORE);
-                    }
-                    SetForegroundWindow(hwnd);
-                    return 1;
-                }
-                0
-            }
             WM_CLOSE => {
                 let mut ctx = Ctx { hwnd, close: false };
                 if s.app.can_close(&mut ctx) {
@@ -1269,6 +1273,25 @@ mod tests {
         assert_eq!(grid_move(Some(1), VK_DOWN, 6, 4), Some(5));
         assert_eq!(grid_move(Some(5), VK_DOWN, 6, 4), Some(5));
         assert_eq!(grid_move(Some(0), VK_DOWN, 6, 4), Some(4));
+    }
+
+    #[test]
+    fn centering_clamps_to_the_work_area() {
+        let r = |l, t, rr, b| RECT {
+            left: l,
+            top: t,
+            right: rr,
+            bottom: b,
+        };
+        assert_eq!(centered(r(0, 0, 1920, 1040), 920, 600), (500, 220, 920, 600));
+        // Second monitor on the left with negative coordinates.
+        assert_eq!(centered(r(-1280, 0, 0, 1000), 920, 600), (-1100, 200, 920, 600));
+        // Taskbar on the left: work area starts at x = 48.
+        assert_eq!(centered(r(48, 0, 1968, 1080), 920, 600), (548, 240, 920, 600));
+        // Larger than the screen: clamped, top-left of the work area.
+        assert_eq!(centered(r(0, 0, 800, 500), 1380, 900), (0, 0, 800, 500));
+        // Empty work area never divides by zero or gives a zero-size window.
+        assert_eq!(centered(r(10, 10, 10, 10), 920, 600), (10, 10, 1, 1));
     }
 
     #[test]

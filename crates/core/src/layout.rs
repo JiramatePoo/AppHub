@@ -11,6 +11,7 @@ pub const SHORTCUT_NAME: &str = "App Hub.lnk";
 /// Shortcut name before the display name became "App Hub" (removed by install and uninstall).
 pub const OLD_SHORTCUT_NAME: &str = "AppHub.lnk";
 pub const CLASS_MAIN: &str = "AppHubMain";
+/// Class of the admin window of versions before ADR 0011 (install still closes one left running).
 pub const CLASS_ADMIN: &str = "AppHubAdmin";
 pub const CLASS_AUTO: &str = "AppHubAuto";
 
@@ -36,6 +37,11 @@ pub fn data_dir() -> PathBuf {
 /// Admin log folder (users may read).
 pub fn admin_log_dir() -> PathBuf {
     data_dir().join("logs")
+}
+
+/// Admin action answers and the maintenance run state (admins write, users read; ADR 0011).
+pub fn run_dir() -> PathBuf {
+    data_dir().join("run")
 }
 
 /// Private admin temp folder (admins only).

@@ -35,3 +35,10 @@ root. The repo is public, so no key may ever live in it.
   Install / repair from that exe).
 - The start check is `--post-update` (the new exe re-registers the tasks and the uninstall entry), run by the old
   version's admin window; exit code 0 within 2 minutes or the old exe is moved back.
+
+## Amendment 2026-12-07 (ADR 0011)
+- The elevated admin helper (no window) installs: the user window sends `selfupdate.<tag>`; the helper repeats the
+  GitHub check itself and installs only that tag when it is the newest release and newer than the running version.
+  The user window then offers "Restart App Hub" (closes, releases its single-instance name, starts the installed exe).
+- "Update from file" is removed: the elevated side would read a user-chosen path. Offline: Install / repair.
+- Install and self-update refuse while a maintenance run holds the "Run" mutex.

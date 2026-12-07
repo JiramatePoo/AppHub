@@ -1,7 +1,7 @@
 # modules/updates: Updates page
 
-Docs/PLAN.md C5.3. Safe Rust only. One `UpdatesPage` used by the user window (`admin = false`) and the admin window
-(`admin = true`); it loads lazily (first visit) on a worker thread.
+Docs/PLAN.md C5.3, ADR 0011. Safe Rust only. `UpdatesPage` in the user window; loads lazily (first visit) on a worker
+thread. Machine-wide changes are sent to the admin helper (`Pending`), which runs `admin.rs`.
 
 ## Files
 - `lib.rs`: `UpdatesPage` (`start(waker)`, `wake`, `nodes`, `action`), worker jobs (load, winget pin command, WU hide by
@@ -13,7 +13,8 @@ Docs/PLAN.md C5.3. Safe Rust only. One `UpdatesPage` used by the user window (`a
 
 ## Invariants
 - winget pins are per user: changed only in the user window (correct under Administrator Protection too).
-- WU hide/unhide, policies and exclusions: admin window only; every change is logged.
+- WU hide/unhide, policies and exclusions: `admin.rs` in the elevated helper (re-checks ids; include only ids already in
+  the HKLM list); every change is logged.
 - After a full load in the user window, the counts go to Home's cache (`apphub_home::write_updates_cache`).
 - Store apps: no per-app control exists on Home (link to Store downloads); pause all: link to Settings only.
 

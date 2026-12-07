@@ -6,10 +6,12 @@ Docs/PLAN.md C4.2. Pure Rust (no Win32), fully unit-tested.
 - `lib.rs`: `Step` trait (`id`, `title`, `needs`, `locks`, `after`, `run`, `killable`), `Lock`, `Needs`,
   `StepResult` (+ `Status`, `Skip`, builders `with_change/with_restart/with_freed`), `StepCtx` (progress, log, cancel,
   dry run), `Cancel`.
-- `run.rs`: `Engine::validate` (unique ids, no `after` cycles), `Engine::start` (coordinator thread; each step on its
+- `run.rs`: `Engine::validate` (unique ids, no `after` cycles), `Engine::start` / `start_with` (a `Cancel` made
+  earlier, so a runner can be stopped before the engine starts) (coordinator thread; each step on its
   own thread once its `after` steps finished and its locks are free; list order breaks ties), `run_blocking`, `Event`.
 - `due.rs`: `is_due(last, interval_days, now)` with tolerance and clock-change rules; `next_due` (same rule, for "next run" text); `DEFAULT_INTERVAL_DAYS` = 1 (per-step intervals are Maintenance settings).
-- `history.rs`: run records (`.run` text files, escaped TSV), save with keep-newest-N, load recent, summaries.
+- `history.rs`: run records (`.run` text files, escaped TSV; `esc`/`unesc` public), save with keep-newest-N, load
+  recent, summaries.
 
 ## Invariants
 - `after` ids not in the current run count as finished (a step that is not due does not block others).

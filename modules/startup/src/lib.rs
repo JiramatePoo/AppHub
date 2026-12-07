@@ -2,12 +2,15 @@
 //! `Explorer\StartupApproved` values Settings and Task Manager use (12 bytes: first byte even = on, odd = off, then the
 //! FILETIME it was turned off); the Run entry itself is never deleted. A missing value means on; an unreadable or
 //! unexpected value is shown as "unknown" and only Settings is offered. Logon tasks use the Task Scheduler API.
-//! Per-user entries change in the user window; machine-wide entries and tasks in the admin window.
+//! Per-user entries are changed by the user window itself; machine-wide entries and logon tasks by the elevated admin
+//! helper (ADR 0011), which finds the entry again in its own machine-only listing by a hash of its name.
 #![forbid(unsafe_code)]
 
-use apphub_core::layout::TASK_AUTO;
+use apphub_core::action::{Action, StartupSource};
+use apphub_core::admin::{Pending, Poll, Ticker};
+use apphub_core::layout::{TASK_ADMIN, TASK_AUTO};
 use apphub_core::log;
-use apphub_ui::{BannerKind, Node};
+use apphub_ui::{BannerKind, Node, Waker};
 use apphub_win::reg::{self, Root};
 use apphub_win::{paths, process, tasks};
 
@@ -97,14 +100,25 @@ fn approved_value(source: Source, name: &str) -> Option<Vec<u8>> {
     reg::get_binary(root, &key, name)
 }
 
-/// Lists every startup entry.
+/// Lists every startup entry (user window).
 pub fn list() -> Vec<Entry> {
+    list_with(true)
+}
+
+/// Machine-wide entries only (elevated helper: never reads the user's HKCU or Startup folder, ADR 0003).
+pub fn list_machine() -> Vec<Entry> {
+    list_with(false)
+}
+
+fn list_with(user: bool) -> Vec<Entry> {
     let mut out = Vec::new();
-    let runs = [
-        (Root::CurrentUser, RUN, Source::RunUser),
+    let mut runs = vec![
         (Root::LocalMachine, RUN, Source::RunMachine),
         (Root::LocalMachine, RUN32, Source::RunMachine32),
     ];
+    if user {
+        runs.insert(0, (Root::CurrentUser, RUN, Source::RunUser));
+    }
     for (root, key, source) in runs {
         for (name, ty, data) in reg::enum_values(root, key).unwrap_or_default() {
             if ty != 1 && ty != 2 {
@@ -120,10 +134,10 @@ pub fn list() -> Vec<Entry> {
             });
         }
     }
-    let folders = [
-        (paths::user_startup(), Source::FolderUser),
-        (paths::common_startup(), Source::FolderCommon),
-    ];
+    let mut folders = vec![(paths::common_startup(), Source::FolderCommon)];
+    if user {
+        folders.insert(0, (paths::user_startup(), Source::FolderUser));
+    }
     for (dir, source) in folders {
         let Ok(dir) = dir else { continue };
         for e in std::fs::read_dir(&dir)
@@ -146,7 +160,7 @@ pub fn list() -> Vec<Entry> {
     }
     {
         for t in tasks::on_mta(tasks::logon_tasks) {
-            let protected = t.name == TASK_AUTO;
+            let protected = t.name == TASK_AUTO || t.name == TASK_ADMIN;
             out.push(Entry {
                 name: t.path,
                 command: t.command,
@@ -182,22 +196,89 @@ pub fn set(e: &Entry, on: bool) -> Result<String, String> {
     .map_err(|x| x.to_string())
 }
 
+/// Admin-token source code of a machine-wide entry (`None` for per-user entries).
+fn token_source(s: Source) -> Option<StartupSource> {
+    match s {
+        Source::RunMachine => Some(StartupSource::RunMachine),
+        Source::RunMachine32 => Some(StartupSource::RunMachine32),
+        Source::FolderCommon => Some(StartupSource::FolderCommon),
+        Source::Task => Some(StartupSource::Task),
+        Source::RunUser | Source::FolderUser => None,
+    }
+}
+
+/// Identifies an entry in an admin token: first 16 bytes of SHA-256 of its name, hex (fixed length; any name).
+pub fn machine_key(name: &str) -> String {
+    apphub_win::hash::sha256(name.as_bytes())
+        .map(|h| h[..16].iter().map(|b| format!("{b:02x}")).collect())
+        .unwrap_or_default()
+}
+
+/// Elevated: turns a machine-wide entry on or off. The entry is found again in a fresh machine-only listing; exactly
+/// one entry of that source must match the key.
+pub fn admin_set(source: StartupSource, key: &str, on: bool) -> Result<String, String> {
+    let found: Vec<Entry> = list_machine()
+        .into_iter()
+        .filter(|e| token_source(e.source) == Some(source) && machine_key(&e.name) == key)
+        .collect();
+    let [e] = found.as_slice() else {
+        return Err(if found.is_empty() {
+            "that startup entry no longer exists".into()
+        } else {
+            "more than one startup entry matched".into()
+        });
+    };
+    let line = set(e, on)?;
+    log::info(&line);
+    Ok(format!("{} turned {}", e.name, if on { "on" } else { "off" }))
+}
+
 const TOGGLE: u32 = 1000;
 const SETTINGS: u32 = 3000;
 const REFRESH: u32 = 3001;
 
 pub struct StartupPage {
-    admin: bool,
     entries: Option<Vec<Entry>>,
     message: Option<(BannerKind, String)>,
+    pending: Option<Pending>,
+    ticker: Option<Ticker>,
+    waker: Option<Waker>,
+}
+
+impl Default for StartupPage {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl StartupPage {
-    pub fn new(admin: bool) -> Self {
+    pub fn new() -> Self {
         Self {
-            admin,
             entries: None,
             message: None,
+            pending: None,
+            ticker: None,
+            waker: None,
+        }
+    }
+
+    pub fn set_waker(&mut self, w: Waker) {
+        self.waker = Some(w);
+    }
+
+    /// Collects the admin helper's answer.
+    pub fn wake(&mut self) {
+        if let Some(Poll::Done(r)) = self.pending.as_ref().map(Pending::poll) {
+            self.pending = None;
+            self.ticker = None;
+            self.message = Some(match r {
+                Ok(t) => (
+                    BannerKind::Ok,
+                    format!("{t}. Settings > Apps > Startup shows the same."),
+                ),
+                Err(e) => (BannerKind::Error, e),
+            });
+            self.load();
         }
     }
 
@@ -215,6 +296,9 @@ impl StartupPage {
         if let Some((k, m)) = &self.message {
             v.push(Node::Banner(*k, m.clone()));
         }
+        if let Some(p) = &self.pending {
+            v.push(Node::Muted(format!("{}...", p.label)));
+        }
         v.push(Node::Item {
             text: "Startup impact is not available from Windows to apps (shown as unknown).".into(),
             muted: true,
@@ -230,18 +314,15 @@ impl StartupPage {
                 Some(false) => "off",
                 None => "unknown format",
             };
-            // User window: per-user entries. Admin window: everything (machine entries need it).
-            let can = e.enabled.is_some() && !e.protected && (self.admin || !e.source.machine());
+            let can = e.enabled.is_some() && !e.protected;
             let label = if e.enabled == Some(true) { "Turn off" } else { "Turn on" };
             let buttons = if can {
-                vec![(TOGGLE + i as u32, label.to_string(), true)]
+                vec![(TOGGLE + i as u32, label.to_string(), self.pending.is_none())]
             } else {
                 vec![]
             };
             let note = if e.protected {
-                " · App Hub auto-run: change it in Maintenance"
-            } else if e.source.machine() && !self.admin {
-                " · change in the admin window"
+                " · App Hub's own task: change the auto-run in Maintenance"
             } else {
                 ""
             };
@@ -270,6 +351,31 @@ impl StartupPage {
                     return true;
                 };
                 let on = e.enabled != Some(true);
+                if let Some(source) = token_source(e.source) {
+                    if self.pending.is_some() {
+                        return true;
+                    }
+                    let what = format!("Turning {} {}", e.name, if on { "on" } else { "off" });
+                    match Pending::start(
+                        Action::Startup {
+                            source,
+                            key: machine_key(&e.name),
+                            on,
+                        },
+                        what.clone(),
+                    ) {
+                        Ok(p) => {
+                            log::info(&format!("startup: asked the admin helper: {what}"));
+                            self.message = None;
+                            self.pending = Some(p);
+                            if let Some(w) = self.waker {
+                                self.ticker = Some(Ticker::start(move || w.wake()));
+                            }
+                        }
+                        Err(x) => self.message = Some((BannerKind::Error, x.to_string())),
+                    }
+                    return true;
+                }
                 self.message = Some(match set(&e, on) {
                     Ok(line) => {
                         log::info(&line);
@@ -319,5 +425,17 @@ mod tests {
     fn listing_this_pc_does_not_fail() {
         let l = list();
         assert!(l.iter().all(|e| !e.name.is_empty()));
+        // The machine-only listing never contains per-user entries.
+        assert!(list_machine().iter().all(|e| e.source.machine()));
+    }
+
+    #[test]
+    fn keys_are_fixed_length_hex_and_differ() {
+        let a = machine_key("SecurityHealth");
+        let b = machine_key("\\Microsoft\\Windows\\อัปเดต");
+        assert_eq!(a.len(), 32);
+        assert!(a.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)));
+        assert_ne!(a, b);
+        assert!(token_source(Source::RunUser).is_none() && token_source(Source::FolderUser).is_none());
     }
 }

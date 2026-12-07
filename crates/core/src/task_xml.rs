@@ -59,11 +59,11 @@ fn task(description: &str, triggers: &str, user: &str, settings: &str, actions: 
     )
 }
 
-/// "AppHub Admin": no trigger, started on demand with the page id as `$(Arg0)`. Parallel instances are allowed so a
-/// second page request reaches the running admin window (the new instance forwards and exits).
+/// "AppHub Admin": no trigger, started on demand by App Hub's window with one admin action token as `$(Arg0)`
+/// (ADR 0011). Parallel instances are allowed (a Stop request reaches a running maintenance run).
 pub fn admin(exe: &Path, user: &str) -> String {
     task(
-        "Opens an App Hub admin page. It only opens a window; every change needs a click in that window.",
+        "Runs one App Hub admin action (maintenance, update blocks, startup entries, App Hub update) without a prompt.",
         "<Triggers/>",
         user,
         &settings("Parallel", true, 5),

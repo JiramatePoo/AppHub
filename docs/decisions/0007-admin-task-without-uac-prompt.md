@@ -1,6 +1,8 @@
 # 0007. Admin pages through an on-demand task, without a UAC prompt
 
-Date: 2026-12-07. Status: accepted. Reverses the 2026-11-15 "UAC prompt stays" decision of the old maintenance script.
+Date: 2026-12-07. Status: accepted; safeguard 1 (the task only opens a window, every change needs a click in it)
+superseded by ADR 0011 (2026-12-07): the task now runs one admin action without a window. Safeguards 3 (strict argument
+allow-list, now action tokens) and 4 (exe in Program Files) and the Administrator Protection fallback stay. Reverses the 2026-11-15 "UAC prompt stays" decision of the old maintenance script.
 
 ## Context
 Opening the Maintenance, Updates, Apps or Startup admin pages several times a day with a UAC prompt each time is friction. The user's account

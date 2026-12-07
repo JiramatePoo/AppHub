@@ -14,13 +14,20 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - `cleanup.rs` (Temp older than `temp_age_days`), `do_cache.rs` (DeliveryOptCache), `dism.rs` (CbsServicing / windows_update).
 - `util.rs`: `Config` (volume 10 %, every step daily = owner defaults 2026-12-07; `interval(id)`, 0 = off), sizes, time parsing.
 - `lib.rs`: `all_steps(cfg)`, `title_of`. `examples/dry_run.rs`: dry run of every step with a timeline.
-- `page.rs`: Maintenance page for the admin and auto-run windows (run/stop, live rows, What changed, Restart now,
-  auto-run toggle, history). Worker thread: network check (auto waits 3 min) → `SkipStep` for offline/metered/not due
-  → engine. Last runs: HKLM `SOFTWARE\AppHub\LastRun\<id>`; history: `%ProgramData%\AppHub\history`.
+- `runner.rs`: a run, elevated, no window (admin helper and sign-in window): network check (auto waits 3 min) →
+  `SkipStep` for offline/metered/not due → engine; side effects: admin log, HKLM `SOFTWARE\AppHub\LastRun\<id>`,
+  history `%ProgramData%\AppHub\history`, restart reasons; `publish` per change; stop via `run\stop` or `Cancel`.
+- `run_state.rs`: `RunState` (rows, records, restart, beat) + file format of `run\state`; `Liveness` (heartbeat on the
+  reader's monotonic clock: 30 s without one = interrupted).
+- `page.rs`: Maintenance page of the user window (ADR 0011): reads `run\state`, settings, history; buttons send action
+  tokens (`Pending`); `run_nodes` shared with the sign-in window (`app/src/auto_ui.rs`).
+- `settings.rs`: settings lists and `load_config`; elevated `apply(id, value)` / `reset` / `set_auto` (ids and values
+  checked against the fixed lists; the user window sends absolute values).
 - Auto-run window opens at every sign-in; nothing due = "Nothing due" + `next_due`/`until_text` (no run started).
-- Settings (admin window only): per-step interval in HKLM `SOFTWARE\AppHub\Schedule\<id>` (days, 0 = off), numbers
-  (`TargetVolume`, `TempAgeDays`, `MinFreePercent`, `MaxDriveTempC`, `MaxWearPercent`) in `SOFTWARE\AppHub`; − / + step
-  through fixed choices, values clamped on load. `examples/settings_window.rs` shows the page in a plain window.
+- Settings: per-step interval in HKLM `SOFTWARE\AppHub\Schedule\<id>` (days, 0 = off), numbers (`TargetVolume`,
+  `TempAgeDays`, `MinFreePercent`, `MaxDriveTempC`, `MaxWearPercent`; token ids `target_volume`, ...) in
+  `SOFTWARE\AppHub`; − / + step through fixed choices, values clamped on load. `examples/settings_window.rs`.
+- One run at a time: admin mutex "Run" (manual helper and sign-in run).
 
 ## Invariants
 - Every file delete goes through `apphub_win::safe_delete`.

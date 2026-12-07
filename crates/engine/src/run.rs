@@ -89,9 +89,14 @@ impl Engine {
 
     /// Starts the run on a coordinator thread.
     pub fn start(steps: Vec<Arc<dyn Step>>, dry_run: bool) -> Result<Handle, PlanError> {
+        Self::start_with(steps, dry_run, Cancel::default())
+    }
+
+    /// Like [Engine::start] with a cancel token made earlier (a runner that can be stopped before the engine starts,
+    /// e.g. while it waits for the network).
+    pub fn start_with(steps: Vec<Arc<dyn Step>>, dry_run: bool, cancel: Cancel) -> Result<Handle, PlanError> {
         Self::validate(&steps)?;
         let (tx, rx) = channel();
-        let cancel = Cancel::default();
         let c2 = cancel.clone();
         std::thread::spawn(move || coordinate(steps, dry_run, tx, c2));
         Ok(Handle { events: rx, cancel })

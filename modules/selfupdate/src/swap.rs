@@ -59,7 +59,7 @@ pub fn swap(
             }
         ));
     }
-    // The old exe may still be running (this admin window): deleted at the next restart or the next elevated start.
+    // The old exe may still be running (this helper, the user window): deleted at the next restart or elevated start.
     if std::fs::remove_file(&old).is_err() {
         let _ = files::delete_on_reboot(&old);
     }

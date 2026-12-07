@@ -30,7 +30,10 @@ Elevated windows read one user-writable value: `HKCU\Software\Microsoft\Windows\
 anything else = dark), never as a path, command, size or text, and it changes no behaviour beyond colors. A hostile value
 can at worst pick the other color scheme.
 
+## Amendment 2026-12-07 (ADR 0011): no admin window
+`--admin <page>` is replaced by `--admin <action token>`: one elevated action without a window, answered through
+`%ProgramData%\AppHub\run`. The user window hosts every page. `--auto` keeps its sign-in window.
+
 ## Consequences
 - No resident process; nothing listens for requests.
-- Every admin feature lives in an admin window and must not trust its caller.
-- Future one-shot admin actions go through `--admin-action <id> <args>` with a strict allow-list parser.
+- Every admin action must not trust its caller (ADR 0011: action tokens, strict allow-list, identifiers only).

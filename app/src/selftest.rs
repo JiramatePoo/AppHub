@@ -1,4 +1,4 @@
-//! Debug builds only (`--selftest`, started elevated through UAC): runs the admin-window checks of the plan without
+//! Debug builds only (`--selftest`, started elevated through UAC): runs the admin checks of the plan without
 //! clicks, through the same functions the buttons call, and undoes every change. Results: `selftest:` lines in the
 //! admin log; exit code = number of failed checks. Never compiled into release builds.
 

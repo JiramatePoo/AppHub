@@ -1,9 +1,8 @@
-//! The normal-rights window: navigation over the modules. Admin pages open the elevated window (ADR 0007).
+//! The normal-rights window: navigation over every module. Machine-wide changes go to the elevated admin helper
+//! without a separate window or prompt (ADR 0011); the pages wait for its answers.
 
 use apphub_apps::AppsPage;
-use apphub_core::admin::{self, OpenError, Opened};
 use apphub_core::layout;
-use apphub_core::mode::Page;
 use apphub_core::settings::{self, Settings};
 use apphub_diskspace::DiskPage;
 use apphub_home::HomePage;
@@ -13,6 +12,8 @@ use apphub_startup::StartupPage;
 use apphub_ui::{App, BannerKind, Ctx, Node, Waker};
 use apphub_updates::UpdatesPage;
 use apphub_win::{dialog, process, token};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const NAV: [&str; 8] = [
     "Home",
@@ -26,7 +27,6 @@ const NAV: [&str; 8] = [
 ];
 const PAGE_CLAUDE: usize = 1;
 const PAGE_SETTINGS: usize = 7;
-const ACT_OPEN_ADMIN: u32 = 1;
 const ACT_REPAIR: u32 = 2;
 const ACT_ADD_ROOT: u32 = 3;
 const ACT_REMOVE_ROOT: u32 = 100; // + root index
@@ -38,6 +38,7 @@ pub struct MainUi {
     launcher: Launcher,
     waker: Option<Waker>,
     elevated: bool,
+    maint: apphub_maintenance::page::Page,
     updates: UpdatesPage,
     updates_started: bool,
     apps: AppsPage,
@@ -46,10 +47,12 @@ pub struct MainUi {
     startup: StartupPage,
     disk: DiskPage,
     update: UpdatePage,
+    /// Set when the user restarts into an updated App Hub (the caller starts the new exe after the window closed).
+    restart: Arc<AtomicBool>,
 }
 
 impl MainUi {
-    pub fn new() -> Self {
+    pub fn new(restart: Arc<AtomicBool>) -> Self {
         let settings = settings::load();
         let selected = settings
             .last_page
@@ -64,14 +67,16 @@ impl MainUi {
             launcher,
             waker: None,
             elevated: token::is_elevated(),
-            updates: UpdatesPage::new(false),
+            maint: apphub_maintenance::page::Page::new(),
+            updates: UpdatesPage::new(),
             updates_started: false,
-            apps: AppsPage::new(false),
+            apps: AppsPage::new(),
             apps_started: false,
             home: HomePage::new(),
-            startup: StartupPage::new(false),
+            startup: StartupPage::new(),
             disk: DiskPage::new(),
-            update: UpdatePage::new(false),
+            update: UpdatePage::new(),
+            restart,
         }
     }
 
@@ -79,6 +84,9 @@ impl MainUi {
     fn ensure_updates(&mut self) {
         if self.selected == 0 {
             self.home.refresh();
+        }
+        if self.selected == 2 {
+            self.maint.load();
         }
         if self.selected == 5 && !self.startup.loaded() {
             self.startup.load();
@@ -97,32 +105,6 @@ impl MainUi {
             self.apps.start(w);
             self.apps_started = true;
         }
-    }
-
-    fn admin_page(&self) -> Option<Page> {
-        match self.selected {
-            2 => Some(Page::Maintenance),
-            3 => Some(Page::Updates),
-            4 => Some(Page::Apps),
-            5 => Some(Page::Startup),
-            _ => None,
-        }
-    }
-
-    fn open_admin(&mut self, page: Page) {
-        self.message = Some(match admin::open(page) {
-            Ok(Opened::Task) => (BannerKind::Ok, format!("{} admin window requested.", page.title())),
-            Ok(Opened::Prompt) => (
-                BannerKind::Info,
-                "Admin window requested through a Windows prompt.".into(),
-            ),
-            Err(OpenError::Cancelled) => (BannerKind::Info, "Cancelled at the Windows prompt.".into()),
-            Err(OpenError::NotInstalled) => (
-                BannerKind::Warn,
-                "App Hub is not installed yet. Use Settings > Install / repair first.".into(),
-            ),
-            Err(OpenError::Failed(e)) => (BannerKind::Error, format!("Could not open the admin window: {e}")),
-        });
     }
 
     fn save(&mut self) {
@@ -177,12 +159,12 @@ impl MainUi {
         v.push(Node::Text(if installed.exists() {
             format!("Installed in {}", layout::install_dir().display())
         } else {
-            "Not installed in Program Files: admin pages are unavailable until you install.".into()
+            "Not installed in Program Files: changes that need admin rights are unavailable until you install.".into()
         }));
         v.push(Node::Text(if token::admin_protection_on() {
-            "Administrator Protection is on: admin pages open through a Windows prompt.".into()
+            "Administrator Protection is on: each change that needs admin rights shows a Windows prompt.".into()
         } else {
-            "Administrator Protection is off: admin pages open without a prompt.".into()
+            "Changes that need admin rights run without a prompt (only App Hub's own actions).".into()
         }));
         if let Some(p) = apphub_core::log::path() {
             v.push(Node::Muted(format!("Log: {}", p.display())));
@@ -198,9 +180,7 @@ impl MainUi {
             text: "Updates for App Hub".into(),
             dim: false,
         });
-        v.push(Node::Muted(
-            "App Hub checks only when you press the button. Updates are installed in the admin window.".into(),
-        ));
+        v.push(Node::Muted("App Hub checks only when you press the button.".into()));
         v.extend(self.update.nodes());
     }
 }
@@ -249,6 +229,8 @@ impl App for MainUi {
         self.launcher.start_icons(waker);
         self.disk.set_waker(waker);
         self.update.set_waker(waker);
+        self.maint.set_waker(waker);
+        self.startup.set_waker(waker);
         self.ensure_updates();
     }
 
@@ -258,6 +240,8 @@ impl App for MainUi {
         self.apps.wake();
         self.disk.wake();
         self.update.wake();
+        self.maint.wake();
+        self.startup.wake();
     }
 
     fn text_changed(&mut self, id: u32, text: &str) {
@@ -269,37 +253,11 @@ impl App for MainUi {
         if let Some((k, m)) = &self.message {
             v.push(Node::Banner(*k, m.clone()));
         }
-        if let Some(page) = self.admin_page() {
-            v.push(Node::Text(if page == Page::Apps {
-                "Apps installed for you change here. Apps installed for all users can also be changed in the admin \
-                 window, which opens without a prompt and changes nothing until you click inside it."
-                    .to_string()
-            } else {
-                format!(
-                    "{} changes need administrator rights. They happen in a separate admin window, which opens \
-                     without a prompt and changes nothing until you click inside it.",
-                    page.title()
-                )
-            }));
-            v.push(Node::Button {
-                id: ACT_OPEN_ADMIN,
-                label: format!("Open {} (admin)", page.title()),
-                primary: page != Page::Apps,
-                enabled: true,
-                icon: Some(apphub_ui::Icon::OpenInNew),
-            });
-            match page {
-                Page::Updates => v.extend(self.updates.nodes()),
-                Page::Maintenance => v.push(Node::Muted(
-                    "Run maintenance, see what changed and turn the auto-run on or off in the admin window.".into(),
-                )),
-                Page::Apps => v.extend(self.apps.nodes()),
-                Page::Startup => v.extend(self.startup.nodes()),
-                Page::Update => v.extend(self.update.nodes()),
-            }
-            return v;
-        }
         match self.selected {
+            2 => v.extend(self.maint.nodes()),
+            3 => v.extend(self.updates.nodes()),
+            4 => v.extend(self.apps.nodes()),
+            5 => v.extend(self.startup.nodes()),
             PAGE_CLAUDE => {
                 if self.elevated {
                     v.push(Node::Banner(
@@ -324,6 +282,9 @@ impl App for MainUi {
     }
 
     fn action(&mut self, id: u32, ctx: &mut Ctx) {
+        if self.selected == 2 && self.maint.action(id, ctx) {
+            return;
+        }
         if self.selected == 3 && self.updates.action(id) {
             return;
         }
@@ -336,14 +297,12 @@ impl App for MainUi {
         if self.selected == 6 && self.disk.action(id, ctx) {
             return;
         }
-        if self.selected == PAGE_SETTINGS {
-            if id == apphub_selfupdate::ACT_UPDATE {
-                self.open_admin(Page::Update);
-                return;
+        if self.selected == PAGE_SETTINGS && self.update.action(id, ctx) {
+            if self.update.restart_requested() {
+                self.restart.store(true, Ordering::Relaxed);
+                ctx.close();
             }
-            if self.update.action(id, ctx) {
-                return;
-            }
+            return;
         }
         if self.selected == 0 {
             if self.home.action(id, ctx) {
@@ -369,11 +328,6 @@ impl App for MainUi {
             return;
         }
         match id {
-            ACT_OPEN_ADMIN => {
-                if let Some(page) = self.admin_page() {
-                    self.open_admin(page);
-                }
-            }
             ACT_REPAIR => {
                 // A separate non-elevated copy runs the UAC + install flow and restarts AppHub afterwards; the install
                 // closes this window first.

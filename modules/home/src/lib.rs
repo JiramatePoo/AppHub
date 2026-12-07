@@ -142,7 +142,7 @@ impl HomePage {
             )),
         }
         let auto = tasks::on_mta(|| tasks::enabled(TASK_AUTO));
-        let due = apphub_maintenance::page::due_ids(&apphub_maintenance::page::load_config()).len();
+        let due = apphub_maintenance::runner::due_ids(&apphub_maintenance::settings::load_config()).len();
         v.push(Node::Text(match auto {
             Some(true) => format!("Auto-run: on · {due} step(s) due at the next sign-in."),
             Some(false) => format!("Auto-run: off · {due} step(s) due."),

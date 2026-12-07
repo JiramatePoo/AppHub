@@ -14,6 +14,7 @@ path = "src/main.rs"
 apphub-apps.workspace = true
 apphub-core.workspace = true
 apphub-diskspace.workspace = true
+apphub-engine.workspace = true
 apphub-home.workspace = true
 apphub-selfupdate.workspace = true
 apphub-startup.workspace = true

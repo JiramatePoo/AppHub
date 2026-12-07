@@ -45,6 +45,14 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
   `(&mut n as *mut u32).cast_const()` and check `n == 1`. Large icon glyphs need `ANTIALIASED_QUALITY` (ClearType
   shows colour fringes).
 - Screenshots: `tools/ui-shots.ps1` (PrintWindow per nav page, debug env overrides for look/DPI).
+- **No manifest = DPI-unaware** (found 2026-12-07): the exe had none, so `GetDpiForWindow` was always 96 and Windows
+  stretched the window on scaled displays. `app/AppHub.manifest` (PerMonitorV2) is embedded by `app/build.rs` with
+  `/MANIFEST:EMBED /MANIFESTINPUT` (`rustc-link-arg-bins`: a plain `rustc-link-arg` would also hit build scripts).
+  Check: `GetProcessDpiAwareness` of the running exe = 2.
+- `MoveFileExW` REPLACE fails while any reader holds the target, even with delete sharing; `SetFileInformationByHandle`
+  with `FileRenameInfoEx` + POSIX semantics (flags 1|2, not in windows-sys) replaces it (`files::write_atomic`, tested).
+- Elevated code listing startup entries must not call `startup::list()` (it reads HKCU and the user's Startup folder):
+  `list_machine()`. The old admin window did (fixed with ADR 0011).
 
 ## Build
 - Static CRT through `.cargo/config.toml` (`+crt-static`): needed so the exe runs without the VC++ redistributable.

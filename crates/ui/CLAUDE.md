@@ -5,8 +5,9 @@ ADR 0002 (drawing), ADR 0010 (design system). Design reference with every token 
 as `Vec<Node>` and gets callbacks through `App`.
 
 ## Files
-- `window.rs`: `run(app, RunOptions)`, `State`, message loop, mouse/keyboard focus (Tab, Enter/Space, grid arrows, nav
-  Up/Down, menu key, Esc closes), owner-drawn context menu, theme-change messages (debounced into `WM_LOOK`, also re-read
+- `window.rs`: `run(app, RunOptions)` (window centered on the work area of the monitor under the mouse, size clamped),
+  `State`, message loop, mouse/keyboard focus (Tab, Enter/Space, grid arrows, nav Up/Down, menu key, Esc closes),
+  owner-drawn context menu, theme-change messages (debounced into `WM_LOOK`, also re-read
   on `WM_ACTIVATE`), animation clock (timer 2 at 16 ms, runs only while something moves), kept back buffer, `--measure`,
   `APPHUB_TEST_DPI` / `APPHUB_FRAME_STATS` (debug only).
 - `paint.rs`: layout + painting per frame: nav rail (expanded >= 840 dp, else collapsed), rounded content pane, every
@@ -28,6 +29,7 @@ as `Vec<Node>` and gets callbacks through `App`.
 - A GDI+ `Graphics` restores the DC state on delete: set/clear DC clips around its lifetime (see `paint::paint`).
 - Page content is cached (`State::nodes`); `dirty` is set after every app callback / text change.
 - Animated values are dp or 0..1, never pixels; reduced motion = `Anim::to(.., instant)`.
-- Sizes are 96-DPI dp scaled with `sc()`. `State` lives in `GWLP_USERDATA`, freed in `WM_NCDESTROY`.
+- Sizes are 96-DPI dp scaled with `sc()`. The process is per-monitor DPI v2 through `app/AppHub.manifest`
+  (embedded by `app/build.rs`); without it Windows would stretch the window. `State` lives in `GWLP_USERDATA`, freed in `WM_NCDESTROY`.
 
 Last verified: 2026-12-07

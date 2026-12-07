@@ -28,10 +28,12 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
   call COM on the UI thread inside a callback or while painting: re-entrancy). `tasks::logon_tasks()` lists logon tasks.
 - `reg.rs` also `enum_values`, `get_binary`/`set_binary`, `data_to_string`; `files.rs` also `on_disk_size`
   (placeholders, never opened), `recycle` (Recycle Bin only); `paths.rs` also Startup folders.
-- `files.rs`: replace/move, delete-on-reboot.
+- `files.rs`: replace/move, delete-on-reboot, `write_atomic` (temp + POSIX-semantics rename: works while readers hold
+  the old file with delete sharing; else MoveFileEx with retries).
 - `tasks.rs`: Task Scheduler COM (root folder): register from XML, run with `$(Arg0)`, enable, delete. `Com` guard.
 - `shortcut.rs`: `.lnk` via IShellLinkW.
-- `window.rs`: focus another instance, `forward_to_elevated` (WM_COPYDATA only to elevated owners), message box.
+- `window.rs`: focus another instance, `wake_all(class)` (posts the widget kit's wake-up; elevated → user window is
+  allowed by UIPI), message box.
 
 ## Invariants
 - Elevated code reads behaviour only from HKLM and admin-owned folders; never HKCU, `%LOCALAPPDATA%`, `%TEMP%`, PATH.

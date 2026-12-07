@@ -17,6 +17,7 @@ Docs/PLAN.md C5.4. Safe Rust only. `AppsPage` with the queue in both windows (us
 - Elevated winget refuses per-user packages (0x8A15007D, `Outcome::UserScope`): change them from the user window.
 - "Update to X" queues `Action::Install` without a version (winget install upgrades an installed app).
 - `examples/queue.rs`: unelevated round trip (jq rollback + pin, fd install/uninstall).
-- Under Administrator Protection, per-user installs from the admin window land in the hidden admin profile (ADR 0007).
+- The queue runs only in the user window (ADR 0009, 0011: there is no admin window); installers for all users show
+  their own Windows prompt.
 
 Last verified: 2026-12-07

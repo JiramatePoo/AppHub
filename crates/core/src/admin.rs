@@ -1,12 +1,16 @@
-//! Opening admin pages from the normal UI (ADR 0007): through the "AppHub Admin" task without a prompt, or through a
-//! normal UAC prompt when Administrator Protection is on or the task cannot be used.
+//! Admin actions from the normal window (ADR 0011, built on ADR 0007): the user window starts the "AppHub Admin" task
+//! with one action token and no prompt (a normal UAC prompt when Administrator Protection is on or the task fails).
+//! The elevated helper answers through files in `%ProgramData%\AppHub\run` (admins write, users read) and wakes the
+//! window; the window also polls while it waits.
 
-use crate::layout::{TASK_ADMIN, installed_exe};
+use crate::action::{Action, Request};
+use crate::layout::{TASK_ADMIN, installed_exe, run_dir};
 use crate::log;
-use crate::mode::Page;
 use apphub_win::{process, tasks, token};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-/// How the admin window was requested.
+/// How the action was started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Opened {
     /// Through the task: no prompt.
@@ -15,36 +19,223 @@ pub enum Opened {
     Prompt,
 }
 
-/// Why the admin window could not be requested.
+/// Why the action could not be started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenError {
     /// The user said No at the UAC prompt.
     Cancelled,
-    /// AppHub is not installed in Program Files (the admin modes only ever run the installed copy).
+    /// App Hub is not installed in Program Files (admin actions only ever run the installed copy).
     NotInstalled,
     Failed(String),
 }
 
-/// Asks for the admin window of `page`.
-pub fn open(page: Page) -> Result<Opened, OpenError> {
+impl std::fmt::Display for OpenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OpenError::Cancelled => write!(f, "cancelled at the Windows prompt"),
+            OpenError::NotInstalled => write!(f, "App Hub is not installed (use Settings > Install / repair)"),
+            OpenError::Failed(e) => write!(f, "could not start the admin task: {e}"),
+        }
+    }
+}
+
+/// A fresh request id (not a secret: results are readable by every user; it only pairs answers with questions).
+fn new_id() -> u64 {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    // Mix so two windows started in the same nanosecond still differ.
+    (t ^ (std::process::id() as u64).rotate_left(40) ^ n.rotate_left(20)).max(1)
+}
+
+/// Starts one admin action. Returns its request id (the result arrives in `result_path(id)`).
+pub fn request(action: Action) -> Result<u64, OpenError> {
     let exe = installed_exe();
     if !exe.exists() {
         return Err(OpenError::NotInstalled);
     }
+    let req = Request { action, id: new_id() };
+    let token = req.to_token();
     if !token::admin_protection_on() {
-        match tasks::on_mta(|| tasks::run(TASK_ADMIN, page.id())) {
+        match tasks::on_mta(|| tasks::run(TASK_ADMIN, &token)) {
             Ok(()) => {
-                log::info(&format!("admin: task started for page {}", page.id()));
-                return Ok(Opened::Task);
+                log::info(&format!("admin: task started for {token}"));
+                return Ok(req.id);
             }
             Err(e) => log::warn(&format!("admin: task start failed ({e}); falling back to a UAC prompt")),
         }
     } else {
         log::info("admin: Administrator Protection is on; using a UAC prompt");
     }
-    match process::start_elevated(&exe, &["--admin", page.id()]) {
-        Ok(()) => Ok(Opened::Prompt),
+    match process::start_elevated(&exe, &["--admin", &token]) {
+        Ok(()) => Ok(req.id),
         Err(e) if e.0 == 1223 => Err(OpenError::Cancelled),
         Err(e) => Err(OpenError::Failed(e.to_string())),
+    }
+}
+
+/// Result file of request `id`.
+pub fn result_path(id: u64) -> PathBuf {
+    run_dir().join(format!("result-{id:016x}"))
+}
+
+/// Answer of a one-shot admin action.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// The helper started and is working on it.
+    Running,
+    Ok(String),
+    Error(String),
+}
+
+impl Outcome {
+    pub fn render(&self) -> String {
+        let one_line = |s: &str| s.replace(['\r', '\n', '\t'], " ");
+        match self {
+            Outcome::Running => "running\n".into(),
+            Outcome::Ok(t) => format!("ok\t{}\n", one_line(t)),
+            Outcome::Error(t) => format!("error\t{}\n", one_line(t)),
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Outcome> {
+        let line = text.lines().next()?;
+        let (kind, rest) = line.split_once('\t').unwrap_or((line, ""));
+        let rest: String = rest.chars().take(500).collect();
+        match kind {
+            "running" => Some(Outcome::Running),
+            "ok" => Some(Outcome::Ok(rest)),
+            "error" => Some(Outcome::Error(rest)),
+            _ => None,
+        }
+    }
+}
+
+/// Reads the answer to request `id` (None: nothing yet).
+pub fn read_result(id: u64) -> Option<Outcome> {
+    std::fs::read(result_path(id))
+        .ok()
+        .and_then(|b| Outcome::parse(&String::from_utf8_lossy(&b)))
+}
+
+/// Seconds a request may stay without any answer before the window reports that the task did not start.
+pub fn start_timeout_secs(action: &Action) -> u64 {
+    match action {
+        Action::Hide(_) | Action::Unhide(_) | Action::SelfUpdate(_) => 300,
+        _ => 20,
+    }
+}
+
+/// A request the window is waiting for.
+#[derive(Debug)]
+pub struct Pending {
+    pub id: u64,
+    /// What the window shows while waiting ("Hiding update...").
+    pub label: String,
+    started: std::time::Instant,
+    start_timeout: std::time::Duration,
+}
+
+/// Where a pending request stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Poll {
+    /// No answer yet (the helper may still be starting).
+    Waiting,
+    /// The helper is working on it.
+    Running,
+    Done(Result<String, String>),
+}
+
+/// Longest a started action may report "running" before the window gives up (a helper that died says nothing).
+const RUNNING_LIMIT_SECS: u64 = 15 * 60;
+
+impl Pending {
+    /// Starts `action`; `label` is shown while it runs.
+    pub fn start(action: Action, label: impl Into<String>) -> Result<Pending, OpenError> {
+        let start_timeout = std::time::Duration::from_secs(start_timeout_secs(&action));
+        let id = request(action)?;
+        Ok(Pending {
+            id,
+            label: label.into(),
+            started: std::time::Instant::now(),
+            start_timeout,
+        })
+    }
+
+    /// Reads the answer (cheap: one small file).
+    pub fn poll(&self) -> Poll {
+        let waited = self.started.elapsed();
+        match read_result(self.id) {
+            Some(Outcome::Ok(t)) => Poll::Done(Ok(t)),
+            Some(Outcome::Error(t)) => Poll::Done(Err(t)),
+            Some(Outcome::Running) if waited.as_secs() > RUNNING_LIMIT_SECS => Poll::Done(Err(
+                "The admin task stopped answering (see the admin log in Settings).".into(),
+            )),
+            Some(Outcome::Running) => Poll::Running,
+            None if waited > self.start_timeout => Poll::Done(Err(
+                "The admin task did not start. Use Settings > Install / repair, then try again.".into(),
+            )),
+            None => Poll::Waiting,
+        }
+    }
+}
+
+/// Wakes the window every second while it waits for an admin answer or follows a run (the helper's own wake-up can
+/// be lost, e.g. under Administrator Protection or when the window opened mid-run). Stops when dropped.
+#[derive(Debug)]
+pub struct Ticker(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Ticker {
+    pub fn start(wake: impl Fn() + Send + 'static) -> Ticker {
+        let alive = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let a = alive.clone();
+        std::thread::spawn(move || {
+            while a.load(Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                if a.load(Ordering::Relaxed) {
+                    wake();
+                }
+            }
+        });
+        Ticker(alive)
+    }
+}
+
+impl Drop for Ticker {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outcome_round_trip_and_one_line() {
+        for o in [
+            Outcome::Running,
+            Outcome::Ok("done".into()),
+            Outcome::Error("bad\nthing\twith tabs".into()),
+        ] {
+            let back = Outcome::parse(&o.render()).unwrap();
+            match (&o, &back) {
+                (Outcome::Error(_), Outcome::Error(t)) => assert_eq!(t, "bad thing with tabs"),
+                _ => assert_eq!(o, back),
+            }
+        }
+        assert_eq!(Outcome::parse("garbage"), None);
+        assert_eq!(Outcome::parse(""), None);
+    }
+
+    #[test]
+    fn ids_differ() {
+        let a = new_id();
+        let b = new_id();
+        assert_ne!(a, b);
+        assert_ne!(a, 0);
     }
 }

@@ -29,7 +29,7 @@ All decisions and approvals are collected in **Part A** at the start; Part B is 
 | D8 | Old scripts and shortcuts after cutover (Step 13) | keep them disabled (renamed "(old)") for rollback; delete later in a separate request |
 | D9 | GitHub CLI | installed at Step 1 (`winget install --id GitHub.cli --exact`, one UAC prompt); user runs `gh auth login --web`, then `gh auth setup-git` |
 | D10 | Commit author email (public repo) | GitHub noreply address, repo-local `git config user.email`; global config untouched |
-| D11 | Administrator Protection (Windows 11, off on this PC: `TypeOfAdminApprovalMode=1`) | detect at start; when on, admin pages open through a normal UAC prompt instead of the task; elevated code never reads the caller's HKCU/LOCALAPPDATA/TEMP; winget steps run from the user process (ADR 0007) |
+| D11 | Administrator Protection (Windows 11, off on this PC: `TypeOfAdminApprovalMode=1`) | detect at start; when on, admin actions (ADR 0011) run through a normal UAC prompt instead of the task; elevated code never reads the caller's HKCU/LOCALAPPDATA/TEMP; winget steps run from the user process (ADR 0007) |
 
 **Answers (2026-12-07):** all defaults. D6 = **10 %** (maintenance.ps1 `$TargetVolume = 10`). D7 = **jqlang.jq** (rollback 1.8.2 -> 1.8.1)
 and **sharkdp.fd** (10.1.0 -> 10.0.0), neither installed. D9-D11 as in the table. Research notes: ADRs 0001-0008 and `docs/claude/rust-win32.md`.
@@ -155,6 +155,13 @@ References like (C5.2) point to Part C.
   switches, debug frame 2.6 ms median. Light/dark/high contrast/grey accent/150 % checked by screenshot (`tools/ui-shots.ps1`).
   Not done: rounded corners on the owner-drawn context menu (system menu frame stays square).
 
+- [x] **Added 2026-12-07 (owner): one window + centered windows** (ADR 0011). No admin window: admin actions go
+  through the no-prompt task as action tokens and answer through `%ProgramData%\AppHub\run`; maintenance runs headless
+  (`runner.rs`) and publish `run\state` (the sign-in window too); update from folder removed. Windows open centered on
+  the monitor under the mouse; per-monitor DPI v2 manifest embedded (the exe had none: it was DPI-unaware).
+  Exe 1,041,408 B (7 KB under the gate: the next feature must make room). First paint 43 ms, private 4.1 MB.
+  **Pending:** deploy (install/repair or a release) and check every action on the installed copy (ADR 0011 checks).
+
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
 
@@ -223,19 +230,21 @@ would sit in memory all the time and widen the attack surface (pipe ACL races, c
 
 | Mode | Started by | Rights | Does |
 |---|---|---|---|
-| `AppHub.exe` | Start menu | user | Launcher, Updates **view**, settings view; asks for admin actions |
-| `AppHub.exe --admin <page>` | on-demand scheduled task "AppHub Admin" run by the UI (**no UAC prompt**, decided 2026-12-07) | admin | Maintenance page, Updates **changes** (block/unblock/hide/policies), Apps install queue, Startup machine-wide changes |
+| `AppHub.exe` | Start menu | user | Every page (one window, ADR 0011); sends admin actions |
+| `AppHub.exe --admin <action token>` | on-demand scheduled task "AppHub Admin" run by the UI (**no UAC prompt**) | admin, no window | One action: maintenance run/stop/settings/auto-run, Updates hide/policies/exclusions, Startup machine-wide toggles, App Hub update |
 | `AppHub.exe --auto` | Scheduled task "AppHub Auto-run" at sign-in | admin, no prompt | Maintenance run, window stays open with a "what changed" summary |
 | `AppHub.exe --install` / `--uninstall` | you, once (and at each deploy point) | admin | copy to Program Files, shortcut, tasks, uninstall entry |
 
-- Admin pages run their own window in the elevated process (like today's Maintenance). No IPC in v1.
-- **No-prompt admin, and how it stays safe:** "AppHub Admin" is a task with no trigger, run with highest privileges, only when you are signed in. The UI starts it through the Task Scheduler API (`IRegisteredTask::Run`) with one parameter: the page id. Any program running as you could also start that task, so:
+- **Superseded 2026-12-07 by ADR 0011 (owner: one window, no prompts, no confirm):** the task runs one admin action
+  without a window; answers come back through `%ProgramData%\AppHub\run`. Safeguard 1 below no longer holds (the
+  accepted exposure is listed in ADR 0011); safeguards 3 and 4 still do (strict token allow-list, Program Files exe).
+- **No-prompt admin, and how it stayed safe until ADR 0011:** "AppHub Admin" is a task with no trigger, run with highest privileges, only when you are signed in. The UI starts it through the Task Scheduler API (`IRegisteredTask::Run`) with one parameter: the page id. Any program running as you could also start that task, so:
   1. The task only **opens an admin window**; it never changes anything by itself. Every change (install, block, run maintenance, policy) needs your click inside that window.
   2. Windows' UI isolation (UIPI) stops normal-rights programs from sending clicks, keys or messages to an admin window, so they cannot click for you.
   3. The parameter is checked against a fixed list of page ids (`maintenance`, `updates`, `apps`, `startup`); anything else = window not opened, event logged. Install queues and set files are chosen inside the admin window (file dialog there), never passed in as arguments.
   4. The task's exe path is `C:\Program Files\AppHub\AppHub.exe` (admin-write only), so the task cannot be pointed at another file without admin rights.
   Recorded as an ADR (reverses the 2026-11-15 "UAC prompt stays" decision).
-- Future one-shot admin actions: `AppHub.exe --admin-action <id> <args>` with a strict allow-list parser (each action validates its own arguments; unknown = refuse).
+- One-shot admin actions: `AppHub.exe --admin <token>` with a strict allow-list parser (each action validates its own arguments; unknown = refuse), `crates/core/src/action.rs` (ADR 0011).
 - **Install location `C:\Program Files\AppHub\` is required**, not `%LOCALAPPDATA%`: the elevated modes and the tasks run this exe, so only admins may be able to replace it (a task that runs a user-writable file gives every program you run free admin rights at the next sign-in).
 - Admin-relevant settings (auto-run on/off, steps, cleanup rules) live in `HKLM\SOFTWARE\AppHub` (admin-write only). User settings (folders, look) in `%LOCALAPPDATA%\AppHub\settings.toml`. Elevated code never reads behavior from the user file.
 - **Administrator Protection (D11, researched 2026-12-07):** available on Home since Oct 2026, off by default. When on, elevated processes run as a
@@ -453,12 +462,12 @@ Scan results are cached with their date; a rescan is explicit.
 
 - **Where:** GitHub Releases of `JiramatePoo/AppHub` (public; no token needed on any PC). Each release has `AppHub.exe` + `AppHub.manifest.json` (version, SHA-256 of the exe, minimum Windows build) + `AppHub.manifest.sig`.
 - **When:** only when you press **Check for updates** in Settings > About (shows current version, latest version, release notes). Never checks by itself, never installs in the auto-run.
-- **Update now:** opens the admin window (AppHub Admin task), you confirm there; download over HTTPS from the GitHub API (`Accept: application/octet-stream`, follow the redirect) into the private admin temp folder.
+- **Update now:** (ADR 0011) you confirm in the main window; the elevated admin helper checks GitHub again itself, then downloads over HTTPS from the GitHub API (`Accept: application/octet-stream`, follow the redirect) into the private admin temp folder.
 - **Verify before anything changes:** the manifest signature is checked with an **Ed25519 public key built into AppHub**; then the exe's SHA-256 must match the manifest, and the version must be newer than the installed one (an older version only through an explicit "Reinstall version..." with a second confirm). Any mismatch = nothing replaced, error shown. No Authenticode certificate needed (a self-signed one would not chain to a trusted root anyway); this can be added later if Smart App Control is turned on.
 - **Crypto:** `ed25519-dalek` 2.x, `default-features = false` (verify only) in AppHub; signing in `tools/keygen` only; secret = hex of the 32-byte seed;
   size cost measured against the 1 MB budget.
 - **Signing key:** private key never in the repo (public repo!) and never in AppHub. It lives in GitHub Actions encrypted secrets (the release workflow signs) and as an offline backup you keep (password manager / USB). Lost key = ship one release signed with the old key that carries the new public key.
-- **Swap:** a running exe cannot be overwritten but can be renamed: `AppHub.exe` -> `AppHub.old.exe`, new file moved in, `AppHub.exe --post-update` runs one-time migrations (task definitions, settings schema) in the admin window, then the normal UI restarts; `AppHub.old.exe` deleted on the next start. If the new version fails its start check, the old one is moved back and the error shown.
+- **Swap:** a running exe cannot be overwritten but can be renamed: `AppHub.exe` -> `AppHub.old.exe`, new file moved in, `AppHub.exe --post-update` runs one-time migrations (task definitions, settings schema), then "Restart App Hub" restarts the main window; `AppHub.old.exe` deleted on the next start. If the new version fails its start check, the old one is moved back and the error shown.
 - **Also:** "Update from file..." in Settings > About (pick an `AppHub.exe` + its manifest, e.g. built on this PC): same signature and version checks.
 - Tasks keep working: their path (`C:\Program Files\AppHub\AppHub.exe`) does not change.
 

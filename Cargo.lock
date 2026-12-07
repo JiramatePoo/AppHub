@@ -9,6 +9,7 @@ dependencies = [
  "apphub-apps",
  "apphub-core",
  "apphub-diskspace",
+ "apphub-engine",
  "apphub-home",
  "apphub-launcher",
  "apphub-maintenance",
