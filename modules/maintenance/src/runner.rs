@@ -117,7 +117,7 @@ pub fn run(kind: Kind, all: bool, cancel: Cancel, publish: &mut dyn FnMut(&RunSt
         return Err(if all {
             "Every step is turned off in Settings.".into()
         } else {
-            "Nothing is due. To run every step anyway, select Run all steps now.".into()
+            "Nothing is due. To run every step anyway, select Run now on the Maintenance page.".into()
         });
     }
     let rows = steps

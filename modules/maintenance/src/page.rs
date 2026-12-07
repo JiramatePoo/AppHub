@@ -312,26 +312,13 @@ impl Page {
                 run_nodes(s, Some(!busy), &mut v);
             }
         } else {
+            // One button (owner 2026-12-07): runs every step that is on. Due-only runs stay the sign-in auto-run's job.
             v.push(Node::Button {
-                id: ACT_RUN_DUE,
-                label: "Run due steps".into(),
+                id: ACT_RUN_ALL,
+                label: "Run now".into(),
                 primary: true,
                 enabled: !busy,
                 icon: Some(Icon::PlayArrow),
-            });
-            v.push(Node::Button {
-                id: ACT_RUN_ALL,
-                label: "Run all steps now".into(),
-                primary: false,
-                enabled: !busy,
-                icon: None,
-            });
-            v.push(Node::Button {
-                id: ACT_DRY,
-                label: "Test run (no changes)".into(),
-                primary: false,
-                enabled: !busy,
-                icon: None,
             });
             if let Some(s) = run.filter(|s| !s.running && now - s.end_utc < SUMMARY_SECS) {
                 summary_nodes(s, &mut v);
@@ -344,7 +331,12 @@ impl Page {
                 v.push(Node::StepRow {
                     title: s.title(),
                     state: RowState::Waiting,
-                    detail: row_detail(&self.cfg, s.id(), last_run(s.id()), now),
+                    // No due state or schedule on the page (owner 2026-12-07); a step that is off says so.
+                    detail: if self.cfg.interval(s.id()) == 0 {
+                        "Off".into()
+                    } else {
+                        String::new()
+                    },
                     pct: None,
                 });
             }

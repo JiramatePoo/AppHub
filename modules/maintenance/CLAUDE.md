@@ -19,8 +19,9 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
   history `%ProgramData%\AppHub\history`, restart reasons; `publish` per change; stop via `run\stop` or `Cancel`.
 - `run_state.rs`: `RunState` (rows, records, restart, beat) + file format of `run\state`; `Liveness` (heartbeat on the
   reader's monotonic clock: 30 s without one = interrupted).
-- `page.rs`: Maintenance page of the user window (ADR 0011): reads `run\state` and settings (no history list and no
-  last-run times on rows: owner 2026-12-07; history is still written for the summary and logs); buttons send action
+- `page.rs`: Maintenance page of the user window (ADR 0011): reads `run\state` and settings (owner 2026-12-07: one
+  "Run now" button = every step that is on; rows show no due state, schedule or last run, only "Off"; no history list;
+  history is still written for the summary and logs. Due-only and test runs remain for the sign-in run and tokens); buttons send action
   tokens (`Pending`); `run_nodes` shared with the sign-in window (`app/src/auto_ui.rs`). Options are not on the page:
   `settings_view()` is shown in Settings > Maintenance (auto-run, schedule, sound, cleanup, warnings, exclusions + Include).
 - `settings.rs`: settings lists and `load_config`; elevated `apply(id, value)` / `reset` / `set_auto` (ids and values
