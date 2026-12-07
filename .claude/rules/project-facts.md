@@ -19,6 +19,7 @@
   config). Never commit keys; the release signing key lives only in Actions secrets + the owner's offline copy (ADR 0008).
 - **CI:** `.github/workflows/ci.yml`, windows-latest (Server 2025 + VS 2026). Actions pinned to full commit SHAs with a version comment;
   `permissions: contents: read` unless a job needs more. cargo-audit job on ubuntu.
+- **Panics:** release builds use `panic = "abort"`: maintenance steps and worker threads return errors, never panic.
 - **Text:** files are UTF-8 without BOM, LF (`.gitattributes`). Thai text in the UI goes through `DrawTextW` (GDI shaping).
 - **Rust/Win32 gotchas:** `docs/claude/rust-win32.md` (read before writing Win32 code).
 

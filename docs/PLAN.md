@@ -1,6 +1,6 @@
 # Plan: AppHub, one lightweight Windows 11 app (full rewrite), single-session runbook
 
-Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-3 done; Part A answered 2026-12-07. Next: Step 4 (engine).**
+Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-4 done; Part A answered 2026-12-07. Next: Step 5 (winget adapter).**
 Goal of this layout: one Claude Code session builds everything from Step 1 to Step 14 without stopping for decisions.
 All decisions and approvals are collected in **Part A** at the start; Part B is the ordered runbook; Part C is reference.
 
@@ -96,7 +96,7 @@ References like (C5.2) point to Part C.
   an unknown page id is refused and logged.
 - [x] **Step 3. Launcher** Done 2026-12-07: parity incl. Unity icons (cold scan 0.5 s after texture-meta filter), multiple roots + missing-root header, right-click menu, real wt runs verified for `[x] a;b & c's`/Thai/emoji/`C:\`; screenshots 100 % and 150 % (debug `APPHUB_TEST_DPI`); 38 ms / 3.2 MB / 484 KB. Not testable here: wt missing (code path only), second monitor DPI change. (C5.1), full parity with `claude-pick.ps1`, unit tests (wt arguments, Unity GUID, Thai letter, cache).
   *Done when:* every edge case in C8 Launcher passes; screenshots at 100 % and 150 % look right.
-- [ ] **Step 4. Engine** (C4.2): phases from locks + `after`, dry-run, progress, cancel, log + run history, per-step due check (D2 schedule).
+- [x] **Step 4. Engine** Done 2026-12-07: 18 unit tests (locks, parallel, after, cycles, cancel vs non-killable, dry run, crash, due/clock rules, history round trip). Note: release `panic = "abort"`, so steps must not panic. (C4.2): phases from locks + `after`, dry-run, progress, cancel, log + run history, per-step due check (D2 schedule).
 - [ ] **Step 5. winget adapter** `crates/winget` (C3.4, C5.4): CLI table parser with captured real outputs (Thai/odd names, `> 3.22`,
   second table, error lines), COM search where available.
 - [ ] **Step 6. Maintenance steps** (C5.2), one file each, each with `--dry-run`, compared with `maintenance.ps1 -DryRun` on this PC;

@@ -1,6 +1,6 @@
 [package]
 name = "apphub-engine"
-description = "Step scheduler: phases from locks + after rules, progress, cancel, results, history (Step 4)."
+description = "Step scheduler: ordering from locks + after rules, parallel threads, progress, cancel, due check, run history."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
