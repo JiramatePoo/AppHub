@@ -46,6 +46,8 @@ pub enum Action {
     RunDue,
     RunAll,
     Dry,
+    /// Maintenance: the sign-in run (due steps; waits up to 3 minutes for the network).
+    RunAuto,
     /// Stop the maintenance run in progress.
     Stop,
     /// Turn the sign-in auto-run task on or off.
@@ -155,6 +157,7 @@ impl Request {
             Action::RunDue => "run-due".to_string(),
             Action::RunAll => "run-all".to_string(),
             Action::Dry => "dry".to_string(),
+            Action::RunAuto => "run-auto".to_string(),
             Action::Stop => "stop".to_string(),
             Action::Auto(on) => format!("auto.{}", on_off_text(*on)),
             Action::Set { id, value } => format!("set.{}.{value}", hex_encode(id)),
@@ -197,6 +200,7 @@ impl Request {
             ["run-due"] => Action::RunDue,
             ["run-all"] => Action::RunAll,
             ["dry"] => Action::Dry,
+            ["run-auto"] => Action::RunAuto,
             ["stop"] => Action::Stop,
             ["defaults"] => Action::Defaults,
             ["auto", v] => Action::Auto(on_off(v).ok_or("on/off")?),
@@ -237,6 +241,7 @@ mod tests {
             Action::RunDue,
             Action::RunAll,
             Action::Dry,
+            Action::RunAuto,
             Action::Stop,
             Action::Auto(true),
             Action::Auto(false),

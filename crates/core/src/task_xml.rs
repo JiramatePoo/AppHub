@@ -19,10 +19,11 @@ pub fn esc(s: &str) -> String {
     o
 }
 
-fn principal(user: &str) -> String {
+/// `run_level`: "HighestAvailable" (admin helper) or "LeastPrivilege" (the sign-in window, normal rights).
+fn principal(user: &str, run_level: &str) -> String {
     format!(
         "<Principals><Principal id=\"Author\"><UserId>{}</UserId><LogonType>InteractiveToken</LogonType>\
-         <RunLevel>HighestAvailable</RunLevel></Principal></Principals>",
+         <RunLevel>{run_level}</RunLevel></Principal></Principals>",
         esc(user)
     )
 }
@@ -48,14 +49,13 @@ fn exec(exe: &Path, args: &str) -> String {
     )
 }
 
-fn task(description: &str, triggers: &str, user: &str, settings: &str, actions: &str) -> String {
+fn task(description: &str, triggers: &str, principal: &str, settings: &str, actions: &str) -> String {
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\
          <Task version=\"1.4\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\
          <RegistrationInfo><Author>AppHub</Author><Description>{}</Description></RegistrationInfo>\
-         {triggers}{}{settings}{actions}</Task>",
-        esc(description),
-        principal(user)
+         {triggers}{principal}{settings}{actions}</Task>",
+        esc(description)
     )
 }
 
@@ -65,23 +65,23 @@ pub fn admin(exe: &Path, user: &str) -> String {
     task(
         "Runs one App Hub admin action (maintenance, update blocks, App Hub update) without a prompt.",
         "<Triggers/>",
-        user,
+        &principal(user, "HighestAvailable"),
         &settings("Parallel", true, 5),
         &exec(exe, "--admin $(Arg0)"),
     )
 }
 
-/// "AppHub Auto-run": right at sign-in of `user` (no delay, owner 2026-12-07; the run itself waits for the network),
-/// one instance, no time limit.
+/// "AppHub Auto-run": right at sign-in of `user` (no delay, owner 2026-12-07), one instance, no time limit. Normal
+/// rights (ADR 0012): it opens the main window on the Maintenance page, which asks the admin helper for the due steps.
 pub fn auto(exe: &Path, user: &str, enabled: bool) -> String {
     let triggers = format!(
         "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{}</UserId></LogonTrigger></Triggers>",
         esc(user)
     );
     task(
-        "Runs the due App Hub maintenance steps after sign-in and shows what changed.",
+        "Opens App Hub on the Maintenance page after sign-in and runs the due steps.",
         &triggers,
-        user,
+        &principal(user, "LeastPrivilege"),
         &settings("IgnoreNew", enabled, 6),
         &exec(exe, "--auto"),
     )
@@ -116,6 +116,11 @@ mod tests {
         assert!(x.contains("<Enabled>false</Enabled><Hidden>"));
         assert!(x.contains("<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>"));
         assert!(x.contains("<Arguments>--auto</Arguments>"));
+        assert!(
+            x.contains("<RunLevel>LeastPrivilege</RunLevel>"),
+            "the window never runs elevated"
+        );
+        assert!(!x.contains("HighestAvailable"));
     }
 
     #[test]

@@ -3,7 +3,6 @@
 #![forbid(unsafe_code)]
 
 mod admin_action;
-mod auto_ui;
 mod main_ui;
 #[cfg(debug_assertions)]
 mod selftest;
@@ -47,7 +46,7 @@ fn main() {
         }
     };
     let code = match mode {
-        Mode::User { measure } => run_user(measure),
+        Mode::User { measure } => run_user(measure, false),
         Mode::AdminAction(req) => admin_action::run(req, elevated),
         Mode::Auto => run_auto(elevated),
         #[cfg(debug_assertions)]
@@ -100,11 +99,17 @@ fn prepare_user_log() {
     }
 }
 
-fn run_user(measure: Option<PathBuf>) -> i32 {
+/// The main window. `signin` (`--auto`): opens on the Maintenance page without taking focus and starts the due steps.
+fn run_user(measure: Option<PathBuf>, signin: bool) -> i32 {
     // COM apartment for the UI thread (task start, folder dialog).
     let _com = apphub_win::tasks::Com::init();
     let guard = if measure.is_none() {
         match instance::claim_user("Main") {
+            Ok(Claim::AlreadyRunning) if signin => {
+                // Typing elsewhere is not stolen: the open window follows the run through the state file.
+                signin_run_for_open_window();
+                return 0;
+            }
             Ok(Claim::AlreadyRunning) => {
                 window::focus_existing(CLASS_MAIN);
                 return 0;
@@ -120,11 +125,11 @@ fn run_user(measure: Option<PathBuf>) -> i32 {
     };
     let restart = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let code = apphub_ui::run(
-        Box::new(main_ui::MainUi::new(restart.clone())),
+        Box::new(main_ui::MainUi::new(restart.clone(), signin)),
         RunOptions {
             class: CLASS_MAIN,
             size: (920, 600),
-            show: Show::Normal,
+            show: if signin { Show::NormalNoActivate } else { Show::Normal },
             measure,
         },
     );
@@ -139,40 +144,28 @@ fn run_user(measure: Option<PathBuf>) -> i32 {
     code
 }
 
-/// `--auto` (task "AppHub Auto-run", at sign-in): runs the due steps in a window shown without taking focus, then stays open
-/// with what changed. Nothing due: the window opens anyway and says when the next run is (owner's choice 2026-12-07).
+/// `--auto` (task "AppHub Auto-run", at sign-in, normal rights; ADR 0012): the main window on the Maintenance page,
+/// which asks the admin helper for the due steps. Nothing due: it opens anyway and says when the next run is.
 fn run_auto(elevated: bool) -> i32 {
-    if !elevated {
-        log::warn("refused --auto: process is not elevated");
+    if elevated {
+        // A task registered by App Hub 1.0.x runs `--auto` elevated; the window never runs elevated (ADR 0003).
+        // Install or repair (or the next self-update's start check) registers the task again with normal rights.
+        log::warn("refused --auto: process is elevated (old sign-in task; select Install or repair)");
         return 65;
     }
-    let _guard = match instance::claim_admin("Auto") {
-        Ok(Claim::AlreadyRunning) => {
-            log::info("auto: already running");
-            return 0;
-        }
-        Ok(Claim::First(g)) => Some(g),
-        Err(e) => {
-            log::warn(&format!("auto: single instance unavailable ({e}); starting anyway"));
-            None
-        }
-    };
-    let due = apphub_maintenance::runner::due_ids(&apphub_maintenance::settings::load_config());
-    if due.is_empty() {
-        log::info("auto: nothing is due; window shows the next run");
-    } else {
-        log::info(&format!("auto: due steps {due:?}"));
+    run_user(None, true)
+}
+
+/// Sign-in while the main window is already open: start the due steps without touching that window.
+fn signin_run_for_open_window() {
+    if apphub_maintenance::runner::due_ids(&apphub_maintenance::settings::load_config()).is_empty() {
+        log::info("auto: window already open, nothing is due");
+        return;
     }
-    let _com = apphub_win::tasks::Com::init();
-    apphub_ui::run(
-        Box::new(auto_ui::AutoUi::new(due.is_empty())),
-        RunOptions {
-            class: CLASS_AUTO,
-            size: (860, 640),
-            show: Show::NormalNoActivate,
-            measure: None,
-        },
-    )
+    match apphub_core::admin::request(apphub_core::action::Action::RunAuto) {
+        Ok(_) => log::info("auto: window already open; asked the admin helper for the due steps"),
+        Err(e) => log::warn(&format!("auto: couldn't start the due steps ({e})")),
+    }
 }
 
 fn run_install(exe: &Path, elevated: bool) -> i32 {

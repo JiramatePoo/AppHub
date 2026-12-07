@@ -95,7 +95,7 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
 - Named mutex squatting: a normal program can pre-create a fixed mutex name and block an elevated mode. Admin/auto modes use a private namespace
   bounded by the Administrators SID (`CreateBoundaryDescriptorW` + `AddSIDToBoundaryDescriptor` + `CreatePrivateNamespaceW`).
 - UIPI is a feature, not a security boundary: every admin change needs an explicit confirm step.
-- Task XML `<Priority>` defaults to 7 (below normal): AppHub sets 5 (admin) / 6 (auto-run) so windows stay responsive.
+- Task XML `<Priority>` defaults to 7 (below normal): AppHub sets 5 (admin) / 6 (auto-run, normal rights since ADR 0012) so windows stay responsive.
 - An elevated process started through UAC reports the requesting process as its parent: `install` skips its parent
   when stopping running copies (the waiting non-elevated copy restarts the UI afterwards).
 - **Incident (deploy point 1, 2026-12-07):** an elevated process with refused arguments picked its log by mode and wrote

@@ -297,7 +297,7 @@ would sit in memory all the time and widen the attack surface (pipe ACL races, c
 |---|---|---|---|
 | `AppHub.exe` | Start menu | user | Every page (one window, ADR 0011); sends admin actions |
 | `AppHub.exe --admin <action token>` | on-demand scheduled task "AppHub Admin" run by the UI (**no UAC prompt**) | admin, no window | One action: maintenance run/stop/settings/auto-run, Updates hide/policies/exclusions, Startup machine-wide toggles, App Hub update |
-| `AppHub.exe --auto` | Scheduled task "AppHub Auto-run" at sign-in | admin, no prompt | Maintenance run, window stays open with a "what changed" summary |
+| `AppHub.exe --auto` | Scheduled task "AppHub Auto-run" at sign-in | user (ADR 0012) | Main window on the Maintenance page; asks the admin helper (`run-auto`) for the due steps; "What changed" on the page |
 | `AppHub.exe --install` / `--uninstall` | you, once (and at each deploy point) | admin | copy to Program Files, shortcut, tasks, uninstall entry |
 
 - **Superseded 2026-12-07 by ADR 0011 (owner: one window, no prompts, no confirm):** the task runs one admin action
@@ -435,7 +435,7 @@ One file per step. Native API where Windows has one, otherwise the documented to
 full-screen apps); it never waits. Metered connection (`INetworkCostManager::GetCost`, cost level masked from the flags; anything but
 "unrestricted" = metered): the download steps are skipped and the offline steps run, shown as "skipped: metered" in What changed.
 
-**No notifications (decided 2026-12-07).** The auto-run window always stays open after the run with a **"What changed"** summary:
+**No notifications (decided 2026-12-07).** After the run the Maintenance page (since ADR 0012; before, the auto-run window) shows a **"What changed"** summary:
 apps updated (from -> to version), Windows updates installed, space freed per cleanup step, restore point made, drive health warnings,
 new crashes found, steps skipped and why (metered, offline, not due), restart needed + reason with a Restart now button.
 You close it. The same summary is kept in the run history (Home dashboard, Maintenance > History).
@@ -446,8 +446,9 @@ Never restarts without your choice.
 
 Auto-run (`--auto`, from the scheduled task): runs the due steps (nothing due: the window still opens at every sign-in and says when the next run is, changed
 2026-12-07 by the owner), waits up to ~3 min for internet
-(offline: run the offline steps, mark the rest "skipped: offline"), window opens at normal size without stealing focus (1.0.2) while it works,
-then **stays open** with the "What changed" summary (flashes its taskbar button once when done, no focus stealing). Never restarts the PC.
+(offline: run the offline steps, mark the rest "skipped: offline"). Since ADR 0012 (2026-12-08) the task has normal rights and opens the main
+window on the Maintenance page without stealing focus; the page asks the admin helper (`run-auto`) for the due steps and shows the
+"What changed" summary. Never restarts the PC.
 Task: At log on of this user, no delay (1.0.2), run with highest privileges, only when you are signed in (window in your session),
 no execution time limit (a limit would kill it mid-install), ignore a new instance if one runs. "At startup" triggers are not used:
 they run before sign-in (no window) and do not fire after Shut down + power on with Fast Startup.

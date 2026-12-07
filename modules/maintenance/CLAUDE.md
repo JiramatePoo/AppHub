@@ -14,7 +14,7 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - `cleanup.rs` (Temp older than `temp_age_days`), `do_cache.rs` (DeliveryOptCache), `dism.rs` (CbsServicing / windows_update).
 - `util.rs`: `Config` (volume 10 %, every step daily = owner defaults 2026-12-07; `interval(id)`, 0 = off), sizes, time parsing.
 - `lib.rs`: `all_steps(cfg)`, `title_of`. `examples/dry_run.rs`: dry run of every step with a timeline.
-- `runner.rs`: a run, elevated, no window (admin helper and sign-in window): network check (auto waits 3 min) →
+- `runner.rs`: a run, elevated, no window (admin helper; `Kind::Auto` = token `run-auto` from the sign-in page): network check (auto waits 3 min) →
   `SkipStep` for offline/metered/not due → engine; side effects: admin log, HKLM `SOFTWARE\AppHub\LastRun\<id>`,
   history `%ProgramData%\AppHub\history`, restart reasons; `publish` per change; stop via `run\stop` or `Cancel`.
 - `run_state.rs`: `RunState` (rows, records, restart, beat) + file format of `run\state`; `Liveness` (heartbeat on the
@@ -22,11 +22,11 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - `page.rs`: Maintenance page of the user window (ADR 0011): reads `run\state` and settings (owner 2026-12-07: one
   "Run now" button = every step that is on; rows show no due state, schedule or last run, only "Off"; no history list;
   history is still written for the summary and logs. Due-only and test runs remain for the sign-in run and tokens); buttons send action
-  tokens (`Pending`); `run_nodes` shared with the sign-in window (`app/src/auto_ui.rs`). Options are not on the page:
+  tokens (`Pending`); `signin()` (sign-in, ADR 0012) asks for `run-auto` or says when the next run is. Options are not on the page:
   `settings_view()` is shown in Settings > Maintenance (auto-run, schedule, sound, cleanup, warnings, exclusions + Include).
 - `settings.rs`: settings lists and `load_config`; elevated `apply(id, value)` / `reset` / `set_auto` (ids and values
   checked against the fixed lists; the user window sends absolute values).
-- Auto-run window opens at every sign-in; nothing due = "Nothing due" + `next_due`/`until_text` (no run started).
+- Main window opens on this page at every sign-in; nothing due = banner with `next_due`/`until_text` (no run started).
 - Settings: per-step interval in HKLM `SOFTWARE\AppHub\Schedule\<id>` (days, 0 = off), numbers (`TargetVolume`,
   `TempAgeDays`, `MinFreePercent`, `MaxDriveTempC`, `MaxWearPercent`; token ids `target_volume`, ...) in
   `SOFTWARE\AppHub`; − / + step through fixed choices (disabled at the ends: no no-op request), values clamped on
@@ -40,4 +40,4 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - A failed read is "unknown", never "off"/"none"/"up to date" (dry-run comparison found one such bug).
 - Steps never panic (release aborts); non-killable steps: restore point, Windows Update, Store, winget, DISM.
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08

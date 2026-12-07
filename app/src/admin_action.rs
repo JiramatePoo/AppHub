@@ -25,7 +25,7 @@ fn write_result(id: u64, o: &Outcome) {
 }
 
 /// Writes the run state for the user window (a failed write never affects the run) and wakes it.
-pub fn publish_state(st: &RunState) {
+fn publish_state(st: &RunState) {
     use std::sync::atomic::{AtomicBool, Ordering};
     // Logged once per process: it is written several times a second during a run.
     static WARNED: AtomicBool = AtomicBool::new(false);
@@ -83,6 +83,7 @@ pub fn run(req: Request, elevated: bool) -> i32 {
         Action::RunDue => return run_maintenance(req.id, Kind::Manual, false),
         Action::RunAll => return run_maintenance(req.id, Kind::Manual, true),
         Action::Dry => return run_maintenance(req.id, Kind::Dry, true),
+        Action::RunAuto => return run_maintenance(req.id, Kind::Auto, false),
         Action::Stop => stop(),
         Action::Auto(on) => settings::set_auto(on),
         Action::Set { id, value } => settings::apply(&id, value),

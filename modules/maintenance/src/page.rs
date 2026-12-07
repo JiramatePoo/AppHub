@@ -3,10 +3,9 @@
 //! the options are in `settings_view` (shown in Settings > Maintenance). Every change goes to the elevated admin helper as an action token; the page waits for
 //! its answer (`apphub_core::admin::Pending`) and follows the run through the state file.
 //!
-//! `run_nodes` is shared with the sign-in window, which runs the steps itself and shows the same rows.
+//! At sign-in (`--auto`) the main window opens on this page and `signin` asks for the due steps (ADR 0012).
 
-use crate::run_state::{Kind, Liveness, RowView, RunState};
-use crate::runner::{last_run, row_detail};
+use crate::run_state::{Kind, Liveness, RunState};
 use crate::settings::{INTERVALS, NUMBERS, interval_text, load_config, number_get, step_choice};
 use crate::{Config, all_steps, format_size};
 use apphub_core::action::Action;
@@ -228,6 +227,28 @@ impl Page {
         self.auto_on = tasks::on_mta(|| tasks::enabled(TASK_AUTO));
         self.loaded = true;
         self.refresh();
+    }
+
+    /// Sign-in (`--auto`, after `load`): asks the admin helper for the due steps; nothing due = says when the next run
+    /// is. A run already going is only followed.
+    pub fn signin(&mut self) {
+        if self.alive {
+            log::info("auto: a maintenance run is already going");
+            return;
+        }
+        if crate::runner::due_ids(&self.cfg).is_empty() {
+            log::info("auto: nothing is due");
+            let text = match crate::runner::next_due(&self.cfg) {
+                Some(t) => format!(
+                    "Nothing is due at this sign-in. Next maintenance: {} (at the first sign-in after that).",
+                    until_text(t, now_unix())
+                ),
+                None => "Nothing is due. Every step is turned off in Settings.".into(),
+            };
+            self.message = Some((BannerKind::Info, text));
+        } else {
+            self.ask(Action::RunAuto, "Starting the due steps", Asked::Run);
+        }
     }
 
     /// A run (manual or auto) is going and alive.
@@ -539,21 +560,6 @@ impl Page {
         }
         true
     }
-}
-
-/// Rows shown before a run starts (sign-in window).
-pub fn idle_rows(cfg: &Config) -> Vec<RowView> {
-    let now = now_unix();
-    all_steps(cfg)
-        .iter()
-        .map(|s| RowView {
-            id: s.id().to_string(),
-            title: s.title(),
-            state: RowState::Waiting,
-            pct: None,
-            detail: row_detail(cfg, s.id(), last_run(s.id()), now),
-        })
-        .collect()
 }
 
 #[cfg(test)]

@@ -45,7 +45,7 @@ fn step<T>(name: &str, r: Result<T, impl std::fmt::Display>) -> Result<T, String
 /// A maintenance run (manual helper or sign-in auto-run) is working: stopping it would cut DISM or winget off in the
 /// middle (the manual helper has no window to close).
 pub fn maintenance_running() -> bool {
-    // Only the run itself: the sign-in window holds "Auto" for as long as it stays open, also when nothing runs.
+    // Only the run itself: the 1.0.x sign-in window held "Auto" for as long as it stayed open, also when nothing ran.
     instance::admin_running("Run")
 }
 

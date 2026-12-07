@@ -45,16 +45,23 @@ pub struct MainUi {
     settings_tab: u32,
     /// Set when the user restarts into an updated App Hub (the caller starts the new exe after the window closed).
     restart: Arc<AtomicBool>,
+    /// Opened by the sign-in task (`--auto`): Maintenance page, due steps started (ADR 0012).
+    signin: bool,
 }
 
 impl MainUi {
-    pub fn new(restart: Arc<AtomicBool>) -> Self {
+    /// `signin`: opened by the sign-in task; shows the Maintenance page (not saved as the last page).
+    pub fn new(restart: Arc<AtomicBool>, signin: bool) -> Self {
         let settings = settings::load();
-        let selected = settings
-            .last_page
-            .as_deref()
-            .and_then(|p| NAV.iter().position(|n| *n == p))
-            .unwrap_or(0);
+        let selected = if signin {
+            PAGE_MAINT
+        } else {
+            settings
+                .last_page
+                .as_deref()
+                .and_then(|p| NAV.iter().position(|n| *n == p))
+                .unwrap_or(0)
+        };
         let launcher = Launcher::new(&settings.roots);
         let mut ui = Self {
             selected,
@@ -71,6 +78,7 @@ impl MainUi {
             update: UpdatePage::new(),
             settings_tab: TAB_GENERAL,
             restart,
+            signin,
         };
         // Saved sort choices of the lists.
         for (list, opt) in ui.settings.sorts.clone() {
@@ -257,7 +265,10 @@ impl App for MainUi {
         self.update.set_waker(waker);
         self.maint.set_waker(waker);
         self.updates.set_waker(waker);
-        self.ensure_updates();
+        self.ensure_updates(); // loads the Maintenance page
+        if self.signin {
+            self.maint.signin();
+        }
     }
 
     fn wake(&mut self, _ctx: &mut Ctx) {

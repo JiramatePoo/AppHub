@@ -13,7 +13,7 @@ required=no": little to clean right after the update, not an error). Crash-check
 Bug found: `SELECT ... FROM MSFT_StorageReliabilityCounter` returns nothing even elevated; counters come only through
 `ASSOCIATORS OF {<disk __PATH>} WHERE ResultClass = MSFT_StorageReliabilityCounter` (fixed; verify at deploy point 3).
 (Until ADR 0011 a normal-rights process could not `PrintWindow` the elevated admin window. Since ADR 0011 every page is in
-the user window, so `tools/ui-shots.ps1` captures them; the sign-in window is still elevated.)
+the user window, so `tools/ui-shots.ps1` captures them; since ADR 0012 the sign-in view is the user window too.)
 
 ## API facts
 - `SRSetRestorePointW` returns TRUE with the PREVIOUS sequence number when Windows skips creation (point within 24 h,
@@ -43,9 +43,9 @@ Last verified: 2026-12-07
 - Startup: AMDNoiseSuppression off wrote `03`+FILETIME and Settings showed Off; on wrote `02`+zeros.
 
 ## Headless runs (ADR 0011, 2026-12-07)
-- Manual runs happen in the elevated `--admin <token>` helper (no window) and the sign-in window; both use
-  `runner::run` and publish `%ProgramData%\AppHub\run\state` (progress throttled to 500 ms, heartbeat 5 s). The user
+- Manual and sign-in runs (token `run-auto`, ADR 0012) happen in the elevated `--admin <token>` helper (no window); it uses
+  `runner::run` and publishes `%ProgramData%\AppHub\run\state` (progress throttled to 500 ms, heartbeat 5 s). The user
   window shows a run as interrupted after 30 s without a heartbeat (its own monotonic clock).
 - Stop: the `stop` action writes `run\stop`; the runner checks it every 500 ms, also during the 3-minute network wait.
-- Install, uninstall and self-update refuse while the "Run" or "Auto" admin mutex is held (`stop_running` would kill
+- Install, uninstall and self-update refuse while the "Run" admin mutex is held (1.0.x also held "Auto") (`stop_running` would kill
   a windowless run in the middle of DISM or winget).

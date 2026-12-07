@@ -34,6 +34,10 @@ can at worst pick the other color scheme.
 `--admin <page>` is replaced by `--admin <action token>`: one elevated action without a window, answered through
 `%ProgramData%\AppHub\run`. The user window hosts every page. `--auto` keeps its sign-in window.
 
+## Amendment 2026-12-08 (ADR 0012): sign-in window gone
+`--auto` runs with normal rights: the main window on the Maintenance page, which asks the admin helper (`run-auto`)
+for the due steps. An elevated `--auto` is refused (exit 65).
+
 ## Consequences
 - No resident process; nothing listens for requests.
 - Every admin action must not trust its caller (ADR 0011: action tokens, strict allow-list, identifiers only).
