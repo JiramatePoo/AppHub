@@ -1,7 +1,7 @@
 //! Stress check for long app lists: 400 `Node::Entry` rows with real exe icons from System32 and buttons.
 //! Run: `cargo run -p apphub-ui --example long_list` (debug: `APPHUB_FRAME_STATS=<file>` logs each paint in µs).
 
-use apphub_ui::{App, Ctx, Node, RunOptions, Show, run};
+use apphub_ui::{App, Ctx, Node, RunOptions, Show, Tile, run};
 
 struct Long {
     exes: Vec<String>,
@@ -17,6 +17,12 @@ impl App for Long {
             items: vec![(1, "Search".into()), (2, "Installed".into()), (3, "App sets".into())],
             selected: 2,
         }];
+        v.push(Node::Tiles(vec![Tile {
+            id: 7,
+            label: "Menu".into(),
+            letter: "M".into(),
+            image: None,
+        }]));
         for i in 0..400u32 {
             let exe = &self.exes[i as usize % self.exes.len().max(1)];
             v.push(Node::Entry {
@@ -31,6 +37,10 @@ impl App for Long {
             });
         }
         v
+    }
+
+    fn context_menu(&self, _tile: u32) -> Vec<(u32, String)> {
+        vec![(1, "Continue last session".into()), (2, "Open folder".into())]
     }
 
     fn action(&mut self, _id: u32, _ctx: &mut Ctx) {}

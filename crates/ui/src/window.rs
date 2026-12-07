@@ -807,6 +807,15 @@ fn show_menu(hwnd: HWND, s: &mut State, tile: u32, at: Option<POINT>) {
                 p
             }
         };
+        // Popup menus are not rounded by default (Microsoft: "Apply rounded corners", Example 4): catch the menu window
+        // ("#32768") as it is created on this thread and ask DWM for the small radius before it shows. Windows 10
+        // ignores the attribute (square, as before).
+        let hook = SetWindowsHookExW(
+            WH_CBT,
+            Some(round_menu_hook),
+            null_mut(),
+            windows_sys::Win32::System::Threading::GetCurrentThreadId(),
+        );
         let cmd = TrackPopupMenuEx(
             menu,
             TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,
@@ -815,6 +824,9 @@ fn show_menu(hwnd: HWND, s: &mut State, tile: u32, at: Option<POINT>) {
             hwnd,
             null_mut(),
         );
+        if !hook.is_null() {
+            UnhookWindowsHookEx(hook);
+        }
         DestroyMenu(menu);
         cmd
     };
@@ -822,6 +834,28 @@ fn show_menu(hwnd: HWND, s: &mut State, tile: u32, at: Option<POINT>) {
         let mut ctx = Ctx { hwnd, close: false };
         s.app.action(cmd as u32, &mut ctx);
         after_callback(hwnd, s, ctx);
+    }
+}
+
+/// CBT hook active only while a context menu is open: rounds the menu window when it is created.
+unsafe extern "system" fn round_menu_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    // SAFETY: called by the system on this thread; for HCBT_CREATEWND `wp` is the new window. Class name buffer sized.
+    unsafe {
+        if code == HCBT_CREATEWND as i32 {
+            let h = wp as HWND;
+            let mut name = [0u16; 16];
+            let n = GetClassNameW(h, name.as_mut_ptr(), name.len() as i32);
+            if n > 0 && String::from_utf16_lossy(&name[..n as usize]) == "#32768" {
+                let pref: i32 = 3; // DWMWCP_ROUNDSMALL
+                windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(
+                    h,
+                    33, // DWMWA_WINDOW_CORNER_PREFERENCE
+                    (&pref as *const i32).cast(),
+                    4,
+                );
+            }
+        }
+        CallNextHookEx(null_mut(), code, wp, lp)
     }
 }
 

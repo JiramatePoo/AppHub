@@ -156,7 +156,7 @@ References like (C5.2) point to Part C.
 
   After: first paint 44-47 ms, private 3.9-4.2 MB (Segoe UI Variable +0.65 MB), GDI 40 / USER 18-21 flat over 300 page
   switches, debug frame 2.6 ms median. Light/dark/high contrast/grey accent/150 % checked by screenshot (`tools/ui-shots.ps1`).
-  Not done: rounded corners on the owner-drawn context menu (system menu frame stays square).
+  Context menu corners: rounded since 1.1.5 (DWM small radius set on the `#32768` window from a CBT hook).
 
 - [x] **Added 2026-12-07 (owner): one window + centered windows** (ADR 0011). No admin window: admin actions go
   through the no-prompt task as action tokens and answer through `%ProgramData%\AppHub\run`; maintenance runs headless
