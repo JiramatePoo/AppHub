@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,7 +31,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-12-07
         with:
           toolchain: 1.100.1
-      # No build cache in the release job: release bytes come only from this checkout.
+      # Restore-only cache: only CI runs on main write it (PR caches are scoped to their own refs); never saved here.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
       - name: Version from tag
         shell: pwsh
         run: |
@@ -39,8 +43,14 @@ jobs:
             Write-Error "Tag '$tag' is not vMAJOR.MINOR.PATCH[-pre]"; exit 1
           }
           "APPHUB_VERSION=$($tag.Substring(1))" >> $env:GITHUB_ENV
-      - name: Test
-        run: cargo test --workspace --locked
+      # Tests are not repeated here: the tagged commit must already have a green CI run (about 1.5 min saved).
+      - name: CI passed for this commit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ok = gh run list --repo $env:GITHUB_REPOSITORY --workflow ci.yml --commit $env:GITHUB_SHA --status success --json databaseId -q 'length'
+          if ([int]$ok -lt 1) { Write-Error "No successful CI run for $($env:GITHUB_SHA): push to main, wait for CI, then tag"; exit 1 }
       - name: Build
         run: cargo build --release --locked -p apphub -p apphub-keygen
       - name: Size gate
