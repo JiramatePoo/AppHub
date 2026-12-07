@@ -397,6 +397,7 @@ impl AppsPage {
             id: button,
             options: opts.iter().map(|o| (o.0, o.2.to_string())).collect(),
             selected: self.sort_of(list),
+            buttons: Vec::new(),
         }
     }
 
@@ -573,10 +574,18 @@ impl AppsPage {
                 }
             }
             Tab::Installed => {
-                v.push(item("".into(), vec![(REFRESH, "Refresh".into(), idle)]));
+                let refresh = (REFRESH, "Refresh".to_string(), idle);
+                if !matches!(&self.installed, Some(Ok(_))) {
+                    v.push(item(String::new(), vec![refresh.clone()]));
+                }
                 match &self.installed {
                     Some(Ok(l)) => {
-                        v.push(self.sort_node("apps_installed", SORT_INSTALLED));
+                        // Refresh and Sort by on one row.
+                        let mut sort = self.sort_node("apps_installed", SORT_INSTALLED);
+                        if let Node::Sort { buttons, .. } = &mut sort {
+                            buttons.push(refresh);
+                        }
+                        v.push(sort);
                         let keys: Vec<String> = l
                             .iter()
                             .map(|x| {

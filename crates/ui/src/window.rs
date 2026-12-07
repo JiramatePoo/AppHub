@@ -109,6 +109,8 @@ pub enum Node {
         id: u32,
         options: Vec<(u32, String)>,
         selected: u32,
+        /// Buttons on the same row, left of the sort button: (id, label, enabled), e.g. Refresh.
+        buttons: Vec<(u32, String, bool)>,
     },
     /// Connected button group (one choice of several): `(id, label)`; the chosen id comes back in [`App::action`].
     Segmented {

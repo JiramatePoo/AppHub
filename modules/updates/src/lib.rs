@@ -544,6 +544,7 @@ impl UpdatesPage {
             id: button,
             options: opts.iter().map(|o| (o.0, o.2.to_string())).collect(),
             selected: self.sort_of(list),
+            buttons: Vec::new(),
         }
     }
 

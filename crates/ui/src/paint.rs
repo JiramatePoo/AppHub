@@ -627,7 +627,12 @@ fn content(s: &mut State, p: &P, x: i32, mut y: i32, width: i32) -> i32 {
                 button,
             } => y = text_box(s, p, (*id, initial, *bw, button.as_ref()), x, y, width),
             Node::Segmented { items, selected } => y = segmented(s, p, items, *selected, x, y, width),
-            Node::Sort { id, options, selected } => y = sort_button(s, p, (*id, options, *selected), x, y, width),
+            Node::Sort {
+                id,
+                options,
+                selected,
+                buttons,
+            } => y = sort_button(s, p, (*id, options, *selected, buttons), x, y, width),
             Node::Gap(px) => y += s.sc(*px),
         }
     }
@@ -1145,11 +1150,14 @@ fn segmented(s: &mut State, p: &P, items: &[(u32, String)], selected: u32, x: i3
     y + h + s.sc(16)
 }
 
+/// A button in a row: (id, label, enabled).
+type RowButton = (u32, String, bool);
+
 /// "Sort by: <choice> ▾", a small tonal button right-aligned above a list; its menu opens from `window::activate`.
 fn sort_button(
     s: &mut State,
     p: &P,
-    (id, options, selected): (u32, &[(u32, String)], u32),
+    (id, options, selected, extra): (u32, &[(u32, String)], u32, &[RowButton]),
     x: i32,
     y: i32,
     width: i32,
@@ -1184,6 +1192,36 @@ fn sort_button(
         enabled: true,
     });
     s.sort_menus.push((id, options.to_vec(), selected));
+    // Extra buttons to its left, right to left (gap 8 dp).
+    let mut right = r.left - s.sc(8);
+    for (bid, blabel, enabled) in extra.iter().rev() {
+        let bw = text_width(p.hdc, f, blabel) + 2 * pad;
+        let br = rect(right - bw, y, right, y + h);
+        let bhit = Hit::Button(*bid);
+        if br.bottom > s.clip.0 && br.top < s.clip.1 {
+            button(
+                s,
+                p,
+                br,
+                bhit,
+                *enabled,
+                t.s.secondary_container,
+                t.s.on_secondary_container,
+            );
+            let on = if *enabled {
+                t.s.on_secondary_container
+            } else {
+                t.disabled(t.s.surface)
+            };
+            draw_text(p.hdc, f, on, blabel, br, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+        }
+        s.items.push(Item {
+            hit: bhit,
+            rect: br,
+            enabled: *enabled,
+        });
+        right = br.left - s.sc(8);
+    }
     y + h + s.sc(8)
 }
 
