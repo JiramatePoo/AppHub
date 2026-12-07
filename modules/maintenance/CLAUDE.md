@@ -29,8 +29,11 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - Auto-run window opens at every sign-in; nothing due = "Nothing due" + `next_due`/`until_text` (no run started).
 - Settings: per-step interval in HKLM `SOFTWARE\AppHub\Schedule\<id>` (days, 0 = off), numbers (`TargetVolume`,
   `TempAgeDays`, `MinFreePercent`, `MaxDriveTempC`, `MaxWearPercent`; token ids `target_volume`, ...) in
-  `SOFTWARE\AppHub`; − / + step through fixed choices, values clamped on load. `examples/settings_window.rs`.
-- One run at a time: admin mutex "Run" (manual helper and sign-in run).
+  `SOFTWARE\AppHub`; − / + step through fixed choices (disabled at the ends: no no-op request), values clamped on
+  load. `examples/settings_window.rs`.
+- One run at a time: admin mutex "Run" (manual helper, sign-in run, and a self-update for its whole swap). A stale
+  `run\stop` is deleted right after claiming it; the runner checks for Stop on a 500 ms timer (also while a step keeps
+  printing). A failed write of a step's last-run time is logged (the step would be due again).
 
 ## Invariants
 - Every file delete goes through `apphub_win::safe_delete`.

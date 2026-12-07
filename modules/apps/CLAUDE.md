@@ -10,6 +10,9 @@ Docs/PLAN.md C5.4. Safe Rust only. `AppsPage` with the queue in both windows (us
 - Sort (`SORT_LISTS`): Search = Best match (winget order) / Name / Source; Installed = Name A-Z / Z-A / Updates first /
   Source. Display order only (buttons keep the row index).
 - Search and Installed rows are `Node::Entry` (short name, icon from `winget::arp` read with each installed list).
+  Search button sits on the text box row (`Node::TextBox { button }`); Refresh shares the Sort row once the list loaded;
+  the Installed tab reloads by itself when nothing else runs. A winget run given up on (`still_running`) is reported,
+  never followed by the next install.
 
 ## Invariants
 - Never `--force` / `--ignore-security-hash` on installs; App Installer cannot be uninstalled or rolled back here.

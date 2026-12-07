@@ -22,7 +22,7 @@
 - **CI:** `.github/workflows/ci.yml`, windows-latest (Server 2025 + VS 2026). Actions pinned to full commit SHAs with a version comment;
   `permissions: contents: read` unless a job needs more. cargo-audit job on ubuntu. `release.yml`: tag `vX.Y.Z[-pre]` →
   signed release (draft, upload, publish; `-pre` tags are pre-releases). Release = push, CI green (~1.5 min), tag only when the owner asks (finished changes are opened as a local build instead, PLAN A2 #9);
-  the release job only builds (restore-only cache, refuses commits without green CI), ~1 min; watch it in the background.
+  the release job only builds (restore-only cache, `shared-key: windows-build` like CI's, refuses commits without green CI), ~1 min; watch it in the background.
 - **Panics:** release builds use `panic = "abort"`: maintenance steps and worker threads return errors, never panic.
 - **Text:** files are UTF-8 without BOM, LF (`.gitattributes`). Thai text in the UI goes through `DrawTextW` (GDI shaping).
 - **Look:** Material 3 Expressive, follows the Windows theme/accent (ADR 0010); tokens and component specs in

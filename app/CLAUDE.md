@@ -5,13 +5,15 @@ Entry point and mode dispatch (ADR 0003, 0011). Safe Rust only (`#![forbid(unsaf
 ## Files
 - `main.rs`: parses the mode (`apphub_core::mode`), elevated vs user log places by `is_elevated()` (never by mode),
   `run_user` (single instance; restarts into the installed exe after a self-update, guard released first),
-  `run_auto`, install/uninstall/post-update.
+  `run_auto`, install/uninstall/post-update. Any elevated start whose admin folders can't be trusted exits 66 (reason in
+  the Windows Application log, source AppHub).
 - `main_ui.rs`: the user window: pages Claude Code, Maintenance, Updates, Apps, Settings (`NAV` + `PAGE_*`; Home,
   Startup apps and Disk space were removed 2026-12-07). Settings = every option, tabs General (version, install folder;
   Install or repair only when not installed or the sign-in task is missing; App Hub updates) / Claude Code (folders) / Maintenance (`maint.settings_view()`) / Updates
   (`updates.settings_nodes()`); actions routed by tab. Sort choices: restored in `new`, saved by `sync_sorts` after every action.
 - `admin_action.rs`: `--admin <token>` (elevated, no window): one action, answer in `run\result-<id>`, maintenance
-  runs publish `run\state`, `wake_all(CLASS_MAIN)` after each write.
+  runs publish `run\state`, `wake_all(CLASS_MAIN)` after each write. Old answers and temp files are cleaned at start
+  (a `running` answer is kept a day); self-update holds both "SelfUpdate" and "Run".
 - `auto_ui.rs`: the sign-in auto-run window (claims "Run", runs `runner::run`, publishes the state too).
 - `selftest.rs`: debug-only admin checks (`--selftest`).
 - `AppHub.manifest` + `build.rs`: per-monitor DPI v2 manifest embedded by the MSVC linker (bins only).

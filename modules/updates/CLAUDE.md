@@ -8,7 +8,10 @@ thread. Machine-wide changes are sent to the admin helper (`Pending`), which run
   UpdateID), `Data` (upgrades incl. pinned, pins, pending WU updates + drivers, hidden updates, auto-run
   exclusions from HKLM `SOFTWARE\AppHub\ExcludedApps`).
 - `settings_nodes()`: Settings > Updates (drivers, version hold, Windows Update / Store links); policy actions work
-  before the page loaded (`set_waker`). Exclusions are listed in Settings > Maintenance.
+  before the page loaded (`set_waker`); a policy change is quiet (no banner, no list reload). Exclusions are listed in
+  Settings > Maintenance (capped at 500 by `admin.rs`).
+- Row actions look items up with `get(i)` (a click can arrive after the list reloaded) and run one winget change at a
+  time (`job`).
 - App updates sort Name A-Z / Z-A (`SORT_LISTS`, display order only).
 - App update rows are `Node::Entry` (short name, icon from `winget::arp`, read with each check).
 - `policy.rs`: drivers exclusion and feature-version hold under `HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate`;
