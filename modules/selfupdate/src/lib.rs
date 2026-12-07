@@ -182,9 +182,6 @@ impl UpdatePage {
             Some(Ok(None)) => v.push(Node::Text("You're up to date.".into())),
             Some(Ok(Some(r))) => {
                 v.push(Node::Text(format!("Version {} is available.", r.version)));
-                if !r.notes.trim().is_empty() {
-                    v.push(Node::Muted(r.notes.trim().into()));
-                }
                 v.push(Node::Button {
                     id: ACT_UPDATE,
                     label: format!("Update to {}", r.version),

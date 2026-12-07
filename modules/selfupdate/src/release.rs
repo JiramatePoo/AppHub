@@ -15,7 +15,6 @@ pub const SIG: &str = "AppHub.manifest.sig";
 pub struct Release {
     pub tag: String,
     pub version: Version,
-    pub notes: String,
     pub exe_url: String,
     pub manifest_url: String,
     pub sig_url: String,
@@ -70,17 +69,9 @@ pub fn pick(text: &str, include_pre: bool) -> Result<Option<Release>, String> {
         if best.as_ref().is_some_and(|b| b.version >= version) {
             continue;
         }
-        let notes: String = r
-            .get("body")
-            .and_then(Json::str)
-            .unwrap_or("")
-            .chars()
-            .take(2000)
-            .collect();
         best = Some(Release {
             tag: tag.to_string(),
             version,
-            notes,
             exe_url,
             manifest_url,
             sig_url,
@@ -143,7 +134,6 @@ mod tests {
         let r = pick(&list, false).unwrap().unwrap();
         assert_eq!(r.tag, "v1.0.0");
         assert!(r.exe_url.ends_with("/v1.0.0/AppHub.exe"));
-        assert_eq!(r.notes, "notes v1.0.0");
     }
 
     #[test]
