@@ -30,9 +30,9 @@ pub struct AppSet {
 
 /// Reads a set file's text.
 pub fn parse_set(text: &str) -> Result<AppSet, String> {
-    let doc = json::parse(text).map_err(|e| format!("not a valid app set file: {e}"))?;
+    let doc = json::parse(text).map_err(|e| format!("Not a valid app set file: {e}"))?;
     let mut set = AppSet::default();
-    let sources = doc.get("Sources").ok_or("not a winget export file (no \"Sources\")")?;
+    let sources = doc.get("Sources").ok_or("Not a winget export file (no \"Sources\")")?;
     for src in sources.arr() {
         let name = src
             .get("SourceDetails")
@@ -41,14 +41,14 @@ pub fn parse_set(text: &str) -> Result<AppSet, String> {
             .unwrap_or("");
         if !SOURCES.contains(&name) {
             set.problems
-                .push(format!("source {name:?} is not supported (only winget and msstore)"));
+                .push(format!("Source {name:?} isn't supported (only winget and msstore)"));
             continue;
         }
         for p in src.get("Packages").map(Json::arr).unwrap_or(&[]) {
             let id = p.get("PackageIdentifier").and_then(Json::str).unwrap_or("").to_string();
             if !is_safe_id(&id) {
                 set.problems.push(format!(
-                    "skipped an unusable package id {:?}",
+                    "Skipped an unusable package ID {:?}",
                     id.chars().take(64).collect::<String>()
                 ));
                 continue;
@@ -57,8 +57,9 @@ pub fn parse_set(text: &str) -> Result<AppSet, String> {
             if let Some(v) = &version
                 && !is_safe_version(v)
             {
-                set.problems
-                    .push(format!("{id}: unusable version {v:?}, latest will be installed"));
+                set.problems.push(format!(
+                    "{id}: unusable version {v:?}, so the latest version will be installed"
+                ));
             }
             let version = version.filter(|v| is_safe_version(v));
             if !set
@@ -84,7 +85,7 @@ pub fn parse_set(text: &str) -> Result<AppSet, String> {
                 || (kind == "Gating" && range.as_deref().is_some_and(apphub_winget::args::is_safe_range));
             if !is_safe_id(&id) || !SOURCES.contains(&source.as_str()) || !ok_kind {
                 set.problems.push(format!(
-                    "skipped an unusable pin for {:?}",
+                    "Skipped an unusable pin for {:?}",
                     id.chars().take(64).collect::<String>()
                 ));
                 continue;

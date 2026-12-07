@@ -46,7 +46,7 @@ impl Step for Dism {
             return StepResult::ok("Would run Windows Update cleanup (DISM).");
         }
         let dism = paths::system_dir().join("dism.exe");
-        ctx.progress(Some(0), "Windows Update cleanup (DISM): can take 5-15 minutes...");
+        ctx.progress(Some(0), "Windows Update cleanup (DISM). This can take 5 to 15 minutes…");
         let args = ["/Online", "/Cleanup-Image", "/StartComponentCleanup", "/English"];
         let mut on_line = |l: &str| {
             if let Some(p) = percent(l) {
@@ -64,10 +64,10 @@ impl Step for Dism {
             Ok(e) if e.code.is_none() => StepResult::warn("Still running after 2 hours (left running)."),
             Ok(e) => match e.code.unwrap_or(1) {
                 0 | 3010 => StepResult::ok("Component store cleaned.").with_change("Windows Update cleanup (DISM)"),
-                0x800F_0806 => StepResult::ok("Waits for a restart (pending updates)."),
+                0x800F_0806 => StepResult::ok("Restart required first (updates are pending)."),
                 c => StepResult::warn(format!("{} ({})", e.last_line, hex(c))),
             },
-            Err(e) => StepResult::failed(format!("Could not start DISM ({e}).")),
+            Err(e) => StepResult::failed(format!("Couldn't start DISM ({e}).")),
         }
     }
 }

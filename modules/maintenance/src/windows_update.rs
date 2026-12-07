@@ -33,10 +33,10 @@ impl Step for WindowsUpdate {
     fn run(&self, ctx: &StepCtx) -> StepResult {
         let _com = Com::init_mta();
         let pending_before = wua::reboot_required();
-        ctx.progress(None, "Searching for updates...");
+        ctx.progress(None, "Checking for updates…");
         let session = match wua::Session::new("AppHub") {
             Ok(s) => s,
-            Err(e) => return StepResult::failed(format!("Windows Update is not available ({e}).")),
+            Err(e) => return StepResult::failed(format!("Windows Update isn't available ({e}).")),
         };
         let found = match session.search(wua::CRITERIA_SOFTWARE) {
             Ok(f) => f,
@@ -44,7 +44,7 @@ impl Step for WindowsUpdate {
                 let why = wua::hint(e.0)
                     .map(|h| format!("{h} ({})", hex(e.0)))
                     .unwrap_or_else(|| hex(e.0));
-                return StepResult::warn(format!("Could not check for updates: {why}."));
+                return StepResult::warn(format!("Couldn't check for updates: {why}."));
             }
         };
         let (skipped, todo): (Vec<_>, Vec<_>) = found.into_iter().partition(|u| u.feature_update);
@@ -58,13 +58,13 @@ impl Step for WindowsUpdate {
         };
         let restart_reason = |r: StepResult, reboot: bool| {
             if reboot || pending_before {
-                r.with_restart("Windows Update: restart to finish installing updates")
+                r.with_restart("Windows Update: restart required to finish installing updates")
             } else {
                 r
             }
         };
         if todo.is_empty() {
-            return restart_reason(StepResult::ok(format!("Up to date.{note}")), false);
+            return restart_reason(StepResult::ok(format!("You're up to date.{note}")), false);
         }
         if ctx.dry_run() {
             let names: Vec<String> = todo.iter().map(|u| wua::short_title(&u.title)).collect();
@@ -89,7 +89,10 @@ impl Step for WindowsUpdate {
                 Err(e) => failed.push(format!("{name} ({})", wua::hint(e.0).unwrap_or("error"))),
             }
         }
-        let msg = format!("{ok} of {n} installed{}.", if reboot { ", restart needed" } else { "" });
+        let msg = format!(
+            "{ok} of {n} installed{}.",
+            if reboot { ", restart required" } else { "" }
+        );
         let mut r = if failed.is_empty() {
             StepResult::ok(format!("{msg}{note}"))
         } else {

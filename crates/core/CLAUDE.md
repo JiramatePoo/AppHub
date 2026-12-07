@@ -23,7 +23,8 @@ Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
 - `install.rs`: `maintenance_running()` (admin mutexes "Auto"/"Run"): install, uninstall and self-update refuse then.
 - `log.rs`: line log; user `%LOCALAPPDATA%\AppHub\logs\apphub.log`, elevated `%ProgramData%\AppHub\logs\admin.log`.
 - `time.rs`: UTC ISO timestamps.
-- `names.rs`: `short_app_name` (drops trailing versions and architecture/language tags; never empty).
+- `names.rs`: `short_app_name` (drops trailing versions and architecture/language tags; never empty), `count(n, noun)`
+  ("1 update" / "3 updates"; UI text never uses "(s)", `.claude/rules/ui-wording.md`).
 
 ## Invariants
 - Exit codes of elevated install: `install::exit`.

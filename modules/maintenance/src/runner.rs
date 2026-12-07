@@ -52,7 +52,7 @@ pub fn due_ids(cfg: &Config) -> Vec<&'static str> {
 pub fn row_detail(cfg: &Config, id: &str, last: Option<i64>, now: i64) -> String {
     let days = cfg.interval(id);
     if days == 0 {
-        return "Off (Settings below)".into();
+        return "Off".into();
     }
     let sched = interval_text(days);
     match last {
@@ -124,7 +124,7 @@ pub fn run(kind: Kind, all: bool, cancel: Cancel, publish: &mut dyn FnMut(&RunSt
         return Err(if all {
             "Every step is turned off in Settings.".into()
         } else {
-            "Nothing is due. Use \"Run everything now\" to run all steps.".into()
+            "Nothing is due. To run every step anyway, select Run all steps now.".into()
         });
     }
     let rows = steps
@@ -292,9 +292,6 @@ mod tests {
         c.schedule.push(("dism_cleanup".into(), 0));
         assert_eq!(c.interval("dism_cleanup"), 0);
         assert!(!is_due_now(&c, "dism_cleanup", 1_796_601_600));
-        assert_eq!(
-            row_detail(&c, "dism_cleanup", None, 1_796_601_600),
-            "Off (Settings below)"
-        );
+        assert_eq!(row_detail(&c, "dism_cleanup", None, 1_796_601_600), "Off");
     }
 }

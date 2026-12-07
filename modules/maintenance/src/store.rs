@@ -57,7 +57,7 @@ impl Step for Store {
         "store"
     }
     fn title(&self) -> String {
-        "Store apps".into()
+        "Microsoft Store apps".into()
     }
     fn needs(&self) -> Needs {
         Needs {
@@ -80,9 +80,9 @@ impl Step for Store {
                 ctx.progress(
                     None,
                     if ctx.dry_run() {
-                        "Checking Store updates..."
+                        "Checking for Microsoft Store updates…"
                     } else {
-                        "Checking and installing Store updates..."
+                        "Checking for and installing Microsoft Store updates…"
                     },
                 );
                 let args = ["updates", "--apply", if ctx.dry_run() { "false" } else { "true" }];
@@ -96,7 +96,7 @@ impl Step for Store {
                 ) {
                     Ok(e) if e.timed_out => {
                         return StepResult::warn(
-                            "Store CLI did not finish in 30 minutes (stopped). Open the Microsoft Store > Downloads to finish.",
+                            "The Microsoft Store didn't finish in 30 minutes, so App Hub stopped it. Open Microsoft Store > Downloads to finish.",
                         );
                     }
                     Ok(e) => {
@@ -121,23 +121,23 @@ impl Step for Store {
                             return r;
                         }
                         format!(
-                            "store CLI exit {}: {text}",
+                            "Store CLI exit {}: {text}",
                             crate::util::hex(e.code.unwrap_or(u32::MAX))
                         )
                     }
-                    Err(e) => format!("store CLI: {e}"),
+                    Err(e) => format!("Store CLI: {e}"),
                 }
             }
-            None => "store CLI not found".into(),
+            None => "Store CLI not found".into(),
         };
         if ctx.dry_run() {
-            return StepResult::ok(format!("Would start the Store update scan ({why})."));
+            return StepResult::ok(format!("Would start the Microsoft Store update check ({why})."));
         }
         match mdm_scan() {
             Ok(()) => StepResult::ok(format!(
-                "Store update scan started; apps update in the background ({why})."
+                "Microsoft Store update check started. Apps update in the background ({why})."
             )),
-            Err(e) => StepResult::warn(format!("Store updates not started: {why}; scan: {e}.")),
+            Err(e) => StepResult::warn(format!("Microsoft Store updates didn't start: {why}; check: {e}.")),
         }
     }
 }

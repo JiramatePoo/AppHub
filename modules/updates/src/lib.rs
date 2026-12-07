@@ -98,7 +98,7 @@ fn load_apps() -> Data {
                 d.pins = rows::parse_pins(&o.text);
             }
         }
-        Err(_) => d.apps_error = Some("winget not found (App Installer missing)".into()),
+        Err(_) => d.apps_error = Some("winget isn't available (App Installer is missing)".into()),
     }
     d.excluded = reg::get_multi(Root::LocalMachine, r"SOFTWARE\AppHub", "ExcludedApps").unwrap_or_default();
     d
@@ -151,7 +151,7 @@ fn worker(jobs: Receiver<Job>, tx: Sender<Msg>, waker: Waker) {
                         Ok(o) => Err(format!("{what}: {}", o.text.lines().last().unwrap_or("").trim())),
                         Err(e) => Err(format!("{what}: {e:?}")),
                     },
-                    Err(_) => Err("winget not found".into()),
+                    Err(_) => Err("winget isn't available".into()),
                 }),
             };
             if tx.send(msg).is_err() {
@@ -301,13 +301,13 @@ impl UpdatesPage {
         }
         let status = match &self.pending {
             Some(p) => format!("{}...", p.label),
-            None if self.busy => "Checking winget and Windows Update...".into(),
+            None if self.busy => "Checking for updates…".into(),
             None => String::new(),
         };
         v.push(Node::Item {
             text: status,
             muted: true,
-            buttons: vec![(A_REFRESH, "Check again".into(), !self.busy)],
+            buttons: vec![(A_REFRESH, "Check for updates".into(), !self.busy)],
         });
         let Some(d) = &self.data else { return v };
         // Row buttons wait only for a change in flight, not for the slow Windows Update part.
@@ -361,7 +361,7 @@ impl UpdatesPage {
         }
         if drivers {
             v.push(item(
-                "Policy: drivers are never installed through Windows Update.".into(),
+                "Policy: drivers aren't installed through Windows Update.".into(),
                 vec![],
             ));
         }
@@ -376,7 +376,7 @@ impl UpdatesPage {
         if let Some(e) = &d.apps_error {
             v.push(Node::Banner(
                 BannerKind::Warn,
-                format!("Could not check app updates: {e}"),
+                format!("Couldn't check for app updates: {e}"),
             ));
         } else if d.apps.is_empty() {
             v.push(note("All apps are up to date."));
@@ -427,22 +427,18 @@ impl UpdatesPage {
             dim: false,
         });
         if d.wu_pending {
-            v.push(note("Checking Windows Update..."));
+            v.push(note("Checking for updates…"));
         } else if let Some(e) = &d.wu_error {
             v.push(Node::Banner(
                 BannerKind::Warn,
-                format!("Could not check Windows Update: {e}"),
+                format!("Couldn't check for Windows updates: {e}"),
             ));
         } else if d.wu.is_empty() {
-            v.push(note("No pending Windows updates."));
+            v.push(note("You're up to date."));
         }
         for (i, u) in d.wu.iter().enumerate() {
             let kind = if u.driver { "driver" } else { "update" };
-            let mand = if u.mandatory {
-                ", mandatory: cannot be hidden"
-            } else {
-                ""
-            };
+            let mand = if u.mandatory { ", required: can't be hidden" } else { "" };
             let buttons = vec![b(A_HIDE + i as u32, "Hide", !u.mandatory)];
             v.push(item(format!("{} ({kind}{mand})", u.title), buttons));
         }
@@ -453,15 +449,11 @@ impl UpdatesPage {
         });
         let drivers_btn = vec![b(
             A_DRIVERS,
-            if drivers {
-                "Include drivers again"
-            } else {
-                "Never include drivers"
-            },
+            if drivers { "Include drivers" } else { "Exclude drivers" },
             true,
         )];
         let dtext = if drivers {
-            "never included"
+            "excluded"
         } else {
             "included (Windows default)"
         };
@@ -470,7 +462,7 @@ impl UpdatesPage {
             let text = match &hold {
                 Some(h) => format!("Windows version: held at {h}."),
                 None => format!(
-                    "Windows version: follows new versions (now {}).",
+                    "Windows version: gets new versions (now {}).",
                     policy::current_version()
                 ),
             };
@@ -486,11 +478,11 @@ impl UpdatesPage {
             v.push(item(text, btn));
         }
         v.push(item(
-            "Pause all Windows updates: in Settings (Windows offers no supported way for apps).".into(),
+            "To pause all Windows updates, use Windows Update in Settings.".into(),
             vec![b(A_WU_SETTINGS, "Open Windows Update", true)],
         ));
         v.push(item(
-            "Microsoft Store apps cannot be blocked one by one; Store updates can only be paused all together.".into(),
+            "Microsoft Store apps can't be blocked one at a time. You can only pause all Store updates.".into(),
             vec![b(A_STORE, "Open Store downloads", true)],
         ));
 

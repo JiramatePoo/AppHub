@@ -86,7 +86,7 @@ impl Step for Crashes {
         );
         let (sys, apps) = match (sys, apps) {
             (Ok(s), Ok(a)) => (s, a),
-            (Err(e), _) | (_, Err(e)) => return StepResult::warn(format!("Could not read the event log ({e}).")),
+            (Err(e), _) | (_, Err(e)) => return StepResult::warn(format!("Couldn't read the event log ({e}).")),
         };
         if !ctx.dry_run() {
             let _ = reg::set_string(Root::LocalMachine, KEY, "LastCrashCheckUtc", &now.to_string());
@@ -108,9 +108,14 @@ impl Step for Crashes {
         if bsods + shutdowns > 0 {
             let latest = sys.iter().map(|e| e.time.as_str()).max().unwrap_or("");
             StepResult::warn(format!(
-                "{bsods} blue screen(s), {shutdowns} unexpected shutdown(s) ({span}, latest {latest}).{app_text}"
+                "{}, {} ({span}, latest {latest}).{app_text}",
+                apphub_core::names::count(bsods as u64, "blue screen"),
+                apphub_core::names::count(shutdowns as u64, "unexpected shutdown")
             ))
-            .with_change(format!("{} new crash event(s)", bsods + shutdowns))
+            .with_change(format!(
+                "{} new",
+                apphub_core::names::count((bsods + shutdowns) as u64, "crash event")
+            ))
         } else {
             StepResult::ok(format!("No blue screens or unexpected shutdowns ({span}).{app_text}"))
         }

@@ -25,10 +25,10 @@ impl Step for Volume {
         let want = self.target.min(100);
         let (now, muted) = match system::volume() {
             Ok(v) => v,
-            Err(e) => return StepResult::skipped(Skip::NotApplicable(format!("No audio output device ({e})."))),
+            Err(e) => return StepResult::skipped(Skip::NotApplicable(format!("No audio output device found ({e})."))),
         };
         let pct = (now * 100.0).round() as u8;
-        let mute = if muted { " Sound is muted (left as is)." } else { "" };
+        let mute = if muted { " Sound is muted (left that way)." } else { "" };
         if pct == want {
             return StepResult::ok(format!("Already {want}%.{mute}"));
         }
@@ -36,12 +36,12 @@ impl Step for Volume {
             return StepResult::ok(format!("Would set {want}% (now {pct}%).{mute}"));
         }
         if let Err(e) = system::set_volume(want as f32 / 100.0) {
-            return StepResult::failed(format!("Could not set the volume ({e})."));
+            return StepResult::failed(format!("Couldn't set the volume ({e})."));
         }
         let after = system::volume().map(|(v, _)| (v * 100.0).round() as u8).unwrap_or(255);
         if after != want {
             return StepResult::warn(format!("Tried {want}%, but volume reads {after}%."));
         }
-        StepResult::ok(format!("Set to {want}% (was {pct}%).{mute}")).with_change(format!("Volume {pct}% -> {want}%"))
+        StepResult::ok(format!("Set to {want}% (was {pct}%).{mute}")).with_change(format!("Volume {pct}% → {want}%"))
     }
 }

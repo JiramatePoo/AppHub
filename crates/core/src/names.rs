@@ -104,9 +104,25 @@ fn strip_version(s: &str) -> Option<&str> {
     is_version(last).then(|| rest.trim_end())
 }
 
+/// "1 change", "3 changes" (UI text never uses "(s)"; nouns here take a plain -s plural).
+pub fn count(n: u64, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::short_app_name as s;
+
+    #[test]
+    fn counts() {
+        assert_eq!(super::count(1, "change"), "1 change");
+        assert_eq!(super::count(0, "change"), "0 changes");
+        assert_eq!(super::count(12, "Windows update"), "12 Windows updates");
+    }
 
     #[test]
     fn drops_versions_and_tags() {

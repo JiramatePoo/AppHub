@@ -182,6 +182,11 @@ References like (C5.2) point to Part C.
   1.1.4: usage-hint lines removed from every page (owner); a deselected button's fading check no longer shows
   outside its shape.
 
+- [x] **Added 2026-12-07 (owner): common wording.** Every user-facing string reviewed against the Windows app writing
+  style and Windows 11 Settings terms (contractions, "select", no "(s)" plurals via `names::count`, one "…", "Check for
+  updates", "You're up to date", "Test run", "Install or repair", "security intelligence"). Rule for new text:
+  `.claude/rules/ui-wording.md` (search common wording first).
+
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
 

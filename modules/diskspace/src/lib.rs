@@ -109,7 +109,7 @@ pub fn unity_rebuildable(dir: &Path) -> Option<&'static str> {
         return None;
     }
     Some(match name.as_str() {
-        "library" => "Unity rebuilds it, but re-imports every asset (can take long on big projects)",
+        "library" => "Unity rebuilds it, but reimports every asset (this can take a while on big projects)",
         "temp" | "logs" | "obj" => "Unity recreates it",
         _ => return None,
     })
@@ -229,7 +229,7 @@ impl DiskPage {
         }
         if let Some((_, p, root)) = &self.running {
             v.push(Node::Item {
-                text: format!("Scanning {}: {} files...", root.display(), p.load(Ordering::Relaxed)),
+                text: format!("Scanning {}: {} files…", root.display(), p.load(Ordering::Relaxed)),
                 muted: false,
                 buttons: vec![(CANCEL, "Cancel".into(), true)],
             });
@@ -240,13 +240,13 @@ impl DiskPage {
             muted: true,
             buttons: vec![
                 (SCAN_C, "Scan drive C:".into(), true),
-                (PICK, "Scan a folder...".into(), true),
+                (PICK, "Scan a folder…".into(), true),
             ],
         });
         let Some(s) = &self.scan else { return v };
         let d = &s.dirs[self.current];
         let unread = if d.unreadable > 0 {
-            format!(" · {} folder(s) not readable", d.unreadable)
+            format!(" · {} not readable", apphub_core::names::count(d.unreadable, "folder"))
         } else {
             String::new()
         };
@@ -255,7 +255,7 @@ impl DiskPage {
             dim: false,
         });
         let mut nav = vec![
-            (OPEN, "Open in Explorer".into(), true),
+            (OPEN, "Open in File Explorer".into(), true),
             (RESCAN, "Scan again".into(), true),
         ];
         if d.parent.is_some() {
@@ -283,7 +283,7 @@ impl DiskPage {
                 buttons.push((RECYCLE + k as u32, "Move to Recycle Bin".into(), true));
             } else if let Some(what) = known_cache(&c.path) {
                 text.push_str(&format!(
-                    "\n   {what} (rebuilt when needed; clear it with its own tool)."
+                    "\n   {what} (rebuilt when needed. Clear it with its own tool)."
                 ));
             }
             v.push(Node::Item {
@@ -338,7 +338,7 @@ impl DiskPage {
                     if unity_project_open(&project) {
                         self.message = Some((
                             BannerKind::Warn,
-                            format!("{} is open in Unity: close Unity first.", project.display()),
+                            format!("{} is open in Unity. Close Unity, then try again.", project.display()),
                         ));
                     } else if ctx.confirm(
                         "Move to Recycle Bin?",
@@ -358,7 +358,7 @@ impl DiskPage {
                                     ),
                                 )
                             }
-                            Err(e) => (BannerKind::Error, format!("Could not move {}: {e}", path.display())),
+                            Err(e) => (BannerKind::Error, format!("Couldn't move {}: {e}", path.display())),
                         });
                     }
                 } else {

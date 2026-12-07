@@ -17,7 +17,7 @@ fn excluded() -> Vec<String> {
 /// Adds a winget id to the auto-run exclusions (idempotent).
 pub fn exclude(id: &str) -> Result<String, String> {
     if !valid_package_id(id) {
-        return Err("not a winget package id".into());
+        return Err("Not a winget package ID".into());
     }
     let mut list = excluded();
     if !list.iter().any(|x| x.eq_ignore_ascii_case(id)) {
@@ -34,7 +34,7 @@ pub fn include(id: &str) -> Result<String, String> {
     let before = list.len();
     list.retain(|x| !x.eq_ignore_ascii_case(id));
     if list.len() == before {
-        return Err(format!("{id} is not excluded"));
+        return Err(format!("{id} isn't excluded"));
     }
     reg::set_multi(Root::LocalMachine, KEY, VALUE, &list).map_err(|e| e.to_string())?;
     log::info(&format!("updates: {id} included in the auto-run again"));
@@ -44,13 +44,13 @@ pub fn include(id: &str) -> Result<String, String> {
 /// Hides or unhides a Windows update found again by its id in a fresh Windows Update search.
 pub fn set_hidden(id: &str, hide: bool) -> Result<String, String> {
     if !valid_update_id(id) {
-        return Err("not a Windows Update id".into());
+        return Err("Not a Windows Update ID".into());
     }
     let _com = Com::init_mta();
     let what = if hide { "hidden" } else { "unhidden" };
     wua::Session::new("AppHub")
         .and_then(|s| s.set_hidden_by_id(id, hide))
-        .map_err(|e| format!("{e} (mandatory updates cannot be hidden)"))?;
+        .map_err(|e| format!("{e} (required updates can't be hidden)"))?;
     log::info(&format!("updates: Windows update {id} {what}"));
     Ok(format!("Windows update {what}"))
 }

@@ -33,8 +33,8 @@ pub const NUMBERS: [NumberSetting; 5] = [
     NumberSetting {
         id: "temp_age_days",
         value: "TempAgeDays",
-        label: "Delete Temp files older than",
-        unit: " day(s)",
+        label: "Delete temporary files older than",
+        unit: " days",
         choices: &[1, 2, 3, 7, 14, 30],
     },
     NumberSetting {
@@ -59,6 +59,16 @@ pub const NUMBERS: [NumberSetting; 5] = [
         choices: &[50, 60, 70, 80, 90],
     },
 ];
+
+impl NumberSetting {
+    /// Value with its unit ("7 days", "1 day", "10%").
+    pub fn show(&self, v: u32) -> String {
+        match self.unit {
+            " days" if v == 1 => "1 day".into(),
+            u => format!("{v}{u}"),
+        }
+    }
+}
 
 pub fn number_get(c: &Config, i: usize) -> u32 {
     match i {
@@ -133,7 +143,7 @@ pub fn apply(id: &str, value: u32) -> Result<String, String> {
         }
         reg::set_dword(Root::LocalMachine, SETTINGS_KEY, n.value, value).map_err(|e| e.to_string())?;
         log::info(&format!("maintenance: setting {} = {value}", n.value));
-        return Ok(format!("{}: {value}{}", n.label, n.unit));
+        return Ok(format!("{}: {}", n.label, n.show(value)));
     }
     Err("unknown setting".into())
 }
@@ -152,7 +162,7 @@ pub fn reset() -> Result<String, String> {
         log::info("maintenance: settings reset to defaults");
         Ok("Settings reset to defaults".into())
     } else {
-        Err("Some settings could not be reset".into())
+        Err("Some settings couldn't be reset".into())
     }
 }
 

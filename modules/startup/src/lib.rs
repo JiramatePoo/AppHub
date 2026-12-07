@@ -31,9 +31,9 @@ pub enum Source {
 impl Source {
     fn word(self) -> &'static str {
         match self {
-            Source::RunUser => "Run (you)",
-            Source::RunMachine => "Run (all users)",
-            Source::RunMachine32 => "Run, 32-bit (all users)",
+            Source::RunUser => "Registry (you)",
+            Source::RunMachine => "Registry (all users)",
+            Source::RunMachine32 => "Registry, 32-bit (all users)",
             Source::FolderUser => "Startup folder (you)",
             Source::FolderCommon => "Startup folder (all users)",
             Source::Task => "Scheduled task at sign-in",
@@ -179,7 +179,7 @@ pub fn set(e: &Entry, on: bool) -> Result<String, String> {
         return Err("App Hub's auto-run is turned on/off in Maintenance".into());
     }
     if e.enabled.is_none() {
-        return Err("unknown on/off format: use Settings > Apps > Startup".into());
+        return Err("Unknown on/off format. Use Settings > Apps > Startup".into());
     }
     let r = match e.source.approved() {
         Some((root, key)) => reg::set_binary(root, &key, &e.name, &approved_bytes(on, now_filetime())),
@@ -223,9 +223,9 @@ pub fn admin_set(source: StartupSource, key: &str, on: bool) -> Result<String, S
         .collect();
     let [e] = found.as_slice() else {
         return Err(if found.is_empty() {
-            "that startup entry no longer exists".into()
+            "That startup entry no longer exists".into()
         } else {
-            "more than one startup entry matched".into()
+            "More than one startup entry matched".into()
         });
     };
     let line = set(e, on)?;
@@ -272,10 +272,7 @@ impl StartupPage {
             self.pending = None;
             self.ticker = None;
             self.message = Some(match r {
-                Ok(t) => (
-                    BannerKind::Ok,
-                    format!("{t}. Settings > Apps > Startup shows the same."),
-                ),
+                Ok(t) => (BannerKind::Ok, format!("{t}.")),
                 Err(e) => (BannerKind::Error, e),
             });
             self.load();
@@ -303,8 +300,8 @@ impl StartupPage {
             text: String::new(),
             muted: true,
             buttons: vec![
-                (REFRESH, "Check again".into(), true),
-                (SETTINGS, "Open Settings > Startup".into(), true),
+                (REFRESH, "Refresh".into(), true),
+                (SETTINGS, "Open Startup apps settings".into(), true),
             ],
         });
         let Some(list) = &self.entries else { return v };
@@ -382,10 +379,7 @@ impl StartupPage {
                     Ok(line) => {
                         log::info(&line);
                         let w = if on { "on" } else { "off" };
-                        (
-                            BannerKind::Ok,
-                            format!("{} turned {w}. Settings > Apps > Startup shows the same.", e.name),
-                        )
+                        (BannerKind::Ok, format!("{} turned {w}.", e.name))
                     }
                     Err(x) => (BannerKind::Error, format!("{}: {x}", e.name)),
                 });

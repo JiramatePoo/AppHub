@@ -72,7 +72,7 @@ impl App for AutoUi {
                 Ok(Claim::AlreadyRunning) => {
                     log::info("auto: a maintenance run is already going");
                     let _ = tx.send(Msg::NotStarted(
-                        "A maintenance run started from App Hub is already going; it continues there.".into(),
+                        "A maintenance run started from App Hub is already in progress. It continues there.".into(),
                     ));
                     waker.wake();
                     return;
@@ -137,7 +137,7 @@ impl App for AutoUi {
                     "Nothing is due at this sign-in. Next maintenance: {} (at the first sign-in after that).",
                     until_text(t, apphub_core::time::now_unix())
                 ),
-                None => "Nothing is due: every step is turned off in Settings.".into(),
+                None => "Nothing is due. Every step is turned off in Settings.".into(),
             }));
         }
         match &self.state {
@@ -170,12 +170,12 @@ impl App for AutoUi {
                 if !self.running()
                     && ctx.confirm(
                         "Restart now?",
-                        "Save your work in every open app first.\n\nRestart the PC now?",
+                        "Save your work in any open apps first.\n\nRestart your PC now?",
                     ) =>
             {
                 log::info("maintenance: restart requested by the user");
                 if let Err(e) = power::restart_now() {
-                    self.message = Some((BannerKind::Error, format!("Could not restart ({e}).")));
+                    self.message = Some((BannerKind::Error, format!("Couldn't restart ({e}).")));
                 }
             }
             _ => {}
@@ -186,7 +186,7 @@ impl App for AutoUi {
         if self.running() {
             self.message = Some((
                 BannerKind::Info,
-                "Maintenance is running: closing now would cut off installs. Press Stop and wait, or let it finish."
+                "Maintenance is running. Closing now could interrupt installs. Select Stop and wait, or let it finish."
                     .into(),
             ));
             return false;

@@ -90,10 +90,10 @@ pub fn run(req: Request, elevated: bool) -> i32 {
 
 fn stop() -> Result<String, String> {
     if !apphub_core::install::maintenance_running() {
-        return Err("No maintenance run is going".into());
+        return Err("No maintenance run is in progress".into());
     }
     std::fs::write(runner::stop_file(), b"stop").map_err(|e| e.to_string())?;
-    Ok("Stopping: installs that already started finish first".into())
+    Ok("Stopping. Installs that already started will finish first".into())
 }
 
 fn self_update(tag: &str) -> Result<String, String> {
@@ -110,7 +110,7 @@ fn run_maintenance(id: u64, kind: Kind, all: bool) -> i32 {
     let _guard = match instance::claim_admin("Run") {
         Ok(Claim::First(g)) => g,
         Ok(Claim::AlreadyRunning) => {
-            write_result(id, &Outcome::Error("A maintenance run is already going".into()));
+            write_result(id, &Outcome::Error("A maintenance run is already in progress".into()));
             return 0;
         }
         Err(e) => {

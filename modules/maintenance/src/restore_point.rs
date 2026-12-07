@@ -47,7 +47,7 @@ impl Step for RestorePoint {
         let protection = system::system_protection_on(letter);
         if protection == Some(false) {
             return StepResult::warn(format!(
-                "System Protection is off for {letter}:, so no restore point. Turn it on: Start > 'Create a restore point' > {letter}: > Configure."
+                "System Protection is off for {letter}:, so no restore point was made. To turn it on, search Start for 'Create a restore point', select {letter}:, then Configure."
             ));
         }
         let before = newest();
@@ -57,7 +57,7 @@ impl Step for RestorePoint {
             && when <= now
         {
             return StepResult::ok(format!(
-                "Recent restore point exists ({}).",
+                "A recent restore point exists ({}).",
                 apphub_core::time::iso_utc(when)
             ));
         }
@@ -68,13 +68,13 @@ impl Step for RestorePoint {
         if ctx.dry_run() {
             return StepResult::ok(format!("Would create a restore point (System Protection: {state})."));
         }
-        ctx.progress(None, "Creating restore point...");
+        ctx.progress(None, "Creating a restore point…");
         match system::create_restore_point("App Hub (before updates)") {
             Ok(seq) if before.is_none_or(|(old, _)| seq != old) => {
                 StepResult::ok("Restore point created.").with_change("Restore point created")
             }
-            Ok(_) => StepResult::warn("Windows did not create a restore point (it limits how often they are made)."),
-            Err(e) => StepResult::failed(format!("Could not create a restore point ({e})")),
+            Ok(_) => StepResult::warn("Windows didn't create a restore point (it limits how often they're made)."),
+            Err(e) => StepResult::failed(format!("Couldn't create a restore point ({e})")),
         }
     }
 }

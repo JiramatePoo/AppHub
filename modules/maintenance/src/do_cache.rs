@@ -42,7 +42,7 @@ impl Step for DoCache {
             "-Command",
             script,
         ];
-        ctx.progress(None, "Delivery Optimization cache...");
+        ctx.progress(None, "Clearing the Delivery Optimization cache…");
         let out = match child::run(
             &ps,
             &args,
@@ -52,7 +52,7 @@ impl Step for DoCache {
             &mut |_| {},
         ) {
             Ok(o) => o,
-            Err(e) => return StepResult::warn(format!("Could not run Windows PowerShell ({e}).")),
+            Err(e) => return StepResult::warn(format!("Couldn't run Windows PowerShell ({e}).")),
         };
         let marker = out
             .text
@@ -61,7 +61,7 @@ impl Step for DoCache {
             .unwrap_or("")
             .to_string();
         match marker.as_str() {
-            "APPHUB:BUSY" => StepResult::ok("Skipped: a download is in progress."),
+            "APPHUB:BUSY" => StepResult::ok("Skipped because a download is in progress."),
             "APPHUB:IDLE" => StepResult::ok("Would clear the Delivery Optimization cache."),
             "APPHUB:DONE" => StepResult::ok("Cache cleared.").with_change("Delivery Optimization cache cleared"),
             m if m.starts_with("APPHUB:ERR") => StepResult::warn(format!(

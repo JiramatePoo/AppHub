@@ -65,7 +65,7 @@ impl Step for DriveHealth {
                     if let Some(t) = temp
                         && t >= self.cfg.max_drive_temp_c as i64
                     {
-                        issues.push(format!("{name} is {t} C"));
+                        issues.push(format!("{name} is {t} °C"));
                     }
                     if let Some(wr) = wear
                         && wr >= self.cfg.max_wear_percent as i64
@@ -82,7 +82,7 @@ impl Step for DriveHealth {
                     ));
                 }
             }
-            Err(e) => issues.push(format!("cannot read disk health ({e})")),
+            Err(e) => issues.push(format!("couldn't read drive health ({e})")),
         }
         for d in system::fixed_drives() {
             let pct = (d.free as f64 / d.total as f64 * 100.0) as u8;

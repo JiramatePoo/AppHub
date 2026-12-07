@@ -126,7 +126,7 @@ impl UpdatePage {
     pub fn check(&mut self) {
         if self.busy.is_none() {
             self.message = None;
-            self.run("Checking GitHub for a newer version...", || {
+            self.run("Checking for updates…", || {
                 let cur = current();
                 Msg::Checked(release::latest(&cur).map(|r| r.filter(|r| r.version > cur)))
             });
@@ -179,7 +179,7 @@ impl UpdatePage {
         match &self.found {
             None => {}
             Some(Err(e)) => v.push(Node::Banner(BannerKind::Warn, e.clone())),
-            Some(Ok(None)) => v.push(Node::Text("App Hub is up to date.".into())),
+            Some(Ok(None)) => v.push(Node::Text("You're up to date.".into())),
             Some(Ok(Some(r))) => {
                 v.push(Node::Text(format!("Version {} is available.", r.version)));
                 if !r.notes.trim().is_empty() {
@@ -187,7 +187,7 @@ impl UpdatePage {
                 }
                 v.push(Node::Button {
                     id: ACT_UPDATE,
-                    label: format!("Update now to {}", r.version),
+                    label: format!("Update to {}", r.version),
                     primary: true,
                     enabled: idle,
                     icon: Some(apphub_ui::Icon::Download),
@@ -248,9 +248,12 @@ pub fn admin_update(tag: &str) -> Result<String, String> {
     let cur = current();
     let r = release::latest(&cur)?
         .filter(|r| r.version > cur)
-        .ok_or_else(|| "No newer App Hub release was found.".to_string())?;
+        .ok_or_else(|| "You're up to date. No newer App Hub release was found.".to_string())?;
     if r.tag != tag {
-        return Err(format!("The newest release is {}, not {tag}: check again.", r.tag));
+        return Err(format!(
+            "The newest release is {}, not {tag}. Check for updates again.",
+            r.tag
+        ));
     }
     log::info(&format!("selfupdate: installing {}", r.tag));
     release::download(&r).and_then(|f| install(&f, Some(&r.tag)))
@@ -269,10 +272,10 @@ fn install(f: &release::Files, tag: Option<&str>) -> Result<String, String> {
     )
     .map_err(|e| {
         log::warn(&format!("selfupdate: refused: {e}"));
-        format!("Not installed: {e}.")
+        format!("The update wasn't installed: {e}.")
     })?;
     if apphub_core::install::maintenance_running() {
-        return Err("Maintenance is running: update again when it has finished.".into());
+        return Err("Maintenance is running. Try again when it finishes.".into());
     }
     log::info(&format!("selfupdate: verified {} ({} bytes)", m.version, m.size));
     swap::swap(&layout::install_dir(), layout::EXE_NAME, &f.exe, start_check).map_err(|e| {
@@ -294,7 +297,7 @@ fn start_check(exe: &Path) -> Result<(), String> {
             Some(c) => return Err(format!("exit code {}", c as i32)),
             None if start.elapsed() > Duration::from_secs(120) => {
                 child.kill();
-                return Err("no answer within 2 minutes".into());
+                return Err("no response within 2 minutes".into());
             }
             None => {}
         }

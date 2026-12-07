@@ -44,7 +44,7 @@ impl Step for Defender {
         "defender"
     }
     fn title(&self) -> String {
-        "Defender update and quick scan".into()
+        "Microsoft Defender update and quick scan".into()
     }
     fn needs(&self) -> Needs {
         Needs {
@@ -64,24 +64,26 @@ impl Step for Defender {
         let status = Wmi::connect(r"root\Microsoft\Windows\Defender")
             .and_then(|w| w.query("SELECT AMRunningMode, AntivirusEnabled FROM MSFT_MpComputerStatus"));
         match status.as_ref().ok().and_then(|v| v.first()) {
-            None => return StepResult::skipped(Skip::NotApplicable("Microsoft Defender is not running.".into())),
+            None => return StepResult::skipped(Skip::NotApplicable("Microsoft Defender isn't running.".into())),
             Some(s) => {
                 let mode = s.text("AMRunningMode").unwrap_or_default();
                 if mode != "Normal" || s.flag("AntivirusEnabled") == Some(false) {
                     return StepResult::skipped(Skip::NotApplicable(format!(
-                        "Microsoft Defender is not the active antivirus (mode: {mode})."
+                        "Microsoft Defender isn't the active antivirus (mode: {mode})."
                     )));
                 }
             }
         }
         let Some(exe) = mpcmdrun() else {
-            return StepResult::skipped(Skip::NotApplicable("MpCmdRun.exe not found.".into()));
+            return StepResult::skipped(Skip::NotApplicable(
+                "Microsoft Defender's command-line tool (MpCmdRun.exe) wasn't found.".into(),
+            ));
         };
         if ctx.dry_run() {
-            return StepResult::ok("Would update signatures and run a quick scan.");
+            return StepResult::ok("Would update security intelligence and run a quick scan.");
         }
         let start = apphub_core::time::now_unix();
-        ctx.progress(None, "Updating Defender signatures...");
+        ctx.progress(None, "Updating security intelligence…");
         let sig = child::run(
             &exe,
             &["-SignatureUpdate"],
@@ -93,16 +95,16 @@ impl Step for Defender {
         let sig_note = match &sig {
             Ok(e) if e.code == Some(0) => String::new(),
             Ok(e) => format!(
-                " Signature update: {} ({}).",
+                " Security intelligence update: {} ({}).",
                 e.last_line,
                 hex(e.code.unwrap_or(u32::MAX))
             ),
-            Err(e) => format!(" Signature update: {e}."),
+            Err(e) => format!(" Security intelligence update: {e}."),
         };
         if ctx.cancelled() {
             return StepResult::cancelled();
         }
-        ctx.progress(None, "Quick scan running...");
+        ctx.progress(None, "Running a quick scan…");
         let scan = child::run(
             &exe,
             &["-Scan", "-ScanType", "1", "-ReturnHR"],
@@ -125,9 +127,13 @@ impl Step for Defender {
             .unwrap_or(0);
         if threats > 0 {
             return StepResult::warn(format!(
-                "{threats} threat(s) found. Open Windows Security > Protection history.{sig_note}"
+                "{} found. Open Windows Security > Protection history.{sig_note}",
+                apphub_core::names::count(threats as u64, "threat")
             ))
-            .with_change(format!("Defender found {threats} threat(s)"));
+            .with_change(format!(
+                "Microsoft Defender found {}",
+                apphub_core::names::count(threats as u64, "threat")
+            ));
         }
         match scan {
             Ok(e) if e.code == Some(0) => {
@@ -145,7 +151,7 @@ impl Step for Defender {
                 "Quick scan ended with {}.{sig_note}",
                 hex(e.code.unwrap_or(u32::MAX))
             )),
-            Err(e) => StepResult::failed(format!("Could not start the scan ({e}).")),
+            Err(e) => StepResult::failed(format!("Couldn't start the scan ({e}).")),
         }
     }
 }

@@ -93,7 +93,7 @@ pub fn pick(text: &str, include_pre: bool) -> Result<Option<Release>, String> {
 pub fn latest(current: &Version) -> Result<Option<Release>, String> {
     let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=20");
     let body = http::get(&url, "application/vnd.github+json", &user_agent(), 2 * 1024 * 1024)
-        .map_err(|e| format!("Could not check: {e}."))?;
+        .map_err(|e| format!("Couldn't check for updates: {e}."))?;
     let text = String::from_utf8(body).map_err(|_| "GitHub answer not readable".to_string())?;
     pick(&text, current.is_pre())
 }
@@ -102,7 +102,7 @@ pub fn latest(current: &Version) -> Result<Option<Release>, String> {
 pub fn download(r: &Release) -> Result<Files, String> {
     let ua = user_agent();
     let get = |url: &str, max: usize| {
-        http::get(url, "application/octet-stream", &ua, max).map_err(|e| format!("Download failed: {e}."))
+        http::get(url, "application/octet-stream", &ua, max).map_err(|e| format!("The download failed: {e}."))
     };
     Ok(Files {
         manifest: get(&r.manifest_url, MAX_MANIFEST)?,

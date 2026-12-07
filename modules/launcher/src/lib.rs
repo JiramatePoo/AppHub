@@ -203,7 +203,7 @@ impl Launcher {
             return match apphub_win::process::shell_open(&item.path.to_string_lossy(), "", None) {
                 Ok(()) => Outcome::Stay,
                 Err(e) => {
-                    self.message = Some((BannerKind::Error, format!("Could not open the folder: {e}")));
+                    self.message = Some((BannerKind::Error, format!("Couldn't open the folder: {e}")));
                     Outcome::Stay
                 }
             };
@@ -214,7 +214,7 @@ impl Launcher {
                 Outcome::Launched
             }
             Err(e) => {
-                self.message = Some((BannerKind::Error, format!("Could not start Claude Code: {e}")));
+                self.message = Some((BannerKind::Error, format!("Couldn't start Claude Code: {e}")));
                 Outcome::Stay
             }
         }

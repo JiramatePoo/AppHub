@@ -115,8 +115,8 @@ enum Msg {
 }
 
 fn winget_run(a: &[String], limit: u64) -> Result<run::Output, String> {
-    let wg =
-        run::winget().map_err(|_| "winget not found: update App Installer from the Microsoft Store".to_string())?;
+    let wg = run::winget()
+        .map_err(|_| "winget isn't available. Update App Installer from the Microsoft Store".to_string())?;
     run::run(&wg, a, Duration::from_secs(limit), false, &|| false).map_err(|e| format!("{e:?}"))
 }
 
@@ -145,10 +145,12 @@ pub fn run_action(a: &Action) -> (QState, Option<String>) {
                     Some("an installer needs a restart before it can continue".into()),
                 ),
                 Outcome::HashMismatch => (
-                    QState::Failed("installer hash mismatch: not installed (never bypassed)".into()),
+                    QState::Failed(
+                        "the installer failed its security check (hash mismatch), so it wasn't installed".into(),
+                    ),
                     None,
                 ),
-                Outcome::InUse => (QState::Failed("in use: close the app and retry".into()), None),
+                Outcome::InUse => (QState::Failed("the app is in use. Close it and try again".into()), None),
                 _ => (
                     QState::Failed(format!("{} (0x{:08X})", last_line(&o.text), o.code)),
                     None,
@@ -163,7 +165,7 @@ pub fn run_action(a: &Action) -> (QState, Option<String>) {
         match o.code {
             0 => Ok(()),
             // A user-scope package while elevated: winget refuses (0x8A15007D, verified 2026-12-07).
-            0x8A15_007D => Err("installed for your user only: change it from the normal App Hub window".into()),
+            0x8A15_007D => Err("installed for your account only. Change it from the main App Hub window".into()),
             c => Err(format!("{} (0x{c:08X})", last_line(&o.text))),
         }
     };
@@ -227,7 +229,7 @@ fn worker(jobs: Receiver<Job>, tx: Sender<Msg>, waker: Waker) {
             let alive = match job {
                 Job::Search(q) => send(Msg::Search(match args::search(&q) {
                     Ok(a) => winget_run(&a, 120).map(|o| rows::parse_search(&o.text)),
-                    Err(_) => Err("type a name (letters, numbers; up to 100 characters)".into()),
+                    Err(_) => Err("Type a name (letters and numbers, up to 100 characters)".into()),
                 })),
                 Job::List => send(Msg::List(
                     winget_run(
@@ -266,7 +268,7 @@ fn worker(jobs: Receiver<Job>, tx: Sender<Msg>, waker: Waker) {
                         .and_then(|_| std::fs::read_to_string(&tmp).map_err(|e| format!("export file: {e}")))
                         .and_then(|t| sets::add_extras(&t, &pins))
                         .and_then(|t| {
-                            std::fs::write(&path, t).map_err(|e| format!("cannot write {}: {e}", path.display()))
+                            std::fs::write(&path, t).map_err(|e| format!("couldn't write {}: {e}", path.display()))
                         });
                     let _ = std::fs::remove_file(&tmp);
                     send(Msg::Exported(r.map(|_| path.display().to_string())))
@@ -384,7 +386,7 @@ impl AppsPage {
                             BannerKind::Ok,
                             format!("App set saved: {p}. It also works without App Hub: winget import -i \"{p}\""),
                         ),
-                        Err(e) => (BannerKind::Error, format!("Could not save the app set: {e}")),
+                        Err(e) => (BannerKind::Error, format!("Couldn't save the app set: {e}")),
                     });
                 }
                 Msg::Item(i, st) => {
@@ -395,7 +397,7 @@ impl AppsPage {
                 Msg::Paused(why) => {
                     self.message = Some((
                         BannerKind::Warn,
-                        format!("Queue paused: {why}. Restart, then press Run queue again."),
+                        format!("Queue paused: {why}. Restart your PC, then select Run queue."),
                     ))
                 }
                 Msg::QueueDone => {
@@ -463,11 +465,7 @@ impl AppsPage {
                     Some(Ok(r)) if r.is_empty() => v.push(Node::Muted("No results.".into())),
                     Some(Ok(r)) => {
                         for (i, s) in r.iter().enumerate() {
-                            let b = vec![(
-                                ADD_RESULT + i as u32,
-                                "Add to install queue".into(),
-                                rows::is_safe_id(&s.id),
-                            )];
+                            let b = vec![(ADD_RESULT + i as u32, "Add to queue".into(), rows::is_safe_id(&s.id))];
                             let short = apphub_core::names::short_app_name(&s.name);
                             let full = if short != s.name.trim() {
                                 format!("{} · ", s.name)
@@ -488,7 +486,7 @@ impl AppsPage {
                 }
             }
             Tab::Installed => {
-                v.push(item("".into(), vec![(REFRESH, "Check again".into(), idle)]));
+                v.push(item("".into(), vec![(REFRESH, "Refresh".into(), idle)]));
                 match &self.installed {
                     Some(Ok(l)) => {
                         for (i, r) in l.iter().enumerate() {
@@ -509,7 +507,7 @@ impl AppsPage {
                                     ));
                                 }
                                 b.push((UNINSTALL + i as u32, "Uninstall".into(), idle && !protected));
-                                b.push((ROLLBACK + i as u32, "Roll back...".into(), idle && !protected));
+                                b.push((ROLLBACK + i as u32, "Roll back…".into(), idle && !protected));
                             } else {
                                 b.push((SETTINGS_UNINSTALL + i as u32, "Uninstall in Settings".into(), true));
                             }
@@ -535,29 +533,27 @@ impl AppsPage {
                                 && id == &r.id
                             {
                                 if vers.is_empty() {
-                                    v.push(Node::Muted(
-                                        "Loading versions (or no older version in winget)...".into(),
-                                    ));
+                                    v.push(Node::Muted("Loading versions…".into()));
                                 }
                                 for (j, ver) in vers.iter().filter(|x| **x != r.version).take(8).enumerate() {
                                     v.push(item(
-                                        format!("   Roll back to {ver}: uninstall, install {ver}, then block upgrades. Settings of some apps may not survive a downgrade."),
+                                        format!("   Uninstalls, installs {ver}, then blocks updates. Some app settings might not carry over."),
                                         vec![(ROLL_TO + j as u32, format!("Roll back to {ver}"), idle)],
                                     ));
                                 }
                             }
                         }
                     }
-                    Some(Err(e)) => v.push(Node::Banner(BannerKind::Warn, format!("Could not list apps: {e}"))),
-                    None => v.push(Node::Muted("Loading installed apps...".into())),
+                    Some(Err(e)) => v.push(Node::Banner(BannerKind::Warn, format!("Couldn't list apps: {e}"))),
+                    None => v.push(Node::Muted("Loading installed apps…".into())),
                 }
             }
             Tab::Sets => {
                 v.push(item(
                     "".into(),
                     vec![
-                        (SAVE_SET, "Save set from this PC...".into(), idle),
-                        (OPEN_SET, "Open set...".into(), idle),
+                        (SAVE_SET, "Save set from this PC…".into(), idle),
+                        (OPEN_SET, "Open set…".into(), idle),
                     ],
                 ));
                 if let Some((p, s)) = &self.set {
@@ -604,7 +600,7 @@ impl AppsPage {
             });
             if self.queue.is_empty() {
                 v.push(Node::Muted(
-                    "Empty. Add apps from Search, Installed or an app set.".into(),
+                    "The queue is empty. Add apps from Search, Installed or an app set.".into(),
                 ));
             }
             for (i, q) in self.queue.iter().enumerate() {
@@ -619,7 +615,7 @@ impl AppsPage {
                 };
                 let (state, retry) = match &q.state {
                     QState::Waiting => ("waiting".to_string(), false),
-                    QState::Running => ("running...".to_string(), false),
+                    QState::Running => ("running…".to_string(), false),
                     QState::Done(s) => (s.clone(), false),
                     QState::Failed(e) => (format!("failed: {e}"), true),
                 };
@@ -746,8 +742,8 @@ impl AppsPage {
                 if ctx.confirm(
                     "Run the queue?",
                     &format!(
-                        "{} item(s): {}.\n\nInstallers may show their own windows.",
-                        items.len(),
+                        "{}: {}.\n\nInstallers might open their own windows.",
+                        apphub_core::names::count(items.len() as u64, "item"),
                         list.join(", ")
                     ),
                 ) {

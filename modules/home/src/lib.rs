@@ -61,9 +61,9 @@ fn age(t: i64) -> String {
     let s = (now_unix() - t).max(0);
     match s {
         s if s < 120 => "just now".into(),
-        s if s < 7200 => format!("{} min ago", s / 60),
-        s if s < 172_800 => format!("{} h ago", s / 3600),
-        s => format!("{} days ago", s / 86_400),
+        s if s < 7200 => format!("{} ago", apphub_core::names::count((s / 60) as u64, "minute")),
+        s if s < 172_800 => format!("{} ago", apphub_core::names::count((s / 3600) as u64, "hour")),
+        s => format!("{} ago", apphub_core::names::count((s / 86_400) as u64, "day")),
     }
 }
 
@@ -120,10 +120,11 @@ impl HomePage {
                 let freed = r.freed_bytes();
                 v.push(item(
                     format!(
-                        "Last run {} ({}): {} · {changes} change(s){}",
+                        "Last run {} ({}): {} · {}{}",
                         age(r.end_utc),
                         r.kind,
                         r.overall(),
+                        apphub_core::names::count(changes as u64, "change"),
                         if freed > 0 {
                             format!(" · freed {}", apphub_maintenance::format_size(freed))
                         } else {
@@ -144,9 +145,12 @@ impl HomePage {
         let auto = tasks::on_mta(|| tasks::enabled(TASK_AUTO));
         let due = apphub_maintenance::runner::due_ids(&apphub_maintenance::settings::load_config()).len();
         v.push(Node::Text(match auto {
-            Some(true) => format!("Auto-run: on · {due} step(s) due at the next sign-in."),
-            Some(false) => format!("Auto-run: off · {due} step(s) due."),
-            None => "Auto-run: not installed (Settings > Install / repair).".into(),
+            Some(true) => format!(
+                "Auto-run: on · {} due at the next sign-in.",
+                apphub_core::names::count(due as u64, "step")
+            ),
+            Some(false) => format!("Auto-run: off · {} due.", apphub_core::names::count(due as u64, "step")),
+            None => "Auto-run: not installed. Select Install or repair in Settings.".into(),
         }));
 
         v.push(Node::Header {
@@ -178,10 +182,10 @@ impl HomePage {
         v.push(item(
             match cache {
                 Some(c) => format!(
-                    "{} app update(s), {} Windows update(s), {} block(s) · checked {} ({})",
-                    c.apps,
-                    c.windows,
-                    c.blocks,
+                    "{}, {}, {} · checked {} ({})",
+                    apphub_core::names::count(c.apps as u64, "app update"),
+                    apphub_core::names::count(c.windows as u64, "Windows update"),
+                    apphub_core::names::count(c.blocks as u64, "block"),
                     age(c.when),
                     iso_utc(c.when)
                 ),
@@ -208,11 +212,11 @@ impl HomePage {
             RESTART => {
                 if ctx.confirm(
                     "Restart now?",
-                    "Save your work in every open app first.\n\nRestart the PC now?",
+                    "Save your work in any open apps first.\n\nRestart your PC now?",
                 ) {
                     apphub_core::log::info("home: restart requested by the user");
                     if let Err(e) = power::restart_now() {
-                        self.message = Some((BannerKind::Error, format!("Could not restart ({e}).")));
+                        self.message = Some((BannerKind::Error, format!("Couldn't restart ({e}).")));
                     }
                 }
             }

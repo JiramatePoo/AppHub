@@ -177,11 +177,7 @@ fn run_install(exe: &Path, elevated: bool) -> i32 {
                 0
             }
             Ok(c) if c == exit::AUTO_RUNNING as u32 => {
-                window::message_box(
-                    "App Hub",
-                    "Maintenance is running. Install again when it has finished.",
-                    true,
-                );
+                window::message_box("App Hub", "Maintenance is running. Try again when it finishes.", true);
                 c as i32
             }
             Ok(c) => {
@@ -198,7 +194,7 @@ fn run_install(exe: &Path, elevated: bool) -> i32 {
                 1223
             }
             Err(e) => {
-                window::message_box("App Hub", &format!("Could not start the installer: {e}"), true);
+                window::message_box("App Hub", &format!("Couldn't start the installer: {e}"), true);
                 1
             }
         };
@@ -223,7 +219,7 @@ fn run_uninstall(exe: &Path, elevated: bool) -> i32 {
             Ok(0) => {
                 window::message_box(
                     "App Hub",
-                    "App Hub was removed. Its folder is deleted at the next restart.",
+                    "App Hub was uninstalled. Its folder will be deleted when you restart your PC.",
                     false,
                 );
                 0
@@ -238,7 +234,7 @@ fn run_uninstall(exe: &Path, elevated: bool) -> i32 {
             }
             Err(e) if e.0 == 1223 => 1223,
             Err(e) => {
-                window::message_box("App Hub", &format!("Could not start the uninstaller: {e}"), true);
+                window::message_box("App Hub", &format!("Couldn't start the uninstaller: {e}"), true);
                 1
             }
         };

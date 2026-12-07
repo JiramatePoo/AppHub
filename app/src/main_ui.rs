@@ -109,7 +109,7 @@ impl MainUi {
 
     fn save(&mut self) {
         if let Err(e) = settings::save(&self.settings) {
-            self.message = Some((BannerKind::Error, format!("Could not save settings: {e}")));
+            self.message = Some((BannerKind::Error, format!("Couldn't save settings: {e}")));
         }
     }
 
@@ -126,7 +126,7 @@ impl MainUi {
             dim: false,
         });
         if self.settings.roots.is_empty() {
-            v.push(Node::Muted("No project folders: only General is shown.".into()));
+            v.push(Node::Muted("No project folders yet. Only General is shown.".into()));
         }
         for (i, r) in self.settings.roots.iter().enumerate() {
             let state = if r.is_dir() { "" } else { "  (not found)" };
@@ -159,28 +159,28 @@ impl MainUi {
         v.push(Node::Text(if installed.exists() {
             format!("Installed in {}", layout::install_dir().display())
         } else {
-            "Not installed in Program Files: changes that need admin rights are unavailable until you install.".into()
+            "App Hub isn't installed, so changes that need admin rights are unavailable. Select Install or repair."
+                .into()
         }));
         v.push(Node::Text(if token::admin_protection_on() {
-            "Administrator Protection is on: each change that needs admin rights shows a Windows prompt.".into()
+            "Administrator protection is on, so each change that needs admin rights shows a Windows prompt.".into()
         } else {
-            "Changes that need admin rights run without a prompt (only App Hub's own actions).".into()
+            "App Hub's own changes that need admin rights run without a prompt.".into()
         }));
         if let Some(p) = apphub_core::log::path() {
-            v.push(Node::Muted(format!("Log: {}", p.display())));
+            v.push(Node::Muted(format!("Log file: {}", p.display())));
         }
         v.push(Node::Button {
             id: ACT_REPAIR,
-            label: "Install / repair…".into(),
+            label: "Install or repair".into(),
             primary: false,
             enabled: true,
             icon: Some(apphub_ui::Icon::Build),
         });
         v.push(Node::Header {
-            text: "Updates for App Hub".into(),
+            text: "App Hub updates".into(),
             dim: false,
         });
-        v.push(Node::Muted("App Hub checks only when you press the button.".into()));
         v.extend(self.update.nodes());
     }
 }
@@ -335,9 +335,9 @@ impl App for MainUi {
                 self.message = Some(match process::spawn(&exe, &["--install"]) {
                     Ok(()) => (
                         BannerKind::Info,
-                        "Installer started: confirm the Windows prompt.".into(),
+                        "Installer started. Select Yes in the Windows prompt.".into(),
                     ),
-                    Err(e) => (BannerKind::Error, format!("Could not start the installer: {e}")),
+                    Err(e) => (BannerKind::Error, format!("Couldn't start the installer: {e}")),
                 });
             }
             ACT_ADD_ROOT => {

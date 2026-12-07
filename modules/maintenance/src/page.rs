@@ -59,11 +59,11 @@ pub fn run_nodes(st: &RunState, stop: Option<bool>, v: &mut Vec<Node>) {
     match st.net.as_deref() {
         Some("offline") => v.push(Node::Banner(
             BannerKind::Info,
-            "Offline: download steps are skipped.".into(),
+            "You're offline, so steps that download are skipped.".into(),
         )),
         Some("metered") => v.push(Node::Banner(
             BannerKind::Info,
-            "Metered connection: download steps are skipped.".into(),
+            "You're on a metered connection, so steps that download are skipped.".into(),
         )),
         _ => {}
     }
@@ -71,7 +71,7 @@ pub fn run_nodes(st: &RunState, stop: Option<bool>, v: &mut Vec<Node>) {
         if st.stopping {
             v.push(Node::Banner(
                 BannerKind::Info,
-                "Stopping: installs that already started finish first.".into(),
+                "Stopping. Installs that already started will finish first.".into(),
             ));
         }
         if let Some(enabled) = stop {
@@ -127,7 +127,7 @@ fn summary_nodes(st: &RunState, v: &mut Vec<Node>) {
         .collect();
     let took = (st.end_utc - st.start_utc).max(0);
     let head = if st.kind == Kind::Dry {
-        "Dry run finished"
+        "Test run finished"
     } else {
         "What changed"
     };
@@ -145,7 +145,10 @@ fn summary_nodes(st: &RunState, v: &mut Vec<Node>) {
         v.push(Node::Text(format!("• Space freed: {}", format_size(freed))));
     }
     for p in &problems {
-        v.push(Node::Text(format!("• Needs a look: {}: {}", p.title, p.result.summary)));
+        v.push(Node::Text(format!(
+            "• Needs attention: {}: {}",
+            p.title, p.result.summary
+        )));
     }
     for s in &skipped {
         v.push(Node::Muted(format!("Skipped: {s}")));
@@ -310,14 +313,14 @@ impl Page {
             });
             v.push(Node::Button {
                 id: ACT_RUN_ALL,
-                label: "Run everything now".into(),
+                label: "Run all steps now".into(),
                 primary: false,
                 enabled: !busy,
                 icon: None,
             });
             v.push(Node::Button {
                 id: ACT_DRY,
-                label: "Dry run (change nothing)".into(),
+                label: "Test run (no changes)".into(),
                 primary: false,
                 enabled: !busy,
                 icon: None,
@@ -348,11 +351,11 @@ impl Page {
             });
             for r in recent {
                 v.push(Node::Muted(format!(
-                    "{} · {} · {} · {} change(s){}",
+                    "{} · {} · {} · {}{}",
                     iso_utc(r.start_utc),
                     r.kind,
                     r.overall(),
-                    r.changes().len(),
+                    apphub_core::names::count(r.changes().len() as u64, "change"),
                     if r.freed_bytes() > 0 {
                         format!(" · freed {}", format_size(r.freed_bytes()))
                     } else {
@@ -370,11 +373,9 @@ impl Page {
             dim: false,
         });
         v.push(Node::Text(match self.auto_on {
-            Some(true) => {
-                "On: a window opens when you sign in, runs the due steps and stays open with what changed.".into()
-            }
+            Some(true) => "On. When you sign in, a window opens, runs the due steps and shows what changed.".into(),
             Some(false) => "Off.".into(),
-            None => "The auto-run task is missing: use Settings > Install / repair.".into(),
+            None => "The auto-run task is missing. Select Install or repair in Settings.".into(),
         }));
         if let Some(on) = self.auto_on {
             v.push(Node::Button {
@@ -410,14 +411,14 @@ impl Page {
         }
         for (j, n) in NUMBERS.iter().enumerate() {
             v.push(Node::Item {
-                text: format!("{}: {}{}", n.label, number_get(&self.cfg, j), n.unit),
+                text: format!("{}: {}", n.label, n.show(number_get(&self.cfg, j))),
                 muted: false,
                 buttons: buttons(steps.len() + j),
             });
         }
         v.push(Node::Button {
             id: ACT_DEFAULTS,
-            label: "Reset settings to defaults".into(),
+            label: "Reset to defaults".into(),
             primary: false,
             enabled: !busy,
             icon: None,
@@ -440,7 +441,7 @@ impl Page {
         let j = k.checked_sub(steps.len())?;
         let n = NUMBERS.get(j)?;
         let new = step_choice(n.choices, number_get(&self.cfg, j), up);
-        Some((n.id.to_string(), new, format!("{}: {new}{}", n.label, n.unit)))
+        Some((n.id.to_string(), new, format!("{}: {}", n.label, n.show(new))))
     }
 
     /// Handles page actions; returns true when the id was one of the page's.
@@ -448,7 +449,7 @@ impl Page {
         match id {
             ACT_RUN_DUE => self.ask(Action::RunDue, "Starting the due steps", Asked::Run),
             ACT_RUN_ALL => self.ask(Action::RunAll, "Starting every step", Asked::Run),
-            ACT_DRY => self.ask(Action::Dry, "Starting a dry run", Asked::Run),
+            ACT_DRY => self.ask(Action::Dry, "Starting a test run", Asked::Run),
             ACT_STOP => self.ask(Action::Stop, "Asking the run to stop", Asked::Stop),
             ACT_AUTO_TOGGLE => {
                 let on = !self.auto_on.unwrap_or(false);
@@ -471,7 +472,7 @@ impl Page {
             ACT_DEFAULTS => {
                 if ctx.confirm(
                     "Reset settings?",
-                    "Set every step back to daily and the numbers to their defaults (volume 10 %)?",
+                    "Set every step back to daily and every number back to its default (volume 10%)?",
                 ) {
                     self.ask(Action::Defaults, "Resetting the settings", Asked::Setting);
                 }
@@ -479,11 +480,11 @@ impl Page {
             ACT_RESTART => {
                 if ctx.confirm(
                     "Restart now?",
-                    "Save your work in every open app first.\n\nRestart the PC now?",
+                    "Save your work in any open apps first.\n\nRestart your PC now?",
                 ) {
                     log::info("maintenance: restart requested by the user");
                     if let Err(e) = power::restart_now() {
-                        self.message = Some((BannerKind::Error, format!("Could not restart ({e}).")));
+                        self.message = Some((BannerKind::Error, format!("Couldn't restart ({e}).")));
                     }
                 }
             }

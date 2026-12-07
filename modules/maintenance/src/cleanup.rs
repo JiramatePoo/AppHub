@@ -14,7 +14,7 @@ impl Step for Cleanup {
         "cleanup"
     }
     fn title(&self) -> String {
-        "Temp, thumbnails, Recycle Bin".into()
+        "Temporary files, thumbnails, Recycle Bin".into()
     }
     fn needs(&self) -> Needs {
         Needs {
@@ -29,12 +29,18 @@ impl Step for Cleanup {
         let days = self.temp_age_days.max(1);
         let day_ago = safe_delete::cutoff_days_ago(days as f64);
 
-        ctx.progress(Some(5), format!("Temp files older than {days} day(s)..."));
+        ctx.progress(
+            Some(5),
+            format!(
+                "Deleting temporary files older than {}…",
+                apphub_core::names::count(days as u64, "day")
+            ),
+        );
         let profile = paths::user_profile().ok();
         let mut temp = 0u64;
         match &profile {
             Some(p) => temp += safe_delete::remove_old_files(&p.join(r"AppData\Local\Temp"), day_ago, dry, &stop).bytes,
-            None => notes.push("user Temp skipped (profile folder not found)".to_string()),
+            None => notes.push("your temporary files were skipped (profile folder not found)".to_string()),
         }
         temp += safe_delete::remove_old_files(&paths::windows_dir().join("Temp"), day_ago, dry, &stop).bytes;
         parts.push(format!("temp {}", format_size(temp)));
@@ -43,7 +49,7 @@ impl Step for Cleanup {
             return StepResult::cancelled();
         }
 
-        ctx.progress(Some(60), "Recycle Bin...");
+        ctx.progress(Some(60), "Emptying the Recycle Bin…");
         let rb = system::recycle_bin_size();
         if rb > 0 {
             if dry {
@@ -60,7 +66,7 @@ impl Step for Cleanup {
             }
         }
 
-        ctx.progress(Some(80), "Thumbnail cache...");
+        ctx.progress(Some(80), "Clearing the thumbnail cache…");
         // Explorer keeps a few open: those are skipped quietly (expected).
         let (mut thumbs, mut locked) = (0u64, 0u32);
         if let Some(p) = &profile {

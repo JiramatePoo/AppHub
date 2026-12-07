@@ -18,33 +18,37 @@ pub fn swap(
     let target = dir.join(exe_name);
     let new = dir.join(NEW);
     let old = dir.join(OLD);
-    std::fs::write(&new, bytes).map_err(|e| format!("Could not write the new version ({e})."))?;
+    std::fs::write(&new, bytes).map_err(|e| format!("Couldn't write the new version ({e})."))?;
     // Read back: catches a partial write or an antivirus that changed or removed the file.
     if std::fs::read(&new).ok().as_deref() != Some(bytes) {
         let _ = std::fs::remove_file(&new);
-        return Err("The new version could not be written intact (antivirus?). Nothing changed.".into());
+        return Err(
+            "The new version couldn't be saved intact (antivirus software might have blocked it). Nothing changed."
+                .into(),
+        );
     }
     if old.exists() && std::fs::remove_file(&old).is_err() {
         let _ = std::fs::remove_file(&new);
         return Err(
-            "An earlier App Hub copy is still running: close all App Hub windows (or restart) and try again.".into(),
+            "Another App Hub window is still open. Close all App Hub windows (or restart your PC), then try again."
+                .into(),
         );
     }
     if let Err(e) = files::replace(&target, &old) {
         let _ = std::fs::remove_file(&new);
         return Err(format!(
-            "Could not move the installed version aside ({e}). Nothing changed."
+            "Couldn't move the installed version aside ({e}). Nothing changed."
         ));
     }
     if let Err(e) = files::replace(&new, &target) {
         let back = files::replace(&old, &target);
         let _ = std::fs::remove_file(&new);
         return Err(format!(
-            "Could not move the new version in ({e}); {}",
+            "Couldn't move the new version in ({e}); {}",
             if back.is_ok() {
                 "the installed version is back."
             } else {
-                "REPAIR NEEDED: run Install / repair."
+                "Repair needed: select Install or repair in Settings."
             }
         ));
     }
@@ -55,7 +59,7 @@ pub fn swap(
             if back.is_ok() {
                 "the previous version is back."
             } else {
-                "REPAIR NEEDED: run Install / repair."
+                "Repair needed: select Install or repair in Settings."
             }
         ));
     }
@@ -105,7 +109,7 @@ mod tests {
         let d = dir("locked");
         std::fs::create_dir(d.join(OLD)).unwrap(); // a folder cannot be removed with remove_file
         let e = swap(&d, "AppHub.exe", b"new", |_| Ok(())).unwrap_err();
-        assert!(e.contains("still running"), "{e}");
+        assert!(e.contains("still open"), "{e}");
         assert_eq!(std::fs::read(d.join("AppHub.exe")).unwrap(), b"old");
         assert!(!d.join(NEW).exists());
         let _ = std::fs::remove_dir_all(d);

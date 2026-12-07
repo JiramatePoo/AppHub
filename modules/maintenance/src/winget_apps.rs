@@ -34,27 +34,30 @@ impl Step for WingetApps {
     }
     fn run(&self, ctx: &StepCtx) -> StepResult {
         let Ok(wg) = run::winget() else {
-            return StepResult::failed("winget not found (install App Installer from the Microsoft Store).");
+            return StepResult::failed("winget isn't available. Get App Installer from the Microsoft Store.");
         };
-        ctx.progress(None, "Checking app updates...");
+        ctx.progress(None, "Checking for app updates…");
         let listed = match run::run(&wg, &args::upgrade_list(), Duration::from_secs(10 * 60), true, &|| {
             ctx.cancelled()
         }) {
             Ok(o) => o,
-            Err(e) => return StepResult::failed(format!("could not run winget ({e:?})")),
+            Err(e) => return StepResult::failed(format!("Couldn't run winget ({e:?})")),
         };
         let list = rows::parse_upgrade(&listed.text);
         if list.rows.is_empty() {
             // No rows because the listing failed (offline, source error) is not "up to date".
             if listed.code != 0 && classify(listed.code) != Outcome::NoMatch {
-                return StepResult::warn(format!("Could not check for app updates (winget: {}).", list.last_line));
+                return StepResult::warn(format!("Couldn't check for app updates (winget: {}).", list.last_line));
             }
             let pins = if list.pinned > 0 {
-                format!(" {} pinned app(s) not checked.", list.pinned)
+                format!(
+                    " {} not checked.",
+                    apphub_core::names::count(list.pinned as u64, "pinned app")
+                )
             } else {
                 String::new()
             };
-            return StepResult::ok(format!("All apps up to date.{pins}"));
+            return StepResult::ok(format!("All apps are up to date.{pins}"));
         }
         let mut queue: Vec<&rows::UpgradeRow> = list
             .rows
@@ -83,7 +86,10 @@ impl Step for WingetApps {
                 format!("{} ({} of {n})", r.name, i + 1),
             );
             let Ok(a) = args::upgrade_one(r) else {
-                fails.push(format!("{}: id cut off or unusual, update it by hand", r.name));
+                fails.push(format!(
+                    "{}: unusual ID, so it can't update automatically. Update it manually",
+                    r.name
+                ));
                 continue;
             };
             let out = match run::run(&wg, &a, Duration::from_secs(60 * 60), false, &|| false) {
@@ -113,9 +119,14 @@ impl Step for WingetApps {
                     restart = Some(format!("winget: restart, then update {} again", r.name));
                     fails.push(format!("{}: restart, then run again", r.name));
                 }
-                Outcome::InUse => fails.push(format!("{}: in use, close it and run again", r.name)),
-                Outcome::VersionGone => fails.push(format!("{}: version no longer offered, check again", r.name)),
-                Outcome::HashMismatch => fails.push(format!("{}: installer hash mismatch (not installed)", r.name)),
+                Outcome::InUse => fails.push(format!("{}: the app is in use. Close it and run again", r.name)),
+                Outcome::VersionGone => {
+                    fails.push(format!("{}: that version is no longer offered. Check again", r.name))
+                }
+                Outcome::HashMismatch => fails.push(format!(
+                    "{}: the installer failed its security check (hash mismatch), so it wasn't installed",
+                    r.name
+                )),
                 Outcome::UserScope => user_only.push(r.name.clone()),
                 _ => fails.push(format!(
                     "{}: {} ({})",
@@ -134,7 +145,7 @@ impl Step for WingetApps {
             String::new()
         } else {
             format!(
-                " Installed for you only (update them from Apps in the normal window): {}.",
+                " Installed for your account only (update them from Apps in the main window): {}.",
                 user_only.join(", ")
             )
         };
