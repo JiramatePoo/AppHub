@@ -11,10 +11,10 @@ use crate::settings::{INTERVALS, NUMBERS, interval_text, load_config, number_get
 use crate::{Config, all_steps, format_size};
 use apphub_core::action::Action;
 use apphub_core::admin::{Pending, Poll, Ticker};
-use apphub_core::layout::{TASK_AUTO, data_dir, run_dir};
+use apphub_core::layout::{TASK_AUTO, run_dir};
 use apphub_core::log;
 use apphub_core::time::{iso_utc, now_unix};
-use apphub_engine::history::{self, StepRecord};
+use apphub_engine::history::StepRecord;
 use apphub_engine::{Skip, Status};
 use apphub_ui::{BannerKind, Ctx, Icon, Node, RowState, Waker};
 use apphub_win::{power, tasks};
@@ -347,27 +347,6 @@ impl Page {
                     detail: row_detail(&self.cfg, s.id(), last_run(s.id()), now),
                     pct: None,
                 });
-            }
-        }
-        let recent = history::load_recent(&data_dir().join("history"), 5);
-        if !recent.is_empty() {
-            v.push(Node::Header {
-                text: "History".into(),
-                dim: false,
-            });
-            for r in recent {
-                v.push(Node::Muted(format!(
-                    "{} · {} · {} · {}{}",
-                    iso_utc(r.start_utc),
-                    r.kind,
-                    r.overall(),
-                    apphub_core::names::count(r.changes().len() as u64, "change"),
-                    if r.freed_bytes() > 0 {
-                        format!(" · freed {}", format_size(r.freed_bytes()))
-                    } else {
-                        String::new()
-                    }
-                )));
             }
         }
         v

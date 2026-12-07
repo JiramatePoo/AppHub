@@ -9,7 +9,7 @@ use crate::settings::{interval_text, load_config};
 use crate::{Config, all_steps};
 use apphub_core::layout::{data_dir, run_dir};
 use apphub_core::log;
-use apphub_core::time::{iso_utc, now_unix};
+use apphub_core::time::now_unix;
 use apphub_engine::history;
 use apphub_engine::{Cancel, Engine, Event, Needs, Skip, Status, Step, StepCtx, StepResult, due};
 use apphub_ui::RowState;
@@ -48,21 +48,14 @@ pub fn due_ids(cfg: &Config) -> Vec<&'static str> {
         .collect()
 }
 
-/// Row text outside a run: schedule, due state, last run.
+/// Row text outside a run: due state and schedule (no last-run time: owner 2026-12-07).
 pub fn row_detail(cfg: &Config, id: &str, last: Option<i64>, now: i64) -> String {
     let days = cfg.interval(id);
     if days == 0 {
         return "Off".into();
     }
-    let sched = interval_text(days);
-    match last {
-        Some(t) => format!(
-            "{} · {sched} · last run {}",
-            if is_due_now(cfg, id, now) { "Due" } else { "Not due" },
-            iso_utc(t)
-        ),
-        None => format!("Due · {sched} · never run"),
-    }
+    let due = last.is_none() || is_due_now(cfg, id, now);
+    format!("{} · {}", if due { "Due" } else { "Not due" }, interval_text(days))
 }
 
 /// Earliest moment a turned-on step becomes due (now if one never ran); `None` when every step is off.
