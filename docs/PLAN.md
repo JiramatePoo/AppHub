@@ -1,6 +1,6 @@
 # Plan: AppHub, one lightweight Windows 11 app (full rewrite), single-session runbook
 
-Date: 2026-12-07. Working name **AppHub**. **Status: Steps 0-13 done; v1.0.0 installed through the self-update (2026-12-07); Step 11 skipped by the owner. Next: Step 14 (owner reboot checks).**
+Date: 2026-12-07. Working name **AppHub**. **Status: COMPLETE 2026-12-07. Steps 0-14 done (Step 11 skipped by the owner); App Hub 1.0.0 installed and in use.**
 Goal of this layout: one Claude Code session builds everything from Step 1 to Step 14 without stopping for decisions.
 All decisions and approvals are collected in **Part A** at the start; Part B is the ordered runbook; Part C is reference.
 
@@ -129,8 +129,11 @@ References like (C5.2) point to Part C.
   was not used); Start menu: "App Hub" (all users); old "Claude Code"/"Maintenance" shortcuts moved next to their scripts as
   "(old)" and the scripts renamed "(old)" (undo: rename back, move the shortcut to the Start menu). LastCrashCheck already
   migrated by the first run; D7 apps already removed. Footprint on this PC: window 40 ms, private RAM 3.3-4.0 MB, exe 944 KB.
-- [ ] **Step 14. Reboot checks (you, A3).** Sign out/in and Shut down + power on with the auto-run task; afterwards `claude --continue`:
+- [x] **Step 14. Reboot checks (you, A3).** Sign out/in and Shut down + power on with the auto-run task; afterwards `claude --continue`:
   Claude reads the run history and closes the plan.
+  *Done 2026-12-07:* owner signed out, shut down and powered on (System log: logoff 05:56:29Z, shutdown 05:56:30Z, boot
+  05:57:11Z, sign-in 05:57:13Z). The auto-run task fired at 05:59:14Z (2 min after sign-in), exit 0, "nothing is due"
+  (all steps ran at 04:22Z, daily schedule). A sign-out/in without reboot uses the same logon trigger (not run separately).
 
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
