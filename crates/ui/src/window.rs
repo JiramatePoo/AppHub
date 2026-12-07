@@ -322,6 +322,8 @@ pub(crate) struct State {
     drag: Option<(i32, i32)>,
     pub content_height: i32,
     pub view_height: i32,
+    /// Visible band of the content pane (top, bottom): rows outside it are laid out, not painted.
+    pub clip: (i32, i32),
     tracking: bool,
     first_paint_ms: f64,
     pub anim: Anim<Key>,
@@ -467,6 +469,7 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             scroll: 0,
             ripple_at: (0, 0),
             scrollbar: None,
+            clip: (0, i32::MAX),
             drag: None,
             content_height: 0,
             view_height: 0,
@@ -511,6 +514,7 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
         if let Some(s) = state_of(hwnd) {
             s.dpi = dpi;
             s.fonts = Fonts::new(dpi);
+            crate::paint::clear_measures();
             s.hwnd = hwnd;
             s.nav_shown = s.app.selected();
             // Caption colors before the window shows (no flash in the wrong colors).
@@ -1084,6 +1088,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             WM_DPICHANGED => {
                 s.dpi = (wp & 0xFFFF) as u32;
                 s.fonts = Fonts::new(s.dpi);
+                crate::paint::clear_measures();
                 // Scroll springs hold pixels of the old DPI: jump to the target instead.
                 s.anim.cancel(Key::Scroll);
                 s.anim.cancel(Key::Overscroll);

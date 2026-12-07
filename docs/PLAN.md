@@ -175,6 +175,9 @@ References like (C5.2) point to Part C.
   (colors, check, 15 % press widening), progress values glide, text field focus fades. App rows (`Node::Entry`) on
   Startup, Apps and Updates: icon first (exe icon / Uninstall `DisplayIcon`), short name, one-line detail.
   `std::process::Command` replaced by `win::spawn` (-59 KB). Exe 1,010,176 B.
+  Fixed in 1.1.3: endless frames after scrolling a long list (f32 spring tolerance), off-screen rows not painted,
+  cached text measuring (13.6 -> 3.8 ms per frame at 400 rows), segmented labels no longer flash an ellipsis.
+  Exe 1,015,296 B.
 
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).

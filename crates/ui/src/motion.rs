@@ -39,8 +39,11 @@ impl Spring {
         self.velocity = 0.0;
     }
 
+    /// At rest. The tolerance grows with the value: past ~16,000 (scroll positions in pixels) an f32 cannot step by
+    /// 0.001, so an absolute tolerance never reached `done` and frames ran forever (2026-12-07, long winget list).
     pub fn done(&self) -> bool {
-        (self.value - self.target).abs() < 1e-3 && self.velocity.abs() < 1e-2
+        let eps = 1e-3f32.max(self.target.abs() * 1e-5);
+        (self.value - self.target).abs() < eps && self.velocity.abs() < eps * 10.0
     }
 
     /// Advances by `dt` seconds. Returns true while still moving.
@@ -51,6 +54,7 @@ impl Spring {
         }
         let k = self.spec.stiffness.max(1.0);
         let c = 2.0 * self.spec.damping.max(0.0) * k.sqrt();
+        let before = self.value;
         let mut left = dt.max(0.0);
         while left > 0.0 {
             let h = left.min(STEP);
@@ -59,7 +63,9 @@ impl Spring {
             self.value += self.velocity * h;
             left -= h;
         }
-        if self.done() || !self.value.is_finite() {
+        // Stalled (no representable step left) counts as arrived.
+        let stalled = self.value == before && (self.value - self.target).abs() < 1.0;
+        if self.done() || stalled || !self.value.is_finite() {
             self.finish();
             return false;
         }
@@ -204,6 +210,26 @@ mod tests {
         s.to(1.0, SPATIAL_DEFAULT);
         assert!(!s.step(f32::NAN));
         assert_eq!(s.value, 1.0);
+    }
+
+    #[test]
+    fn large_pixel_values_settle() {
+        // Scroll positions of long lists (f32 steps of 0.002 and more).
+        for (from, to) in [
+            (16_000.0, 30_000.0),
+            (30_000.0, 29_950.0),
+            (100_000.0, 99_999.0),
+            (0.0, 1_000_000.0),
+        ] {
+            let mut s = Spring::new(from);
+            s.to(to, crate::tokens::SCROLL);
+            let mut frames = 0;
+            while s.step(0.008) {
+                frames += 1;
+                assert!(frames < 2_000, "{from} -> {to} never settled");
+            }
+            assert_eq!(s.value, to);
+        }
     }
 
     #[test]

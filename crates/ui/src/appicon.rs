@@ -67,7 +67,11 @@ pub(crate) fn get(loc: &str, hwnd: isize) -> Option<Arc<TileImage>> {
     None
 }
 
+/// Loads queued icons. Repaints at most every 100 ms and once when the queue is empty (one repaint per icon made a
+/// long list repaint hundreds of times: seen 2026-12-07, a minute of CPU).
 fn work() {
+    let mut last = std::time::Instant::now();
+    let mut dirty: Option<isize> = None;
     loop {
         let next = {
             let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
@@ -75,6 +79,10 @@ fn work() {
                 Some(n) => n,
                 None => {
                     c.worker = false;
+                    drop(c);
+                    if let Some(h) = dirty {
+                        crate::window::repaint(h);
+                    }
                     return;
                 }
             }
@@ -88,7 +96,12 @@ fn work() {
             *slot = Slot::Done(img);
         }
         drop(c);
-        crate::window::repaint(hwnd);
+        dirty = Some(hwnd);
+        if last.elapsed() >= std::time::Duration::from_millis(100) {
+            crate::window::repaint(hwnd);
+            last = std::time::Instant::now();
+            dirty = None;
+        }
     }
 }
 

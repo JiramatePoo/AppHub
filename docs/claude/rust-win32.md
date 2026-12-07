@@ -58,6 +58,12 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
   `DwmFlush`; both return at once with the monitor asleep or nothing composed, so a short wait sleeps one period.
   `DWM_TIMING_INFO.qpcRefreshPeriod` has been seen absurd (Chromium): use `rateRefresh`, sanity-checked. Only one frame
   message in the queue at a time (`pending` flag), so slow paints drop frames instead of piling up.
+- Springs on pixel values (scroll): past ~16,000 px an f32 cannot step by 0.001, so an absolute rest tolerance never
+  ended the animation and frames ran at full CPU forever (v1.1.2, long winget list). `Spring::done` scales its
+  tolerance with the value and a stalled step counts as arrived; test `large_pixel_values_settle`.
+- Long pages: every frame lays out the whole page. Rows outside `State::clip` are measured, not painted (and load no
+  icons); `text_width`/`text_height` are cached (`paint::MEASURES`, cleared with the fonts). 400 app rows: 13.6 ms ->
+  3.8 ms per frame. Icon arrivals repaint at most every 100 ms. Stress check: `crates/ui/examples/long_list.rs`.
 - Exe size: `std::process::Command` (spawn path, env map, PATH search) cost ~59 KB; replaced by `win::spawn`
   (2026-12-07: 1,050,112 -> 990,720 B). Find the next big item with the link map (`cargo rustc --release -p apphub
   --bin AppHub -- -C link-arg=/MAP:<file>`, sort symbols by size). Small ones: `OnceLock`, iterator chains,

@@ -18,12 +18,44 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
 
+thread_local! {
+    /// Text measurements by (font, width or -1, text). Every frame lays out the whole page, and a long list measured
+    /// ~1,600 strings per frame (13 ms, 2026-12-07). Cleared when fonts are rebuilt (`clear_measures`) and when full.
+    static MEASURES: std::cell::RefCell<std::collections::HashMap<(isize, i32, String), i32>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Forgets cached text sizes (fonts were recreated: a font handle may be reused with other metrics).
+pub(crate) fn clear_measures() {
+    MEASURES.with(|m| m.borrow_mut().clear());
+}
+
+fn measured(font: HFONT, width: i32, text: &str, f: impl FnOnce() -> i32) -> i32 {
+    let key = (font as isize, width, text.to_string());
+    if let Some(v) = MEASURES.with(|m| m.borrow().get(&key).copied()) {
+        return v;
+    }
+    let v = f();
+    MEASURES.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 8192 {
+            m.clear();
+        }
+        m.insert(key, v);
+    });
+    v
+}
+
 /// Wrapped text height for a width.
 pub(crate) fn text_height(hdc: HDC, font: HFONT, text: &str, width: i32) -> i32 {
     // Empty text: DrawTextW would get an empty Vec's dangling pointer and read it (crash seen 2026-12-07).
     if text.is_empty() {
         return 0;
     }
+    measured(font, width.max(1), text, || measure_height(hdc, font, text, width))
+}
+
+fn measure_height(hdc: HDC, font: HFONT, text: &str, width: i32) -> i32 {
     let mut t = wide(text);
     let mut r = RECT {
         left: 0,
@@ -49,6 +81,10 @@ pub(crate) fn text_width(hdc: HDC, font: HFONT, text: &str) -> i32 {
     if text.is_empty() {
         return 0;
     }
+    measured(font, -1, text, || measure_width(hdc, font, text))
+}
+
+fn measure_width(hdc: HDC, font: HFONT, text: &str) -> i32 {
     let mut t = wide(text);
     let mut r = RECT {
         left: 0,
@@ -276,6 +312,7 @@ pub(crate) fn paint(s: &mut State, hdc: HDC, w: i32, h: i32) {
         );
     }
     s.view_height = pane.bottom - pane.top;
+    s.clip = (pane.top, pane.bottom);
     let x = pane.left + s.sc(tk::PAGE_MARGIN);
     let width = ((pane.right - s.sc(tk::PAGE_MARGIN)) - x).clamp(s.sc(80), s.sc(1000));
     let page = s.anim.value(Key::Page, 1.0).clamp(0.0, 1.0);
@@ -702,6 +739,19 @@ fn list_item(
         (text_h + 2 * s.sc(tk::ROW_PAD_Y)).max(bh + 2 * s.sc(8)).max(s.sc(48))
     };
     let r = rect(x, y, x + width, y + rh);
+    // Off screen: layout and hit rectangles only (long lists paint just the rows in view, and load only their icons).
+    if r.bottom <= s.clip.0 || r.top >= s.clip.1 {
+        let mut bx = x + width - px - total;
+        for ((id, _, enabled), bw) in buttons.iter().zip(widths) {
+            s.items.push(Item {
+                hit: Hit::Button(*id),
+                rect: rect(bx, y + (rh - bh) / 2, bx + bw, y + (rh - bh) / 2 + bh),
+                enabled: *enabled,
+            });
+            bx += bw + gap;
+        }
+        return row_bottom(s, r.bottom, next_same);
+    }
     if !bare {
         p.g.fill_corners(tuple(&r), row_corners(s, prev_same, next_same), t.s.surface_container);
         if t.hc {
@@ -789,6 +839,9 @@ fn step_row(
     let bar_h = s.sc(tk::PROGRESS_H) + 2 * s.sc(3);
     let rh = (2 * py + th + if running { s.sc(8) + bar_h } else { 0 }).max(s.sc(48));
     let r = rect(x, y, x + width, y + rh);
+    if r.bottom <= s.clip.0 || r.top >= s.clip.1 {
+        return row_bottom(s, r.bottom, next_same);
+    }
     p.g.fill_corners(tuple(&r), row_corners(s, prev_same, next_same), t.s.surface_container);
     if t.hc {
         p.g.stroke_round(tuple(&r), s.sc(tk::ROW_INNER), t.s.outline_variant, 1.0);
@@ -1011,28 +1064,34 @@ fn segmented(s: &mut State, p: &P, items: &[(u32, String)], selected: u32, x: i3
             p.g.fill_corners(tuple(&r), corners, with_alpha(on, a));
         }
         p.ripple(s, hit, r, (h / 2).min(s.sc(tk::CORNER_S)), on);
-        let mut lx = r.left + pad;
-        if check > 0 && kc > 0.01 {
-            let shown = (check as f32 * kc).round() as i32;
-            // The check fades and scales in with the room it gets.
-            let ic = blend(container, on, kc);
+        // Check + label centred as one group. No ellipsis: while a neighbour is pressed this button is briefly narrower,
+        // and "Insta…" flashing in and out looked like a glitch; the label just clips at the edges instead.
+        let label_w = text_width(p.hdc, f, label);
+        let shown = if check > 0 {
+            (check as f32 * kc).round() as i32
+        } else {
+            0
+        };
+        let lx = r.left + (bw - label_w - shown) / 2 + shown;
+        if shown > 0 && kc > 0.01 {
+            // Full-size glyph fading in from the container color (a cut glyph flickered).
+            let cx = lx - check;
             p.icon(
                 s,
                 Icon::Check,
                 false,
                 20,
-                rect(lx, r.top, lx + s.sc(18).min(shown), r.bottom),
-                ic,
+                rect(cx, r.top, cx + s.sc(18), r.bottom),
+                blend(container, on, kc),
             );
-            lx += shown;
         }
         draw_text(
             p.hdc,
             f,
             on,
             label,
-            rect(lx, r.top, r.right - pad + s.sc(4), r.bottom),
-            DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
+            rect(lx.max(r.left), r.top, (lx + label_w + s.sc(2)).min(r.right), r.bottom),
+            DT_SINGLELINE | DT_VCENTER,
         );
         if focused(s, hit) {
             p.ring(s, r, s.sc(tk::CORNER_S));

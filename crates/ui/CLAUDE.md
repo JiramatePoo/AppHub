@@ -34,6 +34,8 @@ as `Vec<Node>` and gets callbacks through `App`.
 - Page content is cached (`State::nodes`); `dirty` is set after every app callback / text change.
 - `State::follow(key, target, spec)` animates any value toward a new target (segmented selection, progress fill,
   text field focus); first sight shows the target at once; cleared on page change.
+- Long pages: rows outside `State::clip` are laid out but not painted; text measurements are cached (cleared when
+  fonts are rebuilt). Stress check: `examples/long_list.rs` (400 app rows). Gotchas: `docs/claude/rust-win32.md`.
 - Animated values are dp or 0..1, except `Key::Scroll`/`Overscroll` (pixels: cancelled on DPI change); reduced motion = `Anim::to(.., instant)`.
 - Sizes are 96-DPI dp scaled with `sc()`. The process is per-monitor DPI v2 through `app/AppHub.manifest`
   (embedded by `app/build.rs`); without it Windows would stretch the window. `State` lives in `GWLP_USERDATA`, freed in `WM_NCDESTROY`.
