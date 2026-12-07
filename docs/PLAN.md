@@ -109,9 +109,14 @@ References like (C5.2) point to Part C.
   Test round trip with the D7 apps (A2.4), plus `winget import` on the exported set (checks the extra-key question).
   Fresh-Windows test: **Windows Sandbox is not available on Home** (C8), so the fresh-PC check is done on the GitHub `windows-latest`
   runner for the parts that need no UI (set parsing, `winget import` of the set if winget is present there), the rest marked out of scope.
-- [ ] **Step 10. Home dashboard + Startup apps + Disk space finder** (C5.0, C5.5, C5.6). StartupApproved toggle verified against Settings
+- [x] **Step 10. Home dashboard + Startup apps + Disk space finder** (C5.0, C5.5, C5.6). StartupApproved toggle verified against Settings
   (A2.6) before writes are enabled. *Done when:* **deploy point 3** (UAC); UIPI test: a normal-rights test program cannot click/type into the
   admin window.
+  *Done 2026-12-07:* deploy point 3 installed; `--selftest` (debug only, one UAC) ran the Step 8-9 admin checks: drivers
+  policy and hold write/remove ok, hold unsupported on Home (hidden), WU hide/unhide ok, drive health counters ok. winget
+  refuses per-user packages elevated (0x8A15007D): Apps queue moved to the user window too (ADR 0009), round trip passed
+  unelevated. Startup toggle matched Settings. UIPI: medium-integrity PostMessage to the admin window fails (error 5).
+  Fixed: empty-text DrawTextW crash, COM re-entrancy (`tasks::on_mta`), 8.3 names in the safe-delete root check.
 - [-] **Step 11. Shell features** (C5.7): tray, hotkey, Ctrl+K command box; app sets carrying AppHub settings.
   *Skipped 2026-12-07 by the owner (not needed). C5.7 stays as a possible later feature; D5 (tray) no longer applies.*
 - [x] **Step 12. Self-update** (C5.9): keygen tool, hand-off of the key (A3), release workflow, Check for updates / Update now / Update from file,
