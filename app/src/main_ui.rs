@@ -45,8 +45,11 @@ pub struct MainUi {
     settings_tab: u32,
     /// Set when the user restarts into an updated App Hub (the caller starts the new exe after the window closed).
     restart: Arc<AtomicBool>,
-    /// Opened by the sign-in task (`--auto`): Maintenance page, due steps started (ADR 0012).
+    /// Opened by the sign-in task (`--auto`): Maintenance page, due steps started (ADR 0012) at the first wake-up,
+    /// after the window is shown (under Administrator Protection the request waits on a UAC prompt).
     signin: bool,
+    /// Sign-in run seen going (flash the taskbar button once when it ends, as the old sign-in window did).
+    signin_watch: Option<bool>,
 }
 
 impl MainUi {
@@ -79,6 +82,7 @@ impl MainUi {
             settings_tab: TAB_GENERAL,
             restart,
             signin,
+            signin_watch: None,
         };
         // Saved sort choices of the lists.
         for (list, opt) in ui.settings.sorts.clone() {
@@ -267,16 +271,29 @@ impl App for MainUi {
         self.updates.set_waker(waker);
         self.ensure_updates(); // loads the Maintenance page
         if self.signin {
-            self.maint.signin();
+            waker.wake();
         }
     }
 
-    fn wake(&mut self, _ctx: &mut Ctx) {
+    fn wake(&mut self, ctx: &mut Ctx) {
+        if std::mem::take(&mut self.signin) {
+            self.maint.signin();
+            self.signin_watch = Some(false);
+        }
         self.launcher.wake();
         self.updates.wake();
         self.apps.wake();
         self.update.wake();
         self.maint.wake();
+        if let Some(seen) = self.signin_watch {
+            let running = self.maint.is_running();
+            if running {
+                self.signin_watch = Some(true);
+            } else if seen {
+                self.signin_watch = None;
+                ctx.flash();
+            }
+        }
     }
 
     fn text_changed(&mut self, id: u32, text: &str) {

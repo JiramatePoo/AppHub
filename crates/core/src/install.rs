@@ -45,7 +45,7 @@ fn step<T>(name: &str, r: Result<T, impl std::fmt::Display>) -> Result<T, String
 /// A maintenance run (manual helper or sign-in auto-run) is working: stopping it would cut DISM or winget off in the
 /// middle (the manual helper has no window to close).
 pub fn maintenance_running() -> bool {
-    // Only the run itself: the 1.0.x sign-in window held "Auto" for as long as it stayed open, also when nothing ran.
+    // Only the run itself: the sign-in window of 1.2.1 and earlier held "Auto" for as long as it stayed open, also when nothing ran.
     instance::admin_running("Run")
 }
 
@@ -118,30 +118,6 @@ fn install_with(source: &Path, stop_others: bool) -> Result<(), (i32, String)> {
 
     step("data folders", ensure_data_dirs()).map_err(fail)?;
 
-    let user = token::session_user().ok_or_else(|| fail("cannot read the signed-in user".into()))?;
-    let _com = tasks::Com::init();
-    // The auto-run is on after the first install that configures it; later repairs keep whatever the user chose.
-    let configured = reg::get_dword(Root::LocalMachine, HKLM_KEY, "AutoRunConfigured") == Some(1);
-    let auto_on = if configured {
-        tasks::enabled(TASK_AUTO).unwrap_or(false)
-    } else {
-        true
-    };
-    if let Err(e) = reg::set_dword(Root::LocalMachine, HKLM_KEY, "AutoRunConfigured", 1) {
-        // A later repair would then turn the auto-run back on even if the user turned it off.
-        log::warn(&format!("install: couldn't note the auto-run choice ({e})"));
-    }
-    step(
-        "task AppHub Admin",
-        tasks::register(TASK_ADMIN, &task_xml::admin(&target, &user), &user),
-    )
-    .map_err(fail)?;
-    step(
-        "task AppHub Auto-run",
-        tasks::register(TASK_AUTO, &task_xml::auto(&target, &user, auto_on), &user),
-    )
-    .map_err(fail)?;
-
     let programs = step("start menu folder", paths::common_programs()).map_err(fail)?;
     step(
         "start menu shortcut",
@@ -183,6 +159,32 @@ fn install_with(source: &Path, stop_others: bool) -> Result<(), (i32, String)> {
         )),
     )
     .map_err(fail)?;
+    // Tasks last: a self-update whose start check fails earlier puts the old exe back, and the old exe must still
+    // find the task it registered (an old exe with the new normal-rights sign-in task refuses `--auto`).
+    let user = token::session_user().ok_or_else(|| fail("cannot read the signed-in user".into()))?;
+    let _com = tasks::Com::init();
+    // The auto-run is on after the first install that configures it; later repairs keep whatever the user chose.
+    let configured = reg::get_dword(Root::LocalMachine, HKLM_KEY, "AutoRunConfigured") == Some(1);
+    let auto_on = if configured {
+        tasks::enabled(TASK_AUTO).unwrap_or(false)
+    } else {
+        true
+    };
+    if let Err(e) = reg::set_dword(Root::LocalMachine, HKLM_KEY, "AutoRunConfigured", 1) {
+        // A later repair would then turn the auto-run back on even if the user turned it off.
+        log::warn(&format!("install: couldn't note the auto-run choice ({e})"));
+    }
+    step(
+        "task AppHub Admin",
+        tasks::register(TASK_ADMIN, &task_xml::admin(&target, &user), &user),
+    )
+    .map_err(fail)?;
+    step(
+        "task AppHub Auto-run",
+        tasks::register(TASK_AUTO, &task_xml::auto(&target, &user, auto_on), &user),
+    )
+    .map_err(fail)?;
+
     log::info("install: done");
     Ok(())
 }

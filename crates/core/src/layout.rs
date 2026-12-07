@@ -13,7 +13,7 @@ pub const OLD_SHORTCUT_NAME: &str = "AppHub.lnk";
 pub const CLASS_MAIN: &str = "AppHubMain";
 /// Class of the admin window of versions before ADR 0011 (install still closes one left running).
 pub const CLASS_ADMIN: &str = "AppHubAdmin";
-/// Window class of the sign-in window of App Hub 1.0.x (gone since ADR 0012); install still closes old copies of it.
+/// Window class of the sign-in window of App Hub 1.2.1 and earlier (gone since ADR 0012); install still closes old copies of it.
 pub const CLASS_AUTO: &str = "AppHubAuto";
 
 /// `C:\Program Files\AppHub`.

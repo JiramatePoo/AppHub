@@ -10,7 +10,7 @@ Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
 - `lib.rs`: `VERSION` = `APPHUB_VERSION` at build time (release workflow, from the tag) or Cargo.toml.
 - `mode.rs`: `--selftest` parses only in debug builds (`app/src/selftest.rs`, needs UAC; release refuses it).
 - `install.rs`: `--install`/`--uninstall` (elevated). Order: refuse while auto-run runs, stop running copies (not the
-  waiting parent), copy exe (rename-aside if locked), data folders, tasks, all-users shortcut "App Hub.lnk" (old "AppHub.lnk" removed), uninstall entry, HKLM key.
+  waiting parent), copy exe (rename-aside if locked), data folders, all-users shortcut "App Hub.lnk" (old "AppHub.lnk" removed), uninstall entry, HKLM key, tasks last (ADR 0012).
 - `admin.rs`: `request(Action)` starts the task `AppHub Admin` with a token (UAC fallback under Administrator
   Protection or when the task fails); `Pending` (poll `run\result-<id>`, start/running timeouts), `Ticker` (1 s wakes
   while a window waits), `Outcome` (result file format).
@@ -21,7 +21,7 @@ Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
   a file that exists but can't be read sets `read_failed` and is never saved over; unknown keys kept verbatim; bad lines reported, never fatal; atomic save. User mode only.
 - `json.rs`: small JSON reader/writer (self-update manifest and GitHub answers): strict, depth 32, 4 MB, keys kept in order, BOM allowed.
 - `layout.rs`: fixed names (tasks, classes, keys) and folders (`run_dir()` = `%ProgramData%\AppHub\run`).
-- `install.rs`: `maintenance_running()` = admin mutex "Run" only (1.0.x sign-in windows held "Auto" while merely open);
+- `install.rs`: `maintenance_running()` = admin mutex "Run" only (sign-in windows of 1.2.1 and earlier held "Auto" while merely open);
   `self_update_running()` ("SelfUpdate"); install and uninstall refuse while either is held. `ensure_data_dirs` also
   makes `history` trusted; elevated modes exit 66 when the admin folders can't be trusted.
 - `log.rs`: line log (admin answers, settings problems, failed saves and elevated registry writes are logged); user `%LOCALAPPDATA%\AppHub\logs\apphub.log`, elevated `%ProgramData%\AppHub\logs\admin.log`.

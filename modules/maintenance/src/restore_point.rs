@@ -11,8 +11,12 @@ pub struct RestorePoint {
     pub keep: u32,
 }
 
-/// Every restore point: (sequence number, creation time in Unix seconds). `None` when WMI can't be read.
-fn points() -> Option<Vec<(i64, i64)>> {
+/// One restore point: (creation time in Unix seconds, sequence number). Ordered oldest first by time, then number:
+/// sequence numbers are not documented to only grow, creation times are what "newest" means to the user.
+type Point = (i64, i64);
+
+/// Every restore point. `None` when WMI can't be read.
+fn points() -> Option<Vec<Point>> {
     let w = Wmi::connect(r"root\default").ok()?;
     Some(
         w.query("SELECT SequenceNumber, CreationTime FROM SystemRestore")
@@ -20,79 +24,135 @@ fn points() -> Option<Vec<(i64, i64)>> {
             .iter()
             .filter_map(|o| {
                 Some((
-                    o.num("SequenceNumber")?,
                     crate::util::cim_to_unix(&o.text("CreationTime")?)?,
+                    o.num("SequenceNumber")?,
                 ))
             })
             .collect(),
     )
 }
 
-/// Sequence numbers to delete so that the newest `keep` stay (oldest first). `keep` 0 = none.
-pub fn to_remove(seqs: &[i64], keep: u32) -> Vec<i64> {
+/// Sequence numbers to delete (oldest first) so that the newest `keep` stay; `keep` 0 = none. `protect` (the point
+/// this run just made) is never deleted, whatever the clock says.
+pub fn to_remove(points: &[Point], keep: u32, protect: Option<i64>) -> Vec<i64> {
     if keep == 0 {
         return Vec::new();
     }
-    let mut s: Vec<i64> = seqs.to_vec();
-    s.sort_unstable();
-    s.dedup();
-    let extra = s.len().saturating_sub(keep as usize);
-    s.truncate(extra);
-    s
+    let mut p: Vec<Point> = points.to_vec();
+    p.sort_unstable();
+    p.dedup_by_key(|x| x.1);
+    let extra = p.len().saturating_sub(keep as usize);
+    p.truncate(extra);
+    p.into_iter()
+        .map(|(_, seq)| seq)
+        .filter(|s| Some(*s) != protect)
+        .collect()
+}
+
+/// `SRRemoveRestorePoint` answers ERROR_INVALID_DATA for a point that no longer exists (Windows dropped it meanwhile).
+const GONE: u32 = 13;
+
+/// What a prune did, for the step text.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Pruned {
+    /// Points to delete were found (dry run: would be deleted).
+    planned: usize,
+    removed: u64,
+    failed: u64,
+    first_error: Option<String>,
+    stopped: bool,
+    list_failed: bool,
 }
 
 impl RestorePoint {
-    /// Deletes the oldest points beyond `keep`. Returns a sentence for the step text, `None` when nothing was to do.
-    fn prune(&self, dry: bool) -> Option<(String, bool)> {
+    /// Deletes the oldest points beyond `keep`. `extra_new`: a point that is about to be made counts too (dry run).
+    fn prune(&self, ctx: &StepCtx, dry: bool, protect: Option<i64>, extra_new: bool) -> Pruned {
+        let mut out = Pruned::default();
         if self.keep == 0 {
-            return None;
+            return out;
         }
         let Some(all) = points() else {
-            return Some(("Couldn't list the restore points, so none were deleted.".into(), false));
+            out.list_failed = true;
+            return out;
         };
-        let seqs: Vec<i64> = all.iter().map(|(s, _)| *s).collect();
-        let old = to_remove(&seqs, self.keep);
-        if old.is_empty() {
-            return None;
+        let keep = if extra_new {
+            self.keep.saturating_sub(1).max(1)
+        } else {
+            self.keep
+        };
+        let old = to_remove(&all, keep, protect);
+        out.planned = old.len();
+        if dry || old.is_empty() {
+            return out;
         }
-        let n = apphub_core::names::count(old.len() as u64, "older restore point");
-        if dry {
-            return Some((format!("Would delete {n} (keeps {}).", self.keep), true));
-        }
-        let mut failed = Vec::new();
-        let mut removed = 0u64;
-        for seq in &old {
+        for (i, seq) in old.iter().enumerate() {
+            if ctx.cancelled() {
+                out.stopped = true;
+                break;
+            }
+            ctx.progress(
+                Some((i * 100 / old.len()) as u8),
+                format!("Deleting older restore points ({} of {})…", i + 1, old.len()),
+            );
             match u32::try_from(*seq)
                 .map_err(|_| apphub_win::WinError(87))
                 .and_then(system::remove_restore_point)
             {
-                Ok(()) => removed += 1,
-                Err(e) => failed.push(format!("{seq} ({e})")),
+                Ok(()) => out.removed += 1,
+                Err(apphub_win::WinError(GONE)) => {}
+                Err(e) => {
+                    out.failed += 1;
+                    out.first_error.get_or_insert_with(|| e.to_string());
+                    apphub_core::log::warn(&format!("restore_point: couldn't delete {seq} ({e})"));
+                }
             }
         }
         apphub_core::log::info(&format!(
-            "restore_point: kept {}, deleted {removed} of {:?}",
-            self.keep, old
+            "restore_point: keep {}, deleted {} of {:?}",
+            self.keep, out.removed, old
         ));
-        let done = apphub_core::names::count(removed, "older restore point");
-        if failed.is_empty() {
-            Some((format!("Deleted {done} (keeps {}).", self.keep), true))
-        } else {
-            Some((format!("Deleted {done}; couldn't delete {}.", failed.join(", ")), false))
-        }
+        out
     }
-}
 
-/// Adds the prune sentence to a successful result (a failed delete turns it into a warning).
-fn with_prune(mut r: StepResult, prune: Option<(String, bool)>, deleted_change: bool) -> StepResult {
-    let Some((text, ok)) = prune else { return r };
-    r.summary = format!("{} {text}", r.summary);
-    if !ok {
-        r.status = apphub_engine::Status::Warn;
-    } else if deleted_change && text.starts_with("Deleted") {
-        r = r.with_change(text.trim_end_matches('.').to_string());
+    /// Adds what the prune did to the step result.
+    fn with_prune(&self, mut r: StepResult, p: Pruned, dry: bool) -> StepResult {
+        let count = |n: u64| apphub_core::names::count(n, "older restore point");
+        let keeping = format!("keeping the newest {}", self.keep);
+        let text = if p.list_failed {
+            Some("Couldn't list the restore points, so none were deleted.".to_string())
+        } else if p.planned == 0 {
+            None
+        } else if dry {
+            Some(format!("Would delete {} ({keeping}).", count(p.planned as u64)))
+        } else if p.failed > 0 {
+            let err = p.first_error.clone().unwrap_or_default();
+            Some(if p.removed == 0 {
+                format!("Couldn't delete {} ({err}).", count(p.failed))
+            } else {
+                format!(
+                    "Deleted {}; couldn't delete {} more ({err}).",
+                    count(p.removed),
+                    p.failed
+                )
+            })
+        } else if p.stopped {
+            Some(format!("Stopped after deleting {}.", count(p.removed)))
+        } else if p.removed > 0 {
+            Some(format!("Deleted {} ({keeping}).", count(p.removed)))
+        } else {
+            None
+        };
+        if let Some(t) = text {
+            r.summary = format!("{} {t}", r.summary);
+        }
+        if p.list_failed || p.failed > 0 {
+            r.status = apphub_engine::Status::Warn;
+        }
+        if !dry && p.removed > 0 {
+            r = r.with_change(format!("Deleted {}", count(p.removed)));
+        }
+        r
     }
-    r
 }
 
 impl Step for RestorePoint {
@@ -125,9 +185,11 @@ impl Step for RestorePoint {
             ));
         }
         let dry = ctx.dry_run();
-        let before = points().and_then(|p| p.into_iter().max_by_key(|(seq, _)| *seq));
+        let listed = points();
+        // Newest by creation time (what Windows' 24 h rule and the user mean by "recent").
+        let before = listed.as_ref().and_then(|p| p.iter().copied().max());
         let now = apphub_core::time::now_unix();
-        if let Some((_, when)) = before
+        if let Some((when, _)) = before
             && now - when < 24 * 3600
             && when <= now
         {
@@ -135,7 +197,8 @@ impl Step for RestorePoint {
                 "A recent restore point exists ({}).",
                 apphub_core::time::iso_utc(when)
             ));
-            return with_prune(r, self.prune(dry), !dry);
+            // A point from the last day exists, so the newest `keep` still include a fresh one.
+            return self.with_prune(r, self.prune(ctx, dry, None, false), dry);
         }
         let state = match protection {
             Some(true) => "on",
@@ -143,14 +206,18 @@ impl Step for RestorePoint {
         };
         if dry {
             let r = StepResult::ok(format!("Would create a restore point (System Protection: {state})."));
-            return with_prune(r, self.prune(true), false);
+            return self.with_prune(r, self.prune(ctx, true, None, true), true);
         }
         ctx.progress(None, "Creating a restore point…");
         match system::create_restore_point("App Hub (before updates)") {
-            Ok(seq) if before.is_none_or(|(old, _)| seq != old) => {
+            // Created when the number differs from the newest before; with no list before, Windows' answer can't be
+            // told apart from a skip, so nothing is deleted then.
+            Ok(seq) if before.is_none_or(|(_, old)| seq != old) => {
                 let r = StepResult::ok("Restore point created.").with_change("Restore point created");
-                ctx.progress(None, "Deleting older restore points…");
-                with_prune(r, self.prune(false), true)
+                if listed.is_none() {
+                    return r;
+                }
+                self.with_prune(r, self.prune(ctx, false, Some(seq), false), false)
             }
             // Not created / failed: nothing is deleted, so the safety net never shrinks without a new point.
             Ok(_) => StepResult::warn("Windows didn't create a restore point (it limits how often they're made)."),
@@ -165,11 +232,141 @@ mod tests {
 
     #[test]
     fn keeps_the_newest() {
-        assert_eq!(to_remove(&[5, 1, 3, 4, 2], 3), vec![1, 2]);
-        assert_eq!(to_remove(&[1, 2, 3], 3), Vec::<i64>::new(), "exact limit");
-        assert_eq!(to_remove(&[1, 2], 15), Vec::<i64>::new());
-        assert_eq!(to_remove(&[], 15), Vec::<i64>::new());
-        assert_eq!(to_remove(&[1, 2, 3], 0), Vec::<i64>::new(), "0 = no limit");
-        assert_eq!(to_remove(&[2, 2, 1, 3], 2), vec![1], "duplicates counted once");
+        // (time, seq)
+        let p = [(50, 5), (10, 1), (30, 3), (40, 4), (20, 2)];
+        assert_eq!(to_remove(&p, 3, None), vec![1, 2]);
+        assert_eq!(to_remove(&p[..3], 3, None), Vec::<i64>::new(), "exact limit");
+        assert_eq!(to_remove(&p, 15, None), Vec::<i64>::new());
+        assert_eq!(to_remove(&[], 15, None), Vec::<i64>::new());
+        assert_eq!(to_remove(&p, 0, None), Vec::<i64>::new(), "0 = no limit");
+        assert_eq!(
+            to_remove(&[(1, 2), (1, 2), (0, 1), (3, 3)], 2, None),
+            vec![1],
+            "duplicates counted once"
+        );
+    }
+
+    #[test]
+    fn order_is_by_creation_time_and_the_new_point_is_protected() {
+        // Sequence numbers restarted: the newest point (time 90) has the lowest number.
+        let p = [(10, 50), (20, 51), (90, 1)];
+        assert_eq!(to_remove(&p, 2, None), vec![50]);
+        // A wrong clock made the point just created look oldest: it is still kept.
+        assert_eq!(to_remove(&[(1, 9), (50, 7), (60, 8)], 2, Some(9)), Vec::<i64>::new());
+    }
+
+    #[test]
+    fn prune_texts() {
+        let rp = RestorePoint { keep: 15 };
+        let base = || StepResult::ok("Restore point created.");
+        let t = |p: Pruned, dry: bool| rp.with_prune(base(), p, dry);
+
+        let r = t(
+            Pruned {
+                planned: 3,
+                removed: 3,
+                ..Default::default()
+            },
+            false,
+        );
+        assert_eq!(
+            r.summary,
+            "Restore point created. Deleted 3 older restore points (keeping the newest 15)."
+        );
+        assert_eq!(r.status, apphub_engine::Status::Ok);
+        assert_eq!(r.changes, vec!["Deleted 3 older restore points".to_string()]);
+
+        let r = t(
+            Pruned {
+                planned: 1,
+                ..Default::default()
+            },
+            true,
+        );
+        assert_eq!(
+            r.summary,
+            "Restore point created. Would delete 1 older restore point (keeping the newest 15)."
+        );
+        assert!(r.changes.is_empty());
+
+        let e = || Some("Windows error 5 (0x00000005)".to_string());
+        let r = t(
+            Pruned {
+                planned: 4,
+                removed: 3,
+                failed: 1,
+                first_error: e(),
+                ..Default::default()
+            },
+            false,
+        );
+        assert_eq!(
+            r.summary,
+            "Restore point created. Deleted 3 older restore points; couldn't delete 1 more (Windows error 5 (0x00000005))."
+        );
+        assert_eq!(r.status, apphub_engine::Status::Warn);
+        assert_eq!(r.changes.len(), 1, "what was deleted is still listed");
+
+        let r = t(
+            Pruned {
+                planned: 2,
+                failed: 2,
+                first_error: e(),
+                ..Default::default()
+            },
+            false,
+        );
+        assert_eq!(
+            r.summary,
+            "Restore point created. Couldn't delete 2 older restore points (Windows error 5 (0x00000005))."
+        );
+        assert!(r.changes.is_empty());
+
+        let r = t(
+            Pruned {
+                planned: 2,
+                removed: 0,
+                ..Default::default()
+            },
+            false,
+        );
+        assert_eq!(
+            r.status,
+            apphub_engine::Status::Ok,
+            "points Windows dropped meanwhile are not failures"
+        );
+        assert_eq!(
+            r.summary, "Restore point created.",
+            "both were already gone (code 13): nothing to report"
+        );
+
+        let r = t(
+            Pruned {
+                planned: 5,
+                removed: 1,
+                stopped: true,
+                ..Default::default()
+            },
+            false,
+        );
+        assert_eq!(
+            r.summary,
+            "Restore point created. Stopped after deleting 1 older restore point."
+        );
+
+        let r = t(
+            Pruned {
+                list_failed: true,
+                ..Default::default()
+            },
+            false,
+        );
+        assert_eq!(r.status, apphub_engine::Status::Warn);
+        assert!(
+            r.summary
+                .ends_with("Couldn't list the restore points, so none were deleted.")
+        );
+
+        assert_eq!(t(Pruned::default(), false).summary, "Restore point created.");
     }
 }

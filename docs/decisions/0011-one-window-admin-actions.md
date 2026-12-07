@@ -35,6 +35,10 @@ as the user can start App Hub's admin actions, and chose "no confirm at all".
   hide Windows updates, turn driver updates off or set a version hold, exclude apps from the maintenance updates, turn
   maintenance steps or the auto-run off, turn all-users startup entries and logon tasks on or off, and start repeated
   maintenance runs. It cannot run its own code, pass paths or commands, or install an unsigned or older App Hub.
+- **Amendment 2026-12-08 (owner):** "Restore points to keep" (no limit, 10, 15, 20, 30; default 15) widens this: such a
+  program can lower it to 10 and start a run, deleting all System Restore points but the newest 10 (with Windows'
+  one point per 24 h, about the last 10 days stay). The lowest choice is 10 for that reason (5 was offered first); the
+  elevated side also clamps a stored value to at least 10.
 - The admin window, its single-instance forwarding (WM_COPYDATA) and `CLASS_ADMIN` windows are gone (install still
   closes an old one).
 - Elevated code still never reads user-writable state, except the theme DWORD (ADR 0003 amendment).

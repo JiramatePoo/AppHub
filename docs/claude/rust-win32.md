@@ -92,7 +92,7 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
   `params` fills `$(Arg0)` in the action arguments.
 - Administrator Protection (`TypeOfAdminApprovalMode=2`): elevated code runs as another account (own HKCU/profile/TEMP); task-based no-prompt
   elevation is removed. Detect and fall back to `ShellExecuteExW` "runas".
-- Named mutex squatting: a normal program can pre-create a fixed mutex name and block an elevated mode. Admin/auto modes use a private namespace
+- Named mutex squatting: a normal program can pre-create a fixed mutex name and block an elevated mode. Admin modes use a private namespace
   bounded by the Administrators SID (`CreateBoundaryDescriptorW` + `AddSIDToBoundaryDescriptor` + `CreatePrivateNamespaceW`).
 - UIPI is a feature, not a security boundary: every admin change needs an explicit confirm step.
 - Task XML `<Priority>` defaults to 7 (below normal): AppHub sets 5 (admin) / 6 (auto-run, normal rights since ADR 0012) so windows stay responsive.

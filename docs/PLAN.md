@@ -132,7 +132,7 @@ References like (C5.2) point to Part C.
   (verify, swap, `--post-update` ok). Bad signature, wrong hash, older version, tag mismatch and failed start check (old exe
   restored) are unit-tested. Test releases and tags deleted. ed25519-compact + CNG SHA-256 instead of dalek (-67 KB, ADR 0008).
 - [x] **Added 2026-12-07 (owner):** display name "App Hub" (internal ids unchanged); Maintenance settings in the admin window:
-  per-step schedule (default daily, can be off), volume (default 10 %), Temp age, drive warning limits, reset to defaults.
+  per-step schedule (default daily; every 8 hours since 2026-12-08, can be off), volume (default 10 %), Temp age, drive warning limits, reset to defaults.
 - [x] **Step 13. Cutover.** Tag `v1.0.0`, release, **deploy point 5** (UAC), switch Start menu shortcuts (A2.8), old scripts per D8,
   move `LastCrashCheck` from the old HKLM value; uninstall the D7 test apps; final footprint check on this PC (hard limits, C9).
   *Done 2026-12-07:* v1.0.0 released and installed through the self-update from 0.0.2-test (no UAC needed, so deploy point 5
@@ -162,7 +162,7 @@ References like (C5.2) point to Part C.
 
 - [x] **Added 2026-12-07 (owner): one window + centered windows** (ADR 0011). No admin window: admin actions go
   through the no-prompt task as action tokens and answer through `%ProgramData%\AppHub\run`; maintenance runs headless
-  (`runner.rs`) and publish `run\state` (the sign-in window too); update from folder removed. Windows open centered on
+  (`runner.rs`) and publish `run\state` (the sign-in window too, until ADR 0012); update from folder removed. Windows open centered on
   the monitor under the mouse; per-monitor DPI v2 manifest embedded (the exe had none: it was DPI-unaware).
   Exe 1,041,408 B (7 KB under the gate: the next feature must make room). First paint 43 ms, private 4.1 MB.
   Deployed as v1.1.0 (released and self-updated 2026-12-07). **Pending:** check every action on the installed copy
@@ -450,7 +450,7 @@ Auto-run (`--auto`, from the scheduled task): runs the due steps (nothing due: t
 (offline: run the offline steps, mark the rest "skipped: offline"). Since ADR 0012 (2026-12-08) the task has normal rights and opens the main
 window on the Maintenance page without stealing focus; the page asks the admin helper (`run-auto`) for the due steps and shows the
 "What changed" summary. Never restarts the PC.
-Task: At log on of this user, no delay (1.0.2), run with highest privileges, only when you are signed in (window in your session),
+Task: At log on of this user, no delay (1.0.2), normal rights since ADR 0012 (was: highest privileges), only when you are signed in (window in your session),
 no execution time limit (a limit would kill it mid-install), ignore a new instance if one runs. "At startup" triggers are not used:
 they run before sign-in (no window) and do not fire after Shut down + power on with Fast Startup.
 Registered through the Task Scheduler COM API by `--install`; the Settings page can turn it on/off (admin).

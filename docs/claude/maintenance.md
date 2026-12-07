@@ -19,7 +19,7 @@ the user window, so `tools/ui-shots.ps1` captures them; since ADR 0012 the sign-
 - `SRSetRestorePointW` returns TRUE with the PREVIOUS sequence number when Windows skips creation (point within 24 h,
   `SystemRestorePointCreationFrequency`). Detect by comparing with the newest `SystemRestore` WMI object before.
 - Windows has no restore-point count limit, only System Protection disk space (oldest dropped when full; Windows 11
-  also drops points after 60 days). App Hub keeps the newest N itself with `SRRemoveRestorePoint(seq)` (SrClient.dll;
+  24H2 and later also drop points after 60 days, since the June 2025 update KB5060842). App Hub keeps the newest N itself with `SRRemoveRestorePoint(seq)` (SrClient.dll;
   Microsoft advises LoadLibrary + GetProcAddress, not a load-time import). `MaxShadowCopies` (VSS) was rejected: it
   caps every volume snapshot, not only restore points (2026-12-08). CI runners (Windows Server 2025) have no
   SrClient.dll (System Restore is client-only): the load fails with 126; tests must allow that (CI failed 2026-12-08). Sources: learn.microsoft.com
@@ -53,5 +53,16 @@ Last verified: 2026-12-07
   `runner::run` and publishes `%ProgramData%\AppHub\run\state` (progress throttled to 500 ms, heartbeat 5 s). The user
   window shows a run as interrupted after 30 s without a heartbeat (its own monotonic clock).
 - Stop: the `stop` action writes `run\stop`; the runner checks it every 500 ms, also during the 3-minute network wait.
-- Install, uninstall and self-update refuse while the "Run" admin mutex is held (1.0.x also held "Auto") (`stop_running` would kill
+- Install, uninstall and self-update refuse while the "Run" admin mutex is held (1.2.1 and earlier also held "Auto") (`stop_running` would kill
   a windowless run in the middle of DISM or winget).
+
+## Schedule and restore points (review 2026-12-08)
+- Intervals are checked only at sign-in (and Run now): "every 8 hours" = the first sign-in at least 6 h after the last
+  run (quarter tolerance). A last run more than max(interval, 24 h) in the future = wrong clock, due once.
+- Downgrade is not supported for schedules: a step changed after 1.2.1 is in `ScheduleHours` and its days value is deleted,
+  so 1.2.1 and earlier would show the default for it.
+- `SRRemoveRestorePoint`: 0 = deleted, 13 (ERROR_INVALID_DATA) = no such point (Windows dropped it meanwhile: not a
+  failure), 5 without admin. Points are ordered by creation time, then number; the point the run just made is never
+  deleted; with no restore point list before creating, nothing is deleted. The loop stops between deletes on Stop.
+- A run cut off by sign-out or power loss leaves `run\state` at `running` forever (only the runner
+  rewrites it): never use the state file to decide whether to start a run; the "Run" mutex decides.

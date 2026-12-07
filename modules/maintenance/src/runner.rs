@@ -1,5 +1,5 @@
-//! A maintenance run, elevated, without a window (ADR 0011): used by the admin helper (`--admin run-due`, ...) and by
-//! the sign-in auto-run window. It checks the network (auto-run: waits up to 3 minutes), turns download steps into
+//! A maintenance run, elevated, without a window (ADR 0011): used by the admin helper (`--admin run-due`, ...; the
+//! sign-in run is `run-auto`, ADR 0012). It checks the network (auto-run: waits up to 3 minutes), turns download steps into
 //! "skipped: offline/metered", runs the engine and keeps the same side effects as always: admin log lines, HKLM
 //! `LastRun\<id>` for ok/warn steps outside a dry run, run history, restart reasons. Every change of the state goes to
 //! `publish` (the caller writes `run\state` and wakes windows); a stop request arrives as `run\stop` or via `cancel`.

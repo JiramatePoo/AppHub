@@ -58,7 +58,10 @@ pub fn until_text(at: i64, now: i64) -> String {
 
 /// Rows of a run plus, when it ended, "What changed". `stop` = id of an enabled Stop button while running.
 pub fn run_nodes(st: &RunState, stop: Option<bool>, v: &mut Vec<Node>) {
+    // The sign-in run waits up to 3 minutes for the network before any step starts.
+    let waiting = st.running && st.rows.iter().all(|r| r.state == RowState::Waiting);
     match st.net.as_deref() {
+        Some("offline") if waiting => v.push(Node::Muted("Waiting for a network connection…".into())),
         Some("offline") => v.push(Node::Banner(
             BannerKind::Info,
             "You're offline, so steps that download are skipped.".into(),
@@ -90,7 +93,7 @@ pub fn run_nodes(st: &RunState, stop: Option<bool>, v: &mut Vec<Node>) {
     }
     v.push(Node::Header {
         text: if st.running {
-            format!("Running ({} run)", st.kind.word())
+            format!("Running ({})", st.kind.noun())
         } else {
             "Steps of that run".into()
         },
@@ -174,6 +177,8 @@ fn summary_nodes(st: &RunState, v: &mut Vec<Node>) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Asked {
     Run,
+    /// The sign-in run (`signin`): "already in progress" is information, not an error.
+    SignIn,
     Stop,
     Auto,
     Setting,
@@ -188,6 +193,9 @@ pub struct Page {
     message: Option<(BannerKind, String)>,
     /// Auto-run task state, read when the page is loaded and after a change (never while painting).
     auto_on: Option<bool>,
+    /// The sign-in task still runs with highest privileges (registered by App Hub 1.2.1 or earlier): the new exe
+    /// refuses that `--auto`, so Settings offers Install or repair (ADR 0012).
+    auto_old: bool,
     /// `load` ran at least once (before it, `auto_on` = None means unknown, not missing).
     loaded: bool,
     pending: Option<(Pending, Asked)>,
@@ -210,6 +218,7 @@ impl Page {
             alive: false,
             message: None,
             auto_on: None,
+            auto_old: false,
             loaded: false,
             pending: None,
             ticker: None,
@@ -225,17 +234,20 @@ impl Page {
     pub fn load(&mut self) {
         self.cfg = load_config();
         self.auto_on = tasks::on_mta(|| tasks::enabled(TASK_AUTO));
+        self.auto_old = tasks::on_mta(|| tasks::runs_highest(TASK_AUTO)) == Some(true);
+        if self.auto_old {
+            log::warn(
+                "maintenance: the sign-in task is from an older App Hub (runs elevated); Install or repair fixes it",
+            );
+        }
         self.loaded = true;
         self.refresh();
     }
 
     /// Sign-in (`--auto`, after `load`): asks the admin helper for the due steps; nothing due = says when the next run
-    /// is. A run already going is only followed.
+    /// is. No check of the state file here: a run cut off by the last sign-out leaves it at `running`, and the
+    /// helper's "Run" mutex is the real one-run-at-a-time check.
     pub fn signin(&mut self) {
-        if self.alive {
-            log::info("auto: a maintenance run is already going");
-            return;
-        }
         if crate::runner::due_ids(&self.cfg).is_empty() {
             log::info("auto: nothing is due");
             let text = match crate::runner::next_due(&self.cfg) {
@@ -247,7 +259,7 @@ impl Page {
             };
             self.message = Some((BannerKind::Info, text));
         } else {
-            self.ask(Action::RunAuto, "Starting the due steps", Asked::Run);
+            self.ask(Action::RunAuto, "Starting the due steps", Asked::SignIn);
         }
     }
 
@@ -279,7 +291,10 @@ impl Page {
                     // A settings change shows its new value in place: a banner (or a "Saving" line) above the
                     // options moved the whole page on every −/+ (owner 2026-12-07). Errors still show.
                     self.message = match r {
-                        Ok(t) if asked == Asked::Run => Some((BannerKind::Info, t)),
+                        Ok(t) if matches!(asked, Asked::Run | Asked::SignIn) => Some((BannerKind::Info, t)),
+                        Err(e) if asked == Asked::SignIn && e.contains("already in progress") => {
+                            Some((BannerKind::Info, "Maintenance is already running.".into()))
+                        }
                         Ok(_) if matches!(asked, Asked::Auto | Asked::Setting) => None,
                         Ok(t) => Some((BannerKind::Ok, format!("{t}."))),
                         Err(e) => Some((BannerKind::Error, e)),
@@ -371,7 +386,7 @@ impl Page {
 
     /// The sign-in auto-run task could not be found (Settings then offers Install or repair).
     pub fn auto_task_missing(&self) -> bool {
-        self.loaded && self.auto_on.is_none()
+        self.loaded && (self.auto_on.is_none() || self.auto_old)
     }
 
     /// Settings > Maintenance: every maintenance option, grouped (owner 2026-12-07: everything configurable lives in
@@ -396,7 +411,12 @@ impl Page {
             dim: false,
         });
         v.push(Node::Text(match self.auto_on {
-            Some(true) => "On. When you sign in, a window opens, runs the due steps and shows what changed.".into(),
+            Some(_) if self.auto_old => {
+                "The auto-run task is from an older App Hub, so nothing runs at sign-in. Select Install or repair in \
+                 Settings > General."
+                    .into()
+            }
+            Some(true) => "On. When you sign in, App Hub opens on the Maintenance page and runs the due steps.".into(),
             Some(false) => "Off.".into(),
             None => "The auto-run task is missing. Select Install or repair in Settings > General.".into(),
         }));
@@ -541,7 +561,7 @@ impl Page {
             ACT_DEFAULTS => {
                 if ctx.confirm(
                     "Reset settings?",
-                    "Set every step back to every 8 hours and every number back to its default (volume 10%)?",
+                    "Set every step back to every 8 hours and every number back to its default (volume 10%, keep 15 restore points)?",
                 ) {
                     self.ask(Action::Defaults, "Resetting the settings", Asked::Setting);
                 }

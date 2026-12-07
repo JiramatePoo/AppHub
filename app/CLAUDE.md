@@ -11,7 +11,7 @@ Entry point and mode dispatch (ADR 0003, 0011). Safe Rust only (`#![forbid(unsaf
 - `main_ui.rs`: the user window: pages Claude Code, Maintenance, Updates, Apps, Settings (`NAV` + `PAGE_*`; Home,
   Startup apps and Disk space were removed 2026-12-07). Settings = every option, tabs General (version, install folder;
   Install or repair only when not installed or the sign-in task is missing; App Hub updates) / Claude Code (folders) / Maintenance (`maint.settings_view()`) / Updates
-  (`updates.settings_nodes()`); actions routed by tab. `signin`: opens on Maintenance and calls `maint.signin()`. Sort choices: restored in `new`, saved by `sync_sorts` after every action.
+  (`updates.settings_nodes()`); actions routed by tab. `signin`: opens on Maintenance, calls `maint.signin()` at the first wake (after the window shows), flashes once when that run ends. Sort choices: restored in `new`, saved by `sync_sorts` after every action.
 - `admin_action.rs`: `--admin <token>` (elevated, no window): one action, answer in `run\result-<id>`, maintenance
   runs publish `run\state`, `wake_all(CLASS_MAIN)` after each write. Old answers and temp files are cleaned at start
   (a `running` answer is kept a day); self-update holds both "SelfUpdate" and "Run".

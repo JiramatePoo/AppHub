@@ -130,6 +130,8 @@ pub fn read_result(id: u64) -> Option<Outcome> {
 pub fn start_timeout_secs(action: &Action) -> u64 {
     match action {
         Action::Hide(_) | Action::Unhide(_) | Action::SelfUpdate(_) => 300,
+        // Right at sign-in Task Scheduler and Defender are busy.
+        Action::RunAuto => 180,
         // Task Scheduler can take a while at sign-in or on a busy PC.
         _ => 60,
     }

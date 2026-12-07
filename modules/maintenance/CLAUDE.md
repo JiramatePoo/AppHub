@@ -5,7 +5,7 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 
 ## Steps (id: locks / after)
 - `restore_point.rs` (`restore_point`): installs run after it. Skips when a point exists from the last 24 h. Then keeps the
-  newest `max_restore_points` (default 15, 0 = no limit; Windows has no count limit) via `system::remove_restore_point`;
+  newest `max_restore_points` (choices no limit/10/15/20/30, default 15, never below 10: ADR 0011 amendment) by creation time via `system::remove_restore_point`;
   nothing is deleted when no new point was made (failed / Windows skipped it), except after the 24 h skip.
 - `drive_health.rs`, `crashes.rs` (HKLM `SOFTWARE\AppHub\LastCrashCheckUtc`, migrates the old value), `volume.rs` (Audio).
 - `windows_update.rs` (CbsServicing + DeliveryOptCache / restore_point), never killed.
@@ -24,12 +24,13 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - `page.rs`: Maintenance page of the user window (ADR 0011): reads `run\state` and settings (owner 2026-12-07: one
   "Run now" button = every step that is on; rows show no due state, schedule or last run, only "Off"; no history list;
   history is still written for the summary and logs. Due-only and test runs remain for the sign-in run and tokens); buttons send action
-  tokens (`Pending`); `signin()` (sign-in, ADR 0012) asks for `run-auto` or says when the next run is. Options are not on the page:
+  tokens (`Pending`); `signin()` (sign-in, ADR 0012) asks for `run-auto` (never gated on the state file) or says when the next run is;
+  `auto_task_missing` is also true for an old elevated sign-in task (`tasks::runs_highest`). Options are not on the page:
   `settings_view()` is shown in Settings > Maintenance (auto-run, schedule, sound, cleanup, warnings, exclusions + Include).
 - `settings.rs`: settings lists and `load_config`; elevated `apply(id, value)` / `reset` / `set_auto` (ids and values
   checked against the fixed lists; the user window sends absolute values).
 - Main window opens on this page at every sign-in; nothing due = banner with `next_due`/`until_text` (no run started).
-- Settings: per-step interval in HKLM `SOFTWARE\AppHub\ScheduleHours\<id>` (hours, 0 = off; the 1.0.x `Schedule\<id>` in days
+- Settings: per-step interval in HKLM `SOFTWARE\AppHub\ScheduleHours\<id>` (hours, 0 = off; the `Schedule\<id>` in days of 1.2.1 and earlier
   is still read until the step is set again, then deleted; hour choices never equal a day value, so an old window's `set` is refused), numbers (`TargetVolume`,
   `TempAgeDays`, `MinFreePercent`, `MaxDriveTempC`, `MaxWearPercent`, `MaxRestorePoints`; token ids `target_volume`, ...) in
   `SOFTWARE\AppHub`; − / + step through fixed choices (disabled at the ends: no no-op request), values clamped on

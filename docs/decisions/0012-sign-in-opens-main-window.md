@@ -18,12 +18,17 @@ elevated (it reads the user's settings and starts Claude Code), so the task cann
   shows "What changed" like any run. Nothing due: the page says when the next run is; no run starts.
 - A run already going is only followed. If the main window is already open, `--auto` asks for the run itself and
   leaves that window alone (it follows through the state file).
-- `--auto` started elevated (a task registered by 1.0.x) is refused with exit 65; Install or repair and the self-update's
-  `--post-update` register the task again.
+- `--auto` started elevated (a task registered by App Hub 1.2.1 or earlier) is refused with exit 65; Install or repair
+  and the self-update's `--post-update` register the task again. Install registers the tasks last, so a start check
+  that fails earlier (old exe put back) leaves the old task with the old exe. The page reads the task's run level: a
+  task that still runs elevated counts as needing Install or repair (Settings says so and offers the button).
+- The sign-in request is sent at the window's first wake-up, after it is shown. It is sent even when the state file
+  says `running`: a run cut off by the last sign-out leaves that behind; the helper's "Run" mutex decides, and its
+  "already in progress" answer shows as information. The window flashes its taskbar button once when the run ends.
 
 ## Consequences
 - The separate sign-in window (`app/src/auto_ui.rs`, class `AppHubAuto`) is gone; install still closes an old one.
-- Closing the window no longer interrupts anything: the run lives in the admin helper. The window no longer flashes its
-  taskbar button when the run ends.
-- Administrator Protection on: the sign-in run goes through a UAC prompt, like every admin action (ADR 0007).
+- Closing the window no longer interrupts anything: the run lives in the admin helper.
+- Administrator Protection on: the sign-in run goes through a UAC prompt, like every admin action (ADR 0007); No at
+  the prompt shows "cancelled at the Windows prompt" on the page.
 - The sign-in path no longer has an elevated process with a window, which removes one elevated UI from ADR 0003's list.

@@ -9,7 +9,7 @@ Docs/PLAN.md C4.2. Pure Rust (no Win32), fully unit-tested.
 - `run.rs`: `Engine::validate` (unique ids, no `after` cycles), `Engine::start` / `start_with` (a `Cancel` made
   earlier, so a runner can be stopped before the engine starts) (coordinator thread; each step on its
   own thread once its `after` steps finished and its locks are free; list order breaks ties), `run_blocking`, `Event`.
-- `due.rs`: `is_due(last, interval_hours, now)` with tolerance (a quarter, at most 4 h) and clock-change rules; `next_due` (same rule, for "next run" text); `DEFAULT_INTERVAL_HOURS` = 8 (per-step intervals are Maintenance settings).
+- `due.rs`: `is_due(last, interval_hours, now)` with tolerance (a quarter, at most 4 h) and clock-change rules (wrong clock = last run > max(interval, 24 h) ahead; saturating math); `next_due` (same rule, for "next run" text); `DEFAULT_INTERVAL_HOURS` = 8 (per-step intervals are Maintenance settings).
 - `history.rs`: run records (`.run` text files, escaped TSV; `esc`/`unesc` public), save with keep-newest-N, load
   recent, summaries.
 

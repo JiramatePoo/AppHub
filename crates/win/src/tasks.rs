@@ -122,11 +122,38 @@ pub fn enabled(name: &str) -> Option<bool> {
     }
 }
 
+/// True when a task runs with highest privileges; `None` when it can't be read.
+pub fn runs_highest(name: &str) -> Option<bool> {
+    // SAFETY: valid folder and task; interfaces released on drop.
+    unsafe {
+        let t = root().ok()?.GetTask(&BSTR::from(name)).ok()?;
+        let p = t.Definition().ok()?.Principal().ok()?;
+        let mut level = TASK_RUNLEVEL_LUA;
+        p.RunLevel(&mut level).ok()?;
+        Some(level == TASK_RUNLEVEL_HIGHEST)
+    }
+}
+
 /// Enables or disables an existing task.
 pub fn set_enabled(name: &str, on: bool) -> Result<()> {
     // SAFETY: valid folder and task.
     unsafe {
         let t = root()?.GetTask(&BSTR::from(name)).map_err(err)?;
         t.SetEnabled(VARIANT_BOOL::from(on)).map_err(err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runs_highest_reads_the_run_level() {
+        let _com = Com::init_mta();
+        assert_eq!(runs_highest("AppHub no such task 7f3e"), None);
+        // On a PC with App Hub installed the admin task always runs elevated (CI has no tasks: None).
+        if let Some(h) = runs_highest("AppHub Admin") {
+            assert!(h);
+        }
     }
 }

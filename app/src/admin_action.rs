@@ -156,7 +156,7 @@ fn run_maintenance(id: u64, kind: Kind, all: bool) -> i32 {
         publish_state(st);
         if !answered {
             answered = true;
-            write_result(id, &Outcome::Ok(format!("{} run started", st.kind.word())));
+            write_result(id, &Outcome::Ok(st.kind.started_text().into()));
         }
     });
     if let Err(e) = r {

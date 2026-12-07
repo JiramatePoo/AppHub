@@ -19,7 +19,7 @@ pub fn esc(s: &str) -> String {
     o
 }
 
-/// `run_level`: "HighestAvailable" (admin helper) or "LeastPrivilege" (the sign-in window, normal rights).
+/// `run_level`: "HighestAvailable" (admin helper) or "LeastPrivilege" (sign-in task: the main window, normal rights).
 fn principal(user: &str, run_level: &str) -> String {
     format!(
         "<Principals><Principal id=\"Author\"><UserId>{}</UserId><LogonType>InteractiveToken</LogonType>\

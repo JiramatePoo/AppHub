@@ -148,7 +148,7 @@ fn run_user(measure: Option<PathBuf>, signin: bool) -> i32 {
 /// which asks the admin helper for the due steps. Nothing due: it opens anyway and says when the next run is.
 fn run_auto(elevated: bool) -> i32 {
     if elevated {
-        // A task registered by App Hub 1.0.x runs `--auto` elevated; the window never runs elevated (ADR 0003).
+        // A task registered by App Hub 1.2.1 and earlier runs `--auto` elevated; the window never runs elevated (ADR 0003).
         // Install or repair (or the next self-update's start check) registers the task again with normal rights.
         log::warn("refused --auto: process is elevated (old sign-in task; select Install or repair)");
         return 65;

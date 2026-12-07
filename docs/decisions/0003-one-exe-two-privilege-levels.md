@@ -13,7 +13,7 @@ One `AppHub.exe` with modes:
 |---|---|---|
 | `AppHub.exe` | Start menu | user |
 | `AppHub.exe --admin <page>` | on-demand task "AppHub Admin" (ADR 0007) | admin |
-| `AppHub.exe --auto` | task "AppHub Auto-run" at sign-in | admin |
+| `AppHub.exe --auto` | task "AppHub Auto-run" at sign-in | admin (user since ADR 0012) |
 | `AppHub.exe --install` / `--uninstall` | the user, through UAC | admin |
 
 - Admin pages run in their own elevated window; no IPC in v1.

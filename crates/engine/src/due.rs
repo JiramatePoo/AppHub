@@ -3,7 +3,8 @@
 //! "Every day" must also hold when today's sign-in is a few minutes earlier than yesterday's, so a step is due once
 //! `interval - tolerance` has passed (tolerance = a quarter of the interval, at most 4 hours). Clock changes: a last run
 //! slightly in the future (clock moved back) is not due, so a step never runs twice in a day; a last run more than one
-//! interval in the future means the clock was wrong before, and the step is due once.
+//! interval (at least a day) in the future means the clock was wrong before, and the step is due once. Garbage times
+//! (any i64 from the registry) never overflow.
 
 /// Default interval for every step: every 8 hours (owner's choice 2026-12-08, was daily; each step's interval is a
 /// setting).
@@ -17,9 +18,10 @@ pub fn is_due(last_utc: Option<i64>, interval_hours: u32, now_utc: i64) -> bool 
     let interval = interval_hours.max(1) as i64 * HOUR;
     let tolerance = (interval / 4).min(4 * HOUR);
     if last > now_utc {
-        return last - now_utc > interval;
+        // A day at least: a clock that was a few hours fast must not rerun every 8-hour step right away.
+        return last.saturating_sub(now_utc) > interval.max(24 * HOUR);
     }
-    now_utc - last >= interval - tolerance
+    now_utc.saturating_sub(last) >= interval - tolerance
 }
 
 /// When a step becomes due (the moment `is_due` turns true); `None` = due now (never run).
@@ -27,7 +29,7 @@ pub fn next_due(last_utc: Option<i64>, interval_hours: u32) -> Option<i64> {
     let last = last_utc?;
     let interval = interval_hours.max(1) as i64 * HOUR;
     let tolerance = (interval / 4).min(4 * HOUR);
-    Some(last + interval - tolerance)
+    Some(last.saturating_add(interval - tolerance))
 }
 
 #[cfg(test)]
@@ -94,6 +96,21 @@ mod tests {
     #[test]
     fn last_run_far_in_the_future_means_a_wrong_clock_before() {
         assert!(is_due(Some(T0 + 400 * DAY), 24, T0));
+        assert!(
+            !is_due(Some(T0 + 10 * HOUR), 8, T0),
+            "10 h fast clock: not a reason to rerun 8-hour steps"
+        );
+        assert!(is_due(Some(T0 + 25 * HOUR), 8, T0));
+    }
+
+    #[test]
+    fn garbage_times_do_not_overflow() {
+        assert!(
+            is_due(Some(i64::MAX), 8, T0),
+            "far future: wrong clock before, due once"
+        );
+        assert!(is_due(Some(i64::MIN), 8, T0));
+        assert_eq!(next_due(Some(i64::MAX), 8), Some(i64::MAX));
     }
 
     #[test]

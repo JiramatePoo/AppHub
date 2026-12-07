@@ -102,7 +102,7 @@ impl Engine {
         Ok(Handle { events: rx, cancel })
     }
 
-    /// Runs to the end on the calling thread's behalf and returns every event (tests, `--auto` summaries).
+    /// Runs to the end on the calling thread's behalf and returns every event (tests).
     pub fn run_blocking(steps: Vec<Arc<dyn Step>>, dry_run: bool) -> Result<Vec<Event>, PlanError> {
         let h = Self::start(steps, dry_run)?;
         let mut out = Vec::new();

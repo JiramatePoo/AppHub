@@ -1,4 +1,4 @@
-//! State of a maintenance run, shared by the elevated runner (writes it), the sign-in window and the user window
+//! State of a maintenance run, shared by the elevated runner (writes it) and the user window
 //! (reads it) through `%ProgramData%\AppHub\run\state` (ADR 0011). Pure: no system calls.
 //!
 //! File format (tab separated, values escaped like run history; unknown lines ignored, so newer versions stay
@@ -23,6 +23,24 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// What the window calls a run of this kind ("Running (sign-in run)").
+    pub fn noun(self) -> &'static str {
+        match self {
+            Kind::Manual => "manual run",
+            Kind::Auto => "sign-in run",
+            Kind::Dry => "test run",
+        }
+    }
+
+    /// The helper's answer once the run started.
+    pub fn started_text(self) -> &'static str {
+        match self {
+            Kind::Manual => "Run started",
+            Kind::Auto => "Sign-in run started",
+            Kind::Dry => "Test run started",
+        }
+    }
+
     pub fn word(self) -> &'static str {
         match self {
             Kind::Manual => "manual",

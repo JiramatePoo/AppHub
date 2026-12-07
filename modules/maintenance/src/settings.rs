@@ -11,7 +11,7 @@ use apphub_win::tasks;
 
 /// Intervals in hours (since 2026-12-08).
 const SCHEDULE_HOURS_KEY: &str = r"SOFTWARE\AppHub\ScheduleHours";
-/// Intervals in days, written by App Hub 1.0.x: still read when a step has no value in hours; cleared on the next change.
+/// Intervals in days, written by App Hub 1.2.1 and earlier: still read when a step has no value in hours; cleared on the next change.
 const SCHEDULE_DAYS_KEY: &str = r"SOFTWARE\AppHub\Schedule";
 /// Longest interval accepted from the registry (a year).
 const MAX_HOURS: u32 = 365 * 24;
@@ -70,7 +70,8 @@ pub const NUMBERS: [NumberSetting; 6] = [
         value: "MaxRestorePoints",
         label: "Restore points to keep",
         unit: "",
-        choices: &[0, 5, 10, 15, 20, 30],
+        // No choice below 10: any program running as the user can change it (ADR 0011 amendment 2026-12-08).
+        choices: &[0, 10, 15, 20, 30],
     },
 ];
 
@@ -103,7 +104,7 @@ pub(crate) fn number_set(c: &mut Config, i: usize, v: u32) {
         2 => c.min_free_percent = v.clamp(1, 90) as u8,
         3 => c.max_drive_temp_c = v.clamp(30, 100) as u8,
         4 => c.max_wear_percent = v.clamp(10, 100) as u8,
-        _ => c.max_restore_points = v.min(100),
+        _ => c.max_restore_points = if v == 0 { 0 } else { v.clamp(10, 100) },
     }
 }
 
@@ -122,6 +123,7 @@ pub fn interval_text(hours: u32) -> String {
         0 => "off".into(),
         24 => "daily".into(),
         168 => "weekly".into(),
+        336 => "every 2 weeks".into(),
         h if h % 24 == 0 => format!("every {} days", h / 24),
         1 => "every hour".into(),
         h => format!("every {h} hours"),
@@ -159,6 +161,10 @@ pub fn load_config() -> Config {
 pub fn apply(id: &str, value: u32) -> Result<String, String> {
     if let Some(s) = all_steps(&Config::default()).into_iter().find(|s| s.id() == id) {
         if !INTERVALS.contains(&value) {
+            if [1, 2, 3, 7, 14, 30].contains(&value) {
+                // A window from before 2026-12-08 sends days.
+                return Err("Restart App Hub to change the schedule".into());
+            }
             return Err(format!("{value} is not an allowed interval"));
         }
         reg::set_dword(Root::LocalMachine, SCHEDULE_HOURS_KEY, s.id(), value).map_err(|e| e.to_string())?;
@@ -237,6 +243,7 @@ mod tests {
         assert_eq!(interval_text(24), "daily");
         assert_eq!(interval_text(72), "every 3 days");
         assert_eq!(interval_text(168), "weekly");
+        assert_eq!(interval_text(336), "every 2 weeks");
     }
 
     #[test]
@@ -261,6 +268,13 @@ mod tests {
         assert_eq!(Config::default().max_restore_points, 15);
         number_set(&mut c, 5, 5000);
         assert_eq!(c.max_restore_points, 100);
+        number_set(&mut c, 5, 3);
+        assert_eq!(
+            c.max_restore_points, 10,
+            "never fewer than 10 (hand-written HKLM value)"
+        );
+        number_set(&mut c, 5, 0);
+        assert_eq!(c.max_restore_points, 0);
         assert_eq!(NUMBERS[5].show(0), "no limit");
         assert_eq!(NUMBERS[5].show(15), "15");
     }
