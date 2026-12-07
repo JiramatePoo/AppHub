@@ -540,7 +540,7 @@ impl Page {
             ACT_DEFAULTS => {
                 if ctx.confirm(
                     "Reset settings?",
-                    "Set every step back to daily and every number back to its default (volume 10%)?",
+                    "Set every step back to every 8 hours and every number back to its default (volume 10%)?",
                 ) {
                     self.ask(Action::Defaults, "Resetting the settings", Asked::Setting);
                 }
@@ -577,9 +577,9 @@ mod tests {
     #[test]
     fn setting_buttons_send_absolute_values() {
         let p = Page::new();
-        // Step 0 (restore point) is daily by default: "−" sends 0 (off), "+" sends 2.
+        // Step 0 (restore point) is every 8 hours by default: "−" sends 0 (off), "+" sends 24.
         assert_eq!(p.setting_target(ACT_SET).map(|t| t.1), Some(0));
-        assert_eq!(p.setting_target(ACT_SET + 1).map(|t| t.1), Some(2));
+        assert_eq!(p.setting_target(ACT_SET + 1).map(|t| t.1), Some(24));
         let n = all_steps(&Config::default()).len() as u32;
         // First number (volume 10): "+" sends 15.
         assert_eq!(

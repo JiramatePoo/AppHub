@@ -12,18 +12,18 @@ pub struct Config {
     pub excluded_apps: Vec<String>,
     /// Cleanup deletes Temp files older than this many days.
     pub temp_age_days: u32,
-    /// Per-step interval in days (0 = off); steps not listed run daily (owner's default, 2026-12-07).
+    /// Per-step interval in hours (0 = off); steps not listed run every 8 hours (owner's default, 2026-12-08).
     pub schedule: Vec<(String, u32)>,
 }
 
 impl Config {
-    /// Interval of a step in days; 0 = turned off.
+    /// Interval of a step in hours; 0 = turned off.
     pub fn interval(&self, id: &str) -> u32 {
         self.schedule
             .iter()
             .find(|(k, _)| k == id)
             .map(|(_, d)| *d)
-            .unwrap_or(apphub_engine::due::DEFAULT_INTERVAL_DAYS)
+            .unwrap_or(apphub_engine::due::DEFAULT_INTERVAL_HOURS)
     }
 }
 

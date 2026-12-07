@@ -12,7 +12,7 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
   per-user apps (`UserScope`) listed as "installed for you only", not failed (ADR 0009).
 - `defender.rs` (Defender / windows_update): MpCmdRun from the newest Platform folder; threats from WMI.
 - `cleanup.rs` (Temp older than `temp_age_days`), `do_cache.rs` (DeliveryOptCache), `dism.rs` (CbsServicing / windows_update).
-- `util.rs`: `Config` (volume 10 %, every step daily = owner defaults 2026-12-07; `interval(id)`, 0 = off), sizes, time parsing.
+- `util.rs`: `Config` (volume 10 %, every step every 8 hours = owner default 2026-12-08; `interval(id)`, 0 = off), sizes, time parsing.
 - `lib.rs`: `all_steps(cfg)`, `title_of`. `examples/dry_run.rs`: dry run of every step with a timeline.
 - `runner.rs`: a run, elevated, no window (admin helper; `Kind::Auto` = token `run-auto` from the sign-in page): network check (auto waits 3 min) →
   `SkipStep` for offline/metered/not due → engine; side effects: admin log, HKLM `SOFTWARE\AppHub\LastRun\<id>`,
@@ -27,7 +27,8 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - `settings.rs`: settings lists and `load_config`; elevated `apply(id, value)` / `reset` / `set_auto` (ids and values
   checked against the fixed lists; the user window sends absolute values).
 - Main window opens on this page at every sign-in; nothing due = banner with `next_due`/`until_text` (no run started).
-- Settings: per-step interval in HKLM `SOFTWARE\AppHub\Schedule\<id>` (days, 0 = off), numbers (`TargetVolume`,
+- Settings: per-step interval in HKLM `SOFTWARE\AppHub\ScheduleHours\<id>` (hours, 0 = off; the 1.0.x `Schedule\<id>` in days
+  is still read until the step is set again, then deleted; hour choices never equal a day value, so an old window's `set` is refused), numbers (`TargetVolume`,
   `TempAgeDays`, `MinFreePercent`, `MaxDriveTempC`, `MaxWearPercent`; token ids `target_volume`, ...) in
   `SOFTWARE\AppHub`; − / + step through fixed choices (disabled at the ends: no no-op request), values clamped on
   load. `examples/settings_window.rs`.

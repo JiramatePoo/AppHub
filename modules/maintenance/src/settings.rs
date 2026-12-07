@@ -1,4 +1,5 @@
-//! Maintenance settings in HKLM (admin-write only): per-step interval (`SOFTWARE\AppHub\Schedule\<id>`, days, 0 = off)
+//! Maintenance settings in HKLM (admin-write only): per-step interval (`SOFTWARE\AppHub\ScheduleHours\<id>`, hours,
+//! 0 = off; read from the old `Schedule\<id>` in days until the step is set again)
 //! and the numbers below (`SOFTWARE\AppHub\<value>`). Read by everyone; changed only by the elevated admin helper
 //! (ADR 0011) through `apply` / `reset`, which check ids and values against these fixed lists.
 
@@ -8,10 +9,16 @@ use apphub_core::log;
 use apphub_win::reg::{self, Root};
 use apphub_win::tasks;
 
-pub(crate) const SCHEDULE_KEY: &str = r"SOFTWARE\AppHub\Schedule";
+/// Intervals in hours (since 2026-12-08).
+const SCHEDULE_HOURS_KEY: &str = r"SOFTWARE\AppHub\ScheduleHours";
+/// Intervals in days, written by App Hub 1.0.x: still read when a step has no value in hours; cleared on the next change.
+const SCHEDULE_DAYS_KEY: &str = r"SOFTWARE\AppHub\Schedule";
+/// Longest interval accepted from the registry (a year).
+const MAX_HOURS: u32 = 365 * 24;
 const SETTINGS_KEY: &str = r"SOFTWARE\AppHub";
-/// Interval choices in days (0 = off).
-pub const INTERVALS: [u32; 7] = [0, 1, 2, 3, 7, 14, 30];
+/// Interval choices in hours (0 = off). Hour values never equal an old day value (1, 2, 3, 7, 14, 30), so a window from
+/// before 2026-12-08 sending days to a newer helper is refused, never misread.
+pub const INTERVALS: [u32; 8] = [0, 8, 24, 48, 72, 168, 336, 720];
 
 /// A number setting: action id (lower case, used in admin tokens), registry value, label, unit, choices.
 pub struct NumberSetting {
@@ -99,13 +106,24 @@ pub fn step_choice(choices: &[u32], cur: u32, up: bool) -> u32 {
     }
 }
 
-pub fn interval_text(days: u32) -> String {
-    match days {
+/// "every 8 hours", "daily", "every 3 days", "weekly".
+pub fn interval_text(hours: u32) -> String {
+    match hours {
         0 => "off".into(),
-        1 => "daily".into(),
-        7 => "weekly".into(),
-        d => format!("every {d} days"),
+        24 => "daily".into(),
+        168 => "weekly".into(),
+        h if h % 24 == 0 => format!("every {} days", h / 24),
+        1 => "every hour".into(),
+        h => format!("every {h} hours"),
     }
+}
+
+/// Interval of step `id` from HKLM: hours, else the old value in days; `None` = not set.
+fn stored_interval(id: &str) -> Option<u32> {
+    if let Some(h) = reg::get_dword(Root::LocalMachine, SCHEDULE_HOURS_KEY, id) {
+        return Some(h.min(MAX_HOURS));
+    }
+    reg::get_dword(Root::LocalMachine, SCHEDULE_DAYS_KEY, id).map(|d| d.min(365) * 24)
 }
 
 /// Maintenance settings from HKLM; defaults where unset, out-of-range values clamped.
@@ -120,8 +138,8 @@ pub fn load_config() -> Config {
         c.excluded_apps = list;
     }
     for s in all_steps(&Config::default()) {
-        if let Some(d) = reg::get_dword(Root::LocalMachine, SCHEDULE_KEY, s.id()) {
-            c.schedule.push((s.id().to_string(), d.min(365)));
+        if let Some(h) = stored_interval(s.id()) {
+            c.schedule.push((s.id().to_string(), h));
         }
     }
     c
@@ -133,7 +151,9 @@ pub fn apply(id: &str, value: u32) -> Result<String, String> {
         if !INTERVALS.contains(&value) {
             return Err(format!("{value} is not an allowed interval"));
         }
-        reg::set_dword(Root::LocalMachine, SCHEDULE_KEY, s.id(), value).map_err(|e| e.to_string())?;
+        reg::set_dword(Root::LocalMachine, SCHEDULE_HOURS_KEY, s.id(), value).map_err(|e| e.to_string())?;
+        // The hours value wins from now on; the old days value only goes away.
+        let _ = reg::delete_value(Root::LocalMachine, SCHEDULE_DAYS_KEY, s.id());
         log::info(&format!("maintenance: setting {} = {}", s.id(), interval_text(value)));
         return Ok(format!("{}: {}", s.title(), interval_text(value)));
     }
@@ -148,10 +168,11 @@ pub fn apply(id: &str, value: u32) -> Result<String, String> {
     Err("unknown setting".into())
 }
 
-/// Elevated: every step back to daily, numbers to defaults.
+/// Elevated: every step back to every 8 hours, numbers to defaults.
 pub fn reset() -> Result<String, String> {
     for s in all_steps(&Config::default()) {
-        let _ = reg::delete_value(Root::LocalMachine, SCHEDULE_KEY, s.id());
+        let _ = reg::delete_value(Root::LocalMachine, SCHEDULE_HOURS_KEY, s.id());
+        let _ = reg::delete_value(Root::LocalMachine, SCHEDULE_DAYS_KEY, s.id());
     }
     for n in &NUMBERS {
         let _ = reg::delete_value(Root::LocalMachine, SETTINGS_KEY, n.value);
@@ -180,27 +201,39 @@ mod tests {
 
     #[test]
     fn choices_step_and_stop_at_the_ends() {
-        assert_eq!(step_choice(&INTERVALS, 1, false), 0);
+        assert_eq!(step_choice(&INTERVALS, 8, false), 0);
         assert_eq!(step_choice(&INTERVALS, 0, false), 0);
-        assert_eq!(step_choice(&INTERVALS, 3, true), 7);
-        assert_eq!(step_choice(&INTERVALS, 30, true), 30);
+        assert_eq!(step_choice(&INTERVALS, 8, true), 24);
+        assert_eq!(step_choice(&INTERVALS, 72, true), 168);
+        assert_eq!(step_choice(&INTERVALS, 720, true), 720);
         assert_eq!(
-            step_choice(&INTERVALS, 5, true),
-            7,
+            step_choice(&INTERVALS, 100, true),
+            168,
             "hand-written value moves to a neighbour"
         );
-        assert_eq!(step_choice(&INTERVALS, 5, false), 3);
+        assert_eq!(step_choice(&INTERVALS, 100, false), 72);
     }
 
     #[test]
-    fn defaults_are_daily_and_volume_10() {
+    fn defaults_are_8_hours_and_volume_10() {
         let c = Config::default();
         assert_eq!(c.target_volume, 10);
         for s in all_steps(&c) {
-            assert_eq!(c.interval(s.id()), 1, "{}", s.id());
+            assert_eq!(c.interval(s.id()), 8, "{}", s.id());
         }
+        assert!(INTERVALS.contains(&apphub_engine::due::DEFAULT_INTERVAL_HOURS));
         assert_eq!(interval_text(0), "off");
-        assert_eq!(interval_text(7), "weekly");
+        assert_eq!(interval_text(8), "every 8 hours");
+        assert_eq!(interval_text(24), "daily");
+        assert_eq!(interval_text(72), "every 3 days");
+        assert_eq!(interval_text(168), "weekly");
+    }
+
+    #[test]
+    fn old_day_values_are_never_hour_choices() {
+        for d in [1u32, 2, 3, 7, 14, 30] {
+            assert!(!INTERVALS.contains(&d), "{d}");
+        }
     }
 
     #[test]
@@ -235,7 +268,8 @@ mod tests {
     #[test]
     fn unknown_ids_and_values_are_refused_before_any_write() {
         assert!(apply("not_a_setting", 1).is_err());
-        assert!(apply("dism_cleanup", 5).is_err(), "5 days is not a choice");
+        assert!(apply("dism_cleanup", 5).is_err(), "5 hours is not a choice");
+        assert!(apply("dism_cleanup", 1).is_err(), "a day value from an old window");
         assert!(apply("target_volume", 33).is_err());
     }
 }

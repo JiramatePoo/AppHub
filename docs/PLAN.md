@@ -34,7 +34,8 @@ All decisions and approvals are collected in **Part A** at the start; Part B is 
 **Answers (2026-12-07):** all defaults. D6 = **10 %** (maintenance.ps1 `$TargetVolume = 10`). D7 = **jqlang.jq** (rollback 1.8.2 -> 1.8.1)
 and **sharkdp.fd** (10.1.0 -> 10.0.0), neither installed. D9-D11 as in the table. Research notes: ADRs 0001-0008 and `docs/claude/rust-win32.md`.
 
-Maintenance schedule (D2), due times stored as UTC in HKLM:
+Maintenance schedule (D2), due times stored as UTC in HKLM. Superseded by the owner: every step daily (2026-12-07), then every
+8 hours (2026-12-08; choices off, 8 hours, daily, 2, 3 days, weekly, 2 weeks, 30 days). The original placeholders:
 
 | Step | Placeholder |
 |---|---|

@@ -34,8 +34,8 @@ pub fn last_run(id: &str) -> Option<i64> {
 
 /// Due now: turned on and its interval passed.
 pub(crate) fn is_due_now(cfg: &Config, id: &str, now: i64) -> bool {
-    let days = cfg.interval(id);
-    days > 0 && due::is_due(last_run(id), days, now)
+    let hours = cfg.interval(id);
+    hours > 0 && due::is_due(last_run(id), hours, now)
 }
 
 /// Ids of the steps due now.
@@ -50,12 +50,12 @@ pub fn due_ids(cfg: &Config) -> Vec<&'static str> {
 
 /// Row text outside a run: due state and schedule (no last-run time: owner 2026-12-07).
 pub fn row_detail(cfg: &Config, id: &str, last: Option<i64>, now: i64) -> String {
-    let days = cfg.interval(id);
-    if days == 0 {
+    let hours = cfg.interval(id);
+    if hours == 0 {
         return "Off".into();
     }
     let due = last.is_none() || is_due_now(cfg, id, now);
-    format!("{} · {}", if due { "Due" } else { "Not due" }, interval_text(days))
+    format!("{} · {}", if due { "Due" } else { "Not due" }, interval_text(hours))
 }
 
 /// Earliest moment a turned-on step becomes due (now if one never ran); `None` when every step is off.
