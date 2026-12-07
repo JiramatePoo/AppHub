@@ -67,7 +67,7 @@ impl MainUi {
             .and_then(|p| NAV.iter().position(|n| *n == p))
             .unwrap_or(0);
         let launcher = Launcher::new(&settings.roots);
-        Self {
+        let mut ui = Self {
             selected,
             message: None,
             settings,
@@ -85,6 +85,31 @@ impl MainUi {
             update: UpdatePage::new(),
             settings_tab: TAB_GENERAL,
             restart,
+        };
+        // Saved sort choices of the lists.
+        for (list, opt) in ui.settings.sorts.clone() {
+            if list == "startup" {
+                ui.startup.set_sort_key(&opt);
+            }
+            ui.apps.set_sort_key(&list, &opt);
+            ui.updates.set_sort_key(&list, &opt);
+            ui.disk.set_sort_key(&list, &opt);
+        }
+        ui
+    }
+
+    /// Remembers changed sort choices in the user settings file.
+    fn sync_sorts(&mut self) {
+        let mut keys = vec![("startup", self.startup.sort_key())];
+        keys.extend(self.apps.sort_keys());
+        keys.extend(self.updates.sort_keys());
+        keys.extend(self.disk.sort_keys());
+        let mut changed = false;
+        for (list, opt) in keys {
+            changed |= self.settings.set_sort(list, opt);
+        }
+        if changed {
+            self.save();
         }
     }
 
@@ -312,6 +337,13 @@ impl App for MainUi {
     }
 
     fn action(&mut self, id: u32, ctx: &mut Ctx) {
+        self.page_action(id, ctx);
+        self.sync_sorts();
+    }
+}
+
+impl MainUi {
+    fn page_action(&mut self, id: u32, ctx: &mut Ctx) {
         if self.selected == 2 && self.maint.action(id, ctx) {
             return;
         }

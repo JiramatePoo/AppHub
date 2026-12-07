@@ -156,6 +156,17 @@ const RESCAN: u32 = 15;
 const INTO: u32 = 1000;
 const RECYCLE: u32 = 3000;
 const RANGE: u32 = 2000;
+const SORT_KIDS: u32 = 9100;
+const D_SIZE: u32 = 9101;
+const D_NAME: u32 = 9102;
+type SortOpts = &'static [(u32, &'static str, &'static str)];
+const SORT_LISTS: [(&str, SortOpts); 1] = [(
+    "disk",
+    &[
+        (D_SIZE, "size", "Size (large to small)"),
+        (D_NAME, "name", "Name (A to Z)"),
+    ],
+)];
 
 pub struct DiskPage {
     scan: Option<Scan>,
@@ -164,6 +175,7 @@ pub struct DiskPage {
     rx: Option<Receiver<Scan>>,
     waker: Option<Waker>,
     message: Option<(BannerKind, String)>,
+    sort: u32,
 }
 
 impl DiskPage {
@@ -175,6 +187,31 @@ impl DiskPage {
             rx: None,
             waker: None,
             message: None,
+            sort: D_SIZE,
+        }
+    }
+
+    /// Saved sort keys: (list, option).
+    pub fn sort_keys(&self) -> Vec<(&'static str, &'static str)> {
+        let (list, opts) = SORT_LISTS[0];
+        vec![(list, opts.iter().find(|o| o.0 == self.sort).map_or(opts[0].1, |o| o.1))]
+    }
+
+    pub fn set_sort_key(&mut self, list: &str, key: &str) {
+        let (l, opts) = SORT_LISTS[0];
+        if list == l
+            && let Some(o) = opts.iter().find(|o| o.1 == key)
+        {
+            self.sort = o.0;
+        }
+    }
+
+    fn sort_node(&self, _list: &str, button: u32) -> Node {
+        let (_, opts) = SORT_LISTS[0];
+        Node::Sort {
+            id: button,
+            options: opts.iter().map(|o| (o.0, o.2.to_string())).collect(),
+            selected: self.sort,
         }
     }
 
@@ -268,7 +305,21 @@ impl DiskPage {
         });
         let mut kids = d.children.clone();
         kids.sort_by_key(|&k| std::cmp::Reverse(s.dirs[k].size));
-        for k in kids.into_iter().take(60) {
+        // The 60 biggest folders, then in the chosen order.
+        kids.truncate(60);
+        if self.sort == D_NAME {
+            kids.sort_by_cached_key(|&k| {
+                s.dirs[k]
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_lowercase())
+                    .unwrap_or_default()
+            });
+        }
+        if !kids.is_empty() {
+            v.push(self.sort_node("disk", SORT_KIDS));
+        }
+        for k in kids {
             let c = &s.dirs[k];
             let name = c
                 .path
@@ -296,6 +347,10 @@ impl DiskPage {
     }
 
     pub fn action(&mut self, id: u32, ctx: &mut Ctx) -> bool {
+        if matches!(id, D_SIZE | D_NAME) {
+            self.sort = id;
+            return true;
+        }
         let idx = |base: u32| (id >= base && id < base + RANGE).then(|| (id - base) as usize);
         match id {
             SCAN_C => self.start(PathBuf::from(r"C:\")),

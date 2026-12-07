@@ -189,7 +189,11 @@ References like (C5.2) point to Part C.
 
 - [x] **Added 2026-12-07 (owner): all options in Settings.** Settings tabs General / Claude Code / Maintenance / Updates;
   Maintenance options grouped (Auto-run, Schedule, Sound, Cleanup, Warnings, Exclusions with Include), Updates policies
-  (drivers, version hold, links). Maintenance and Updates pages keep actions and status and link to their tab.
+  (drivers, version hold, links). Maintenance and Updates pages keep actions and status (no jump buttons).
+
+- [x] **Added 2026-12-07 (owner): sorting.** "Sort by" menus (`Node::Sort`, Windows wording) on Startup apps (Name,
+  Status, Source), Apps search (Best match, Name, Source) and installed (Name A-Z/Z-A, Updates first, Source), app updates
+  (Name A-Z/Z-A), Disk space (Size, Name); choices saved in `settings.toml` (`sort_<list>`).
 
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).

@@ -236,6 +236,16 @@ pub fn admin_set(source: StartupSource, key: &str, on: bool) -> Result<String, S
 const TOGGLE: u32 = 1000;
 const SETTINGS: u32 = 3000;
 const REFRESH: u32 = 3001;
+const SORT: u32 = 9100;
+const SORT_NAME: u32 = 9101;
+const SORT_STATUS: u32 = 9102;
+const SORT_SOURCE: u32 = 9103;
+/// Sort options: (action id, settings key, label). Windows' Startup apps sorts by Name and Status.
+const SORTS: [(u32, &str, &str); 3] = [
+    (SORT_NAME, "name", "Name"),
+    (SORT_STATUS, "status", "Status"),
+    (SORT_SOURCE, "source", "Source"),
+];
 
 pub struct StartupPage {
     entries: Option<Vec<Entry>>,
@@ -243,6 +253,8 @@ pub struct StartupPage {
     pending: Option<Pending>,
     ticker: Option<Ticker>,
     waker: Option<Waker>,
+    /// Sort option (one of the SORT_ ids).
+    sort: u32,
 }
 
 impl Default for StartupPage {
@@ -259,6 +271,7 @@ impl StartupPage {
             pending: None,
             ticker: None,
             waker: None,
+            sort: SORT_NAME,
         }
     }
 
@@ -305,7 +318,26 @@ impl StartupPage {
             ],
         });
         let Some(list) = &self.entries else { return v };
-        for (i, e) in list.iter().enumerate() {
+        v.push(Node::Sort {
+            id: SORT,
+            options: SORTS.iter().map(|(id, _, l)| (*id, l.to_string())).collect(),
+            selected: self.sort,
+        });
+        // Display order only: buttons keep the entry's index in `list`.
+        let mut order: Vec<usize> = (0..list.len()).collect();
+        let name = |i: usize| display_name(&list[i].name).to_lowercase();
+        let status = |i: usize| match list[i].enabled {
+            Some(true) => 0,
+            Some(false) => 1,
+            None => 2,
+        };
+        match self.sort {
+            SORT_STATUS => order.sort_by_cached_key(|&i| (status(i), name(i))),
+            SORT_SOURCE => order.sort_by_cached_key(|&i| (list[i].source.word(), name(i))),
+            _ => order.sort_by_cached_key(|&i| name(i)),
+        }
+        for i in order {
+            let e = &list[i];
             let state = match e.enabled {
                 Some(true) => "on",
                 Some(false) => "off",
@@ -334,8 +366,20 @@ impl StartupPage {
         v
     }
 
+    /// Saved sort key ("name", "status", "source").
+    pub fn sort_key(&self) -> &'static str {
+        SORTS.iter().find(|s| s.0 == self.sort).map_or("name", |s| s.1)
+    }
+
+    pub fn set_sort_key(&mut self, key: &str) {
+        if let Some(s) = SORTS.iter().find(|s| s.1 == key) {
+            self.sort = s.0;
+        }
+    }
+
     pub fn action(&mut self, id: u32) -> bool {
         match id {
+            SORT_NAME | SORT_STATUS | SORT_SOURCE => self.sort = id,
             REFRESH => self.load(),
             SETTINGS => {
                 let _ = process::shell_open("ms-settings:startupapps", "", None);

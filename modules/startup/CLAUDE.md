@@ -8,6 +8,7 @@ Docs/PLAN.md C5.5, ADR 0006, ADR 0011. Safe Rust only. `StartupPage`.
 - Per-user entries are toggled by the user window; machine-wide ones by the admin helper (`admin_set`): key =
   `machine_key(name)` (SHA-256 prefix), found again in `list_machine()` (never HKCU / the user's Startup folder).
   App Hub's own tasks are shown but protected.
+- Sort: Name / Status (on, off, unknown) / Source (`sort_key`, saved by the window as `sort_startup`).
 - Rows are `Node::Entry`: `display_name` (task leaf, no `.lnk`, short name), icon from `exe_of(command)` (absolute
   `.exe`/`.ico` only; no `%VAR%`, shortcuts or network paths).
 - Startup impact: not exposed by Windows (shown as unknown). Publisher (signature) not shown in v1.

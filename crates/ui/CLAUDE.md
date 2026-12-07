@@ -7,7 +7,8 @@ as `Vec<Node>` and gets callbacks through `App`.
 ## Files
 - `window.rs`: `run(app, RunOptions)` (window centered on the work area of the monitor under the mouse, size clamped),
   `State`, message loop, mouse/keyboard focus (Tab, Enter/Space, grid arrows, nav Up/Down, menu key, Esc closes),
-  owner-drawn context menu (rounded via a CBT hook + DWM corner preference), theme-change messages (debounced into `WM_LOOK`, also re-read
+  owner-drawn context menu (rounded via a CBT hook + DWM corner preference; `popup` shared with `Node::Sort` menus,
+  which show a check on the current choice), theme-change messages (debounced into `WM_LOOK`, also re-read
   on `WM_ACTIVATE`), smooth scrolling (`scroll_to`: spring + edge bounce, wheel/PgUp/PgDn/Home/End, thumb drag), press ripples, kept back buffer, `--measure`,
   `APPHUB_TEST_DPI` / `APPHUB_FRAME_STATS` (debug only).
 - `paint.rs`: layout + painting per frame: nav rail (expanded >= 840 dp, else collapsed), rounded content pane, every

@@ -35,6 +35,14 @@ const A_HOLD: u32 = 9002;
 const A_REFRESH: u32 = 9003;
 const A_STORE: u32 = 9004;
 const A_WU_SETTINGS: u32 = 9005;
+const SORT_APPS: u32 = 9100;
+const U_AZ: u32 = 9101;
+const U_ZA: u32 = 9102;
+type SortOpts = &'static [(u32, &'static str, &'static str)];
+const SORT_LISTS: [(&str, SortOpts); 1] = [(
+    "updates_apps",
+    &[(U_AZ, "name_az", "Name (A to Z)"), (U_ZA, "name_za", "Name (Z to A)")],
+)];
 const RANGE: u32 = 1000;
 
 /// One Windows update as listed.
@@ -174,6 +182,7 @@ pub struct UpdatesPage {
     pending: Option<Pending>,
     ticker: Option<Ticker>,
     waker: Option<Waker>,
+    sort_apps: u32,
     /// The change in flight is a setting: its new state shows in place, so no success banner (no page jump).
     quiet: bool,
     /// Icons of installed apps (Uninstall registry), read with each check.
@@ -199,6 +208,7 @@ impl UpdatesPage {
             ticker: None,
             waker: None,
             quiet: false,
+            sort_apps: U_AZ,
             arp: Vec::new(),
         }
     }
@@ -382,7 +392,16 @@ impl UpdatesPage {
         } else if d.apps.is_empty() {
             v.push(note("All apps are up to date."));
         }
-        for (i, a) in d.apps.iter().enumerate() {
+        if !d.apps.is_empty() {
+            v.push(self.sort_node("updates_apps", SORT_APPS));
+        }
+        let mut order: Vec<usize> = (0..d.apps.len()).collect();
+        order.sort_by_cached_key(|&i| apphub_core::names::short_app_name(&d.apps[i].name).to_lowercase());
+        if self.sort_apps == U_ZA {
+            order.reverse();
+        }
+        for i in order {
+            let a = &d.apps[i];
             let pin = d.pins.iter().find(|p| p.id.eq_ignore_ascii_case(&a.id));
             let state = pin
                 .map(|p| format!(" [{}]", Self::pin_word(p.pin_type)))
@@ -527,6 +546,43 @@ impl UpdatesPage {
         v
     }
 
+    /// Saved sort keys of this page's lists: (list, option).
+    pub fn sort_keys(&self) -> Vec<(&'static str, &'static str)> {
+        SORT_LISTS
+            .iter()
+            .map(|(list, opts)| {
+                let sel = self.sort_of(list);
+                (*list, opts.iter().find(|o| o.0 == sel).map_or(opts[0].1, |o| o.1))
+            })
+            .collect()
+    }
+
+    /// Restores a saved sort option (unknown keys are ignored).
+    pub fn set_sort_key(&mut self, list: &str, key: &str) {
+        if let Some((_, opts)) = SORT_LISTS.iter().find(|(l, _)| *l == list)
+            && let Some(o) = opts.iter().find(|o| o.1 == key)
+        {
+            self.set_sort_of(list, o.0);
+        }
+    }
+
+    fn sort_node(&self, list: &str, button: u32) -> Node {
+        let opts = SORT_LISTS.iter().find(|(l, _)| *l == list).map_or(&[][..], |(_, o)| *o);
+        Node::Sort {
+            id: button,
+            options: opts.iter().map(|o| (o.0, o.2.to_string())).collect(),
+            selected: self.sort_of(list),
+        }
+    }
+
+    fn sort_of(&self, _list: &str) -> u32 {
+        self.sort_apps
+    }
+
+    fn set_sort_of(&mut self, _list: &str, id: u32) {
+        self.sort_apps = id;
+    }
+
     /// Lets Settings send policy changes before the Updates page was opened (the wait needs the wake-up).
     pub fn set_waker(&mut self, w: Waker) {
         self.waker = Some(w);
@@ -563,6 +619,10 @@ impl UpdatesPage {
     /// Handles an action id; returns false when it is not one of the page's.
     pub fn action(&mut self, id: u32) -> bool {
         self.message = None;
+        if matches!(id, U_AZ | U_ZA) {
+            self.sort_apps = id;
+            return true;
+        }
         // Settings actions need no loaded data.
         if matches!(id, A_DRIVERS | A_HOLD | A_STORE | A_WU_SETTINGS) {
             self.policy_action(id);

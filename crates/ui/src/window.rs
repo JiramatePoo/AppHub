@@ -101,6 +101,13 @@ pub enum Node {
         /// `Some(pct)` shows a filled bar; `None` while running shows an "in progress" bar.
         pct: Option<u8>,
     },
+    /// "Sort by: Name ▾" button, right-aligned above a list. A click opens a menu of `options` (`(id, label)`, the
+    /// current one checked); the chosen id comes back in [`App::action`]. `id` is the button's own id (never sent).
+    Sort {
+        id: u32,
+        options: Vec<(u32, String)>,
+        selected: u32,
+    },
     /// Connected button group (one choice of several): `(id, label)`; the chosen id comes back in [`App::action`].
     Segmented {
         items: Vec<(u32, String)>,
@@ -248,6 +255,9 @@ pub(crate) enum Hit {
     Tile(u32),
 }
 
+/// A sort button drawn in the last paint: (button id, options as (id, label), selected id).
+pub(crate) type SortMenu = (u32, Vec<(u32, String)>, u32);
+
 /// What an animated value belongs to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Key {
@@ -339,6 +349,10 @@ pub(crate) struct State {
     /// Scrollbar fades out after this moment.
     pub scroll_hide_at: Option<Instant>,
     menu_labels: Vec<String>,
+    /// Command shown with a check mark in the open menu (sort menus).
+    menu_checked: Option<u32>,
+    /// Sort buttons drawn in the last paint: (button id, options, selected).
+    pub sort_menus: Vec<SortMenu>,
     pub menu_brush: HBRUSH,
     pub edit_brush: HBRUSH,
     /// Text boxes by node id: (child window, seen in the current paint).
@@ -488,6 +502,8 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             clock: now,
             scroll_hide_at: None,
             menu_labels: Vec::new(),
+            menu_checked: None,
+            sort_menus: Vec::new(),
             menu_brush: null_mut(),
             edit_brush: null_mut(),
             edits: Vec::new(),
@@ -622,7 +638,24 @@ fn activate(hwnd: HWND, s: &mut State, hit: Hit) {
             s.focus = Some(Hit::Nav(i));
             s.app.select(i, &mut ctx);
         }
-        Hit::Button(id) | Hit::Tile(id) => s.app.action(id, &mut ctx),
+        Hit::Button(id) => {
+            if let Some((_, options, selected)) = s.sort_menus.iter().find(|m| m.0 == id).cloned() {
+                // Open under the button, aligned to its left edge.
+                let r = s.items.iter().find(|i| i.hit == hit).map(|i| i.rect);
+                if let Some(r) = r {
+                    let mut p = POINT {
+                        x: r.left,
+                        y: r.bottom + s.sc(4),
+                    };
+                    // SAFETY: valid window; converts in place.
+                    unsafe { ClientToScreen(hwnd, &mut p) };
+                    popup(hwnd, s, options, p, Some(selected));
+                }
+                return;
+            }
+            s.app.action(id, &mut ctx)
+        }
+        Hit::Tile(id) => s.app.action(id, &mut ctx),
     }
     after_callback(hwnd, s, ctx);
 }
@@ -773,7 +806,39 @@ fn show_menu(hwnd: HWND, s: &mut State, tile: u32, at: Option<POINT>) {
     if entries.is_empty() {
         return;
     }
+    let pt = match at {
+        Some(p) => p,
+        None => {
+            let r = s
+                .items
+                .iter()
+                .find(|i| i.hit == Hit::Tile(tile))
+                .map(|i| i.rect)
+                .unwrap_or(RECT {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                });
+            let mut p = POINT {
+                x: r.left + s.sc(20),
+                y: r.bottom - s.sc(10),
+            };
+            // SAFETY: valid window; converts in place.
+            unsafe { ClientToScreen(hwnd, &mut p) };
+            p
+        }
+    };
+    popup(hwnd, s, entries, pt, None);
+}
+
+/// Owner-drawn popup menu at screen point `pt`; the chosen id goes to [`App::action`]. `checked` gets a check mark.
+fn popup(hwnd: HWND, s: &mut State, entries: Vec<(u32, String)>, pt: POINT, checked: Option<u32>) {
+    if entries.is_empty() {
+        return;
+    }
     s.menu_labels = entries.iter().map(|(_, l)| l.clone()).collect();
+    s.menu_checked = checked;
     // SAFETY: menu created, shown modally and destroyed here; owner-draw data is the label index.
     let cmd = unsafe {
         let menu = CreatePopupMenu();
@@ -790,28 +855,6 @@ fn show_menu(hwnd: HWND, s: &mut State, tile: u32, at: Option<POINT>) {
         for (i, (id, _)) in entries.iter().enumerate() {
             AppendMenuW(menu, MF_OWNERDRAW, *id as usize, i as *const u16);
         }
-        let pt = match at {
-            Some(p) => p,
-            None => {
-                let r = s
-                    .items
-                    .iter()
-                    .find(|i| i.hit == Hit::Tile(tile))
-                    .map(|i| i.rect)
-                    .unwrap_or(RECT {
-                        left: 0,
-                        top: 0,
-                        right: 0,
-                        bottom: 0,
-                    });
-                let mut p = POINT {
-                    x: r.left + s.sc(20),
-                    y: r.bottom - s.sc(10),
-                };
-                ClientToScreen(hwnd, &mut p);
-                p
-            }
-        };
         // Popup menus are not rounded by default (Microsoft: "Apply rounded corners", Example 4): catch the menu window
         // ("#32768") as it is created on this thread and ask DWM for the small radius before it shows. Windows 10
         // ignores the attribute (square, as before).
@@ -835,6 +878,7 @@ fn show_menu(hwnd: HWND, s: &mut State, tile: u32, at: Option<POINT>) {
         DestroyMenu(menu);
         cmd
     };
+    s.menu_checked = None;
     if cmd > 0 {
         let mut ctx = Ctx { hwnd, close: false };
         s.app.action(cmd as u32, &mut ctx);
@@ -1364,7 +1408,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     let label = s.menu_labels.get(mis.itemData).cloned().unwrap_or_default();
                     let dc = GetDC(hwnd);
                     let font = s.fonts.get(tokens::Type::LabelLarge);
-                    mis.itemWidth = (crate::paint::text_width(dc, font, &label) + s.sc(40)) as u32;
+                    let check = if s.menu_checked.is_some() { s.sc(28) } else { 0 };
+                    mis.itemWidth = (crate::paint::text_width(dc, font, &label) + s.sc(40) + check) as u32;
                     ReleaseDC(hwnd, dc);
                     mis.itemHeight = s.sc(tokens::MENU_ITEM_H) as u32;
                     return 1;
@@ -1388,6 +1433,34 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     let label = s.menu_labels.get(dis.itemData).cloned().unwrap_or_default();
                     let mut r = dis.rcItem;
                     r.left += s.sc(16);
+                    if let Some(c) = s.menu_checked {
+                        if dis.itemID == c && s.icons {
+                            let ir = RECT {
+                                left: r.left,
+                                top: r.top,
+                                right: r.left + s.sc(20),
+                                bottom: r.bottom,
+                            };
+                            crate::paint::draw_text(
+                                dis.hDC,
+                                s.fonts.icon20.0,
+                                s.theme.s.primary,
+                                &crate::icons::Icon::Check.text(),
+                                ir,
+                                DT_SINGLELINE | DT_VCENTER | DT_CENTER,
+                            );
+                        } else if dis.itemID == c {
+                            crate::paint::draw_text(
+                                dis.hDC,
+                                s.fonts.get(tokens::Type::LabelLarge),
+                                s.theme.s.primary,
+                                "\u{2713}",
+                                r,
+                                DT_SINGLELINE | DT_VCENTER,
+                            );
+                        }
+                        r.left += s.sc(28);
+                    }
                     crate::paint::draw_text(
                         dis.hDC,
                         s.fonts.get(tokens::Type::LabelLarge),

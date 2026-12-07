@@ -17,7 +17,7 @@ Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
 - `task_xml.rs`: XML of both tasks (pure + tests). The first install with HKLM `AutoRunConfigured` unset turns the
   auto-run on; later repairs keep the user's choice.
 - `settings.rs`: user `settings.toml` (TOML subset: strings, string lists, comments, BOM). Known keys `roots`,
-  `last_page`; unknown keys kept verbatim; bad lines reported, never fatal; atomic save. User mode only.
+  `last_page`, `sort_<list>` (`Settings::sort`/`set_sort`: startup, apps_search, apps_installed, updates_apps, disk); unknown keys kept verbatim; bad lines reported, never fatal; atomic save. User mode only.
 - `json.rs`: small JSON reader/writer (app sets): strict, depth 32, 4 MB, keys kept in order, BOM allowed.
 - `layout.rs`: fixed names (tasks, classes, keys) and folders (`run_dir()` = `%ProgramData%\AppHub\run`).
 - `install.rs`: `maintenance_running()` (admin mutexes "Auto"/"Run"): install, uninstall and self-update refuse then.

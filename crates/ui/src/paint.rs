@@ -279,6 +279,7 @@ pub(crate) fn paint(s: &mut State, hdc: HDC, w: i32, h: i32) {
     }
     s.items.clear();
     s.grids.clear();
+    s.sort_menus.clear();
     s.wants_frames = false;
     s.edits.iter_mut().for_each(|e| e.2 = false);
     // SAFETY: GDI calls on a valid memory DC.
@@ -621,6 +622,7 @@ fn content(s: &mut State, p: &P, x: i32, mut y: i32, width: i32) -> i32 {
             }
             Node::TextBox { id, initial, width: bw } => y = text_box(s, p, *id, initial, *bw, x, y, width),
             Node::Segmented { items, selected } => y = segmented(s, p, items, *selected, x, y, width),
+            Node::Sort { id, options, selected } => y = sort_button(s, p, (*id, options, *selected), x, y, width),
             Node::Gap(px) => y += s.sc(*px),
         }
     }
@@ -1105,6 +1107,48 @@ fn segmented(s: &mut State, p: &P, items: &[(u32, String)], selected: u32, x: i3
         bx = r.right + gap;
     }
     y + h + s.sc(16)
+}
+
+/// "Sort by: <choice> ▾", a small tonal button right-aligned above a list; its menu opens from `window::activate`.
+fn sort_button(
+    s: &mut State,
+    p: &P,
+    (id, options, selected): (u32, &[(u32, String)], u32),
+    x: i32,
+    y: i32,
+    width: i32,
+) -> i32 {
+    let t = s.theme;
+    let f = s.fonts.get(Type::LabelLarge);
+    let current = options
+        .iter()
+        .find(|o| o.0 == selected)
+        .or(options.first())
+        .map(|o| o.1.as_str())
+        .unwrap_or("");
+    let label = format!("Sort by: {current}  \u{25BE}");
+    let (h, pad) = (s.sc(tk::SMALL_BUTTON_H), s.sc(tk::SMALL_BUTTON_PAD));
+    let w = (text_width(p.hdc, f, &label) + 2 * pad).min(width);
+    let r = rect(x + width - w, y, x + width, y + h);
+    let hit = Hit::Button(id);
+    if r.bottom > s.clip.0 && r.top < s.clip.1 {
+        button(s, p, r, hit, true, t.s.secondary_container, t.s.on_secondary_container);
+        draw_text(
+            p.hdc,
+            f,
+            t.s.on_secondary_container,
+            &label,
+            r,
+            DT_SINGLELINE | DT_CENTER | DT_VCENTER,
+        );
+    }
+    s.items.push(Item {
+        hit,
+        rect: r,
+        enabled: true,
+    });
+    s.sort_menus.push((id, options.to_vec(), selected));
+    y + h + s.sc(8)
 }
 
 /// Paints a tile grid starting at `y`; returns the y below it.

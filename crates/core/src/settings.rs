@@ -13,6 +13,8 @@ pub const DEFAULT_ROOT: &str = r"C:\Works";
 pub struct Settings {
     pub roots: Vec<PathBuf>,
     pub last_page: Option<String>,
+    /// Sort choice per list: (`list`, `option`) from `sort_<list> = "<option>"` lines.
+    pub sorts: Vec<(String, String)>,
     /// Unknown `key = value` lines, kept verbatim in order.
     pub extra: Vec<String>,
     /// Lines that could not be parsed (reported in Settings, dropped on save).
@@ -24,6 +26,7 @@ impl Default for Settings {
         Self {
             roots: vec![PathBuf::from(DEFAULT_ROOT)],
             last_page: None,
+            sorts: Vec::new(),
             extra: Vec::new(),
             problems: Vec::new(),
         }
@@ -123,6 +126,10 @@ pub fn parse(text: &str) -> Settings {
                     .collect();
             }
             ("last_page", Some(Value::Str(s))) => st.last_page = Some(s),
+            (k, Some(Value::Str(s))) if k.starts_with("sort_") && k.len() > 5 => {
+                st.sorts.retain(|(l, _)| l != &k[5..]);
+                st.sorts.push((k[5..].to_string(), s));
+            }
             ("roots" | "last_page", _) => st.problems.push(format!("line {}: bad value for {key}", n + 1)),
             (_, Some(_)) => st.extra.push(line.to_string()),
             (_, None) => st
@@ -159,11 +166,34 @@ pub fn render(st: &Settings) -> String {
     if let Some(p) = &st.last_page {
         o.push_str(&format!("last_page = {}\n", quote(p)));
     }
+    for (list, opt) in &st.sorts {
+        // List names are fixed identifiers from App Hub's code (no quoting needed).
+        if !list.is_empty() && list.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            o.push_str(&format!("sort_{list} = {}\n", quote(opt)));
+        }
+    }
     for e in &st.extra {
         o.push_str(e);
         o.push('\n');
     }
     o
+}
+
+impl Settings {
+    /// Saved sort option of a list.
+    pub fn sort(&self, list: &str) -> Option<&str> {
+        self.sorts.iter().find(|(l, _)| l == list).map(|(_, o)| o.as_str())
+    }
+
+    /// Remembers a list's sort option; returns true when it changed.
+    pub fn set_sort(&mut self, list: &str, option: &str) -> bool {
+        if self.sort(list) == Some(option) {
+            return false;
+        }
+        self.sorts.retain(|(l, _)| l != list);
+        self.sorts.push((list.to_string(), option.to_string()));
+        true
+    }
 }
 
 /// Settings file path (`None` when the profile folder is unknown).
@@ -219,10 +249,27 @@ mod tests {
                 PathBuf::from(r#"E:\odd "name""#),
             ],
             last_page: Some("Claude Code".into()),
+            sorts: vec![
+                ("startup".into(), "status".into()),
+                ("apps_installed".into(), "name_za".into()),
+            ],
             extra: vec!["future_key = \"x\"".into()],
             problems: vec![],
         };
         assert_eq!(parse(&render(&st)), st);
+    }
+
+    #[test]
+    fn sort_choices() {
+        let mut st = parse("sort_startup = \"status\"\nsort_ = \"x\"\nsort_disk = \"size\"\nsort_disk = \"name\"\n");
+        assert_eq!(st.sort("startup"), Some("status"));
+        // A later line for the same list wins; "sort_" alone is an unknown key, kept as is.
+        assert_eq!(st.sort("disk"), Some("name"));
+        assert_eq!(st.extra, vec!["sort_ = \"x\"".to_string()]);
+        assert!(!st.set_sort("startup", "status"));
+        assert!(st.set_sort("startup", "name"));
+        assert_eq!(st.sort("startup"), Some("name"));
+        assert_eq!(st.sort("apps_search"), None);
     }
 
     #[test]

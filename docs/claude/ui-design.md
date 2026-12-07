@@ -97,6 +97,7 @@ No motion when `SPI_GETCLIENTAREAANIMATION` is off or in a Remote Desktop sessio
 | Text field | outlined, corner 4, 1 dp outline, 2 dp primary when focused (fades on effects fast), bodyLarge |
 | Progress | value glides on a spring 1.0 / 50 (Compose ProgressAnimationSpec); 4 dp track + 4 dp gap + 4 dp stop dot; wavy (amplitude 3, wavelength 40) while running without a percentage |
 | Tiles | plate corner 23 % of the icon, state layers, ≤ 2 dp spring lift on hover |
+| Sort (`Node::Sort`) | "Sort by: <choice> ▾" row button (tonal, small) right-aligned above a list; opens the menu under it, current choice checked (primary). Lists sort only their display order: row buttons keep the item's index |
 | Menu | owner-drawn items 44 tall on surfaceContainer, labelLarge, hover layer; frame rounded with DWM's small radius (`DWMWCP_ROUNDSMALL` set on the `#32768` menu window from a thread CBT hook while `TrackPopupMenuEx` runs, and again on `WM_ENTERIDLE` for a reused menu window; Windows 10 stays square) |
 | Scrollbar | 4 dp thumb (6 while dragged), outline color, fades in while scrolling or hovered and 1 s after; draggable |
 

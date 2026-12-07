@@ -36,6 +36,36 @@ const RETRY: u32 = 5000;
 const SETTINGS_UNINSTALL: u32 = 6000;
 const UPDATE: u32 = 7000;
 const RANGE: u32 = 1000;
+const SORT_SEARCH: u32 = 9100;
+const S_BEST: u32 = 9101;
+const S_NAME: u32 = 9102;
+const S_SOURCE: u32 = 9103;
+const SORT_INSTALLED: u32 = 9110;
+const I_AZ: u32 = 9111;
+const I_ZA: u32 = 9112;
+const I_UPDATES: u32 = 9113;
+const I_SOURCE: u32 = 9114;
+/// Sortable lists: (settings list name, [(action id, settings key, label)]); the first option is the default.
+type SortOpts = &'static [(u32, &'static str, &'static str)];
+const SORT_LISTS: [(&str, SortOpts); 2] = [
+    (
+        "apps_search",
+        &[
+            (S_BEST, "best", "Best match"),
+            (S_NAME, "name", "Name (A to Z)"),
+            (S_SOURCE, "source", "Source"),
+        ],
+    ),
+    (
+        "apps_installed",
+        &[
+            (I_AZ, "name_az", "Name (A to Z)"),
+            (I_ZA, "name_za", "Name (Z to A)"),
+            (I_UPDATES, "updates", "Updates first"),
+            (I_SOURCE, "source", "Source"),
+        ],
+    ),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -308,6 +338,8 @@ pub struct AppsPage {
     message: Option<(BannerKind, String)>,
     jobs: Option<Sender<Job>>,
     rx: Option<Receiver<Msg>>,
+    sort_search: u32,
+    sort_installed: u32,
     /// Icons of installed apps (Uninstall registry), read with each installed list.
     arp: Vec<apphub_winget::arp::ArpIcon>,
 }
@@ -333,7 +365,54 @@ impl AppsPage {
             message: None,
             jobs: None,
             rx: None,
+            sort_search: S_BEST,
+            sort_installed: I_AZ,
             arp: Vec::new(),
+        }
+    }
+
+    /// Saved sort keys of this page's lists: (list, option).
+    pub fn sort_keys(&self) -> Vec<(&'static str, &'static str)> {
+        SORT_LISTS
+            .iter()
+            .map(|(list, opts)| {
+                let sel = self.sort_of(list);
+                (*list, opts.iter().find(|o| o.0 == sel).map_or(opts[0].1, |o| o.1))
+            })
+            .collect()
+    }
+
+    /// Restores a saved sort option (unknown keys are ignored).
+    pub fn set_sort_key(&mut self, list: &str, key: &str) {
+        if let Some((_, opts)) = SORT_LISTS.iter().find(|(l, _)| *l == list)
+            && let Some(o) = opts.iter().find(|o| o.1 == key)
+        {
+            self.set_sort_of(list, o.0);
+        }
+    }
+
+    fn sort_node(&self, list: &str, button: u32) -> Node {
+        let opts = SORT_LISTS.iter().find(|(l, _)| *l == list).map_or(&[][..], |(_, o)| *o);
+        Node::Sort {
+            id: button,
+            options: opts.iter().map(|o| (o.0, o.2.to_string())).collect(),
+            selected: self.sort_of(list),
+        }
+    }
+
+    fn sort_of(&self, list: &str) -> u32 {
+        if list == "apps_search" {
+            self.sort_search
+        } else {
+            self.sort_installed
+        }
+    }
+
+    fn set_sort_of(&mut self, list: &str, id: u32) {
+        if list == "apps_search" {
+            self.sort_search = id;
+        } else {
+            self.sort_installed = id;
         }
     }
 
@@ -464,7 +543,18 @@ impl AppsPage {
                 match &self.results {
                     Some(Ok(r)) if r.is_empty() => v.push(Node::Muted("No results.".into())),
                     Some(Ok(r)) => {
-                        for (i, s) in r.iter().enumerate() {
+                        v.push(self.sort_node("apps_search", SORT_SEARCH));
+                        // Display order only: buttons keep the row's index in `r`.
+                        let mut order: Vec<usize> = (0..r.len()).collect();
+                        match self.sort_search {
+                            S_NAME => order.sort_by_cached_key(|&i| r[i].name.to_lowercase()),
+                            S_SOURCE => {
+                                order.sort_by_cached_key(|&i| (r[i].source.to_lowercase(), r[i].name.to_lowercase()))
+                            }
+                            _ => {}
+                        }
+                        for i in order {
+                            let s = &r[i];
                             let b = vec![(ADD_RESULT + i as u32, "Add to queue".into(), rows::is_safe_id(&s.id))];
                             let short = apphub_core::names::short_app_name(&s.name);
                             let full = if short != s.name.trim() {
@@ -489,7 +579,19 @@ impl AppsPage {
                 v.push(item("".into(), vec![(REFRESH, "Refresh".into(), idle)]));
                 match &self.installed {
                     Some(Ok(l)) => {
-                        for (i, r) in l.iter().enumerate() {
+                        v.push(self.sort_node("apps_installed", SORT_INSTALLED));
+                        let mut order: Vec<usize> = (0..l.len()).collect();
+                        let name = |i: usize| apphub_core::names::short_app_name(&l[i].name).to_lowercase();
+                        match self.sort_installed {
+                            I_ZA => order.sort_by_cached_key(|&i| std::cmp::Reverse(name(i))),
+                            I_UPDATES => order.sort_by_cached_key(|&i| (l[i].available.is_empty(), name(i))),
+                            // Not from winget last.
+                            I_SOURCE => order
+                                .sort_by_cached_key(|&i| (l[i].source.is_empty(), l[i].source.to_lowercase(), name(i))),
+                            _ => order.sort_by_cached_key(|&i| name(i)),
+                        }
+                        for i in order {
+                            let r = &l[i];
                             let upd = if r.available.is_empty() {
                                 String::new()
                             } else {
@@ -652,6 +754,17 @@ impl AppsPage {
 
     /// Handles an action; false when the id is not the page's.
     pub fn action(&mut self, id: u32, ctx: &mut Ctx) -> bool {
+        match id {
+            S_BEST | S_NAME | S_SOURCE => {
+                self.sort_search = id;
+                return true;
+            }
+            I_AZ | I_ZA | I_UPDATES | I_SOURCE => {
+                self.sort_installed = id;
+                return true;
+            }
+            _ => {}
+        }
         let idx = |base: u32| (id >= base && id < base + RANGE).then(|| (id - base) as usize);
         match id {
             TAB_SEARCH => self.tab = Tab::Search,
