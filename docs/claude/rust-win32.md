@@ -61,6 +61,8 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
 - Springs on pixel values (scroll): past ~16,000 px an f32 cannot step by 0.001, so an absolute rest tolerance never
   ended the animation and frames ran at full CPU forever (v1.1.2, long winget list). `Spring::done` scales its
   tolerance with the value and a stalled step counts as arrived; test `large_pixel_values_settle`.
+- `Anim::value(key, rest)`: a finished spring is dropped and `rest` is returned, so `rest` must be the state the value
+  rests in now (scrollbar: shown until its hide time). A fixed 0 made the thumb blink on every wheel notch (v1.1.5).
 - Long pages: every frame lays out the whole page. Rows outside `State::clip` are measured, not painted (and load no
   icons); `text_width`/`text_height` are cached (`paint::MEASURES`, cleared with the fonts). 400 app rows: 13.6 ms ->
   3.8 ms per frame. Icon arrivals repaint at most every 100 ms. Stress check: `crates/ui/examples/long_list.rs`.

@@ -378,6 +378,10 @@ impl State {
         self.anim.value(key, target)
     }
 
+    pub(crate) fn dragging_scrollbar(&self) -> bool {
+        self.drag.is_some()
+    }
+
     pub fn ensure_frames(&mut self) {
         if self.frames.is_none() && !self.hwnd.is_null() {
             // Frames at the display's refresh rate until nothing moves (then the clock is dropped).
@@ -674,7 +678,8 @@ pub(crate) fn grid_move(cur: Option<usize>, key: u16, n: usize, cols: usize) -> 
 
 /// Shows the scrollbar for a moment (fades in, fades out 1 s after the last scroll).
 fn show_scrollbar(s: &mut State) {
-    let v = s.anim.value(Key::Scrollbar, 0.0);
+    let rest = if s.scroll_hide_at.is_some() { 1.0 } else { 0.0 };
+    let v = s.anim.value(Key::Scrollbar, rest);
     s.animate(Key::Scrollbar, v, 1.0, tokens::EFFECTS_FAST);
     s.scroll_hide_at = Some(Instant::now() + std::time::Duration::from_millis(1000));
     s.ensure_frames();

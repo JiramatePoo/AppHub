@@ -1196,7 +1196,10 @@ fn scrollbar(s: &mut State, p: &P, pane: RECT) {
     let a = if s.theme.hc {
         1.0
     } else {
-        s.anim.value(Key::Scrollbar, 0.0).clamp(0.0, 1.0)
+        // At rest the thumb is shown until its hide time (a finished fade-in must not fall back to hidden: it
+        // blinked on every wheel notch, v1.1.5).
+        let rest = if s.scroll_hide_at.is_some() { 1.0 } else { 0.0 };
+        s.anim.value(Key::Scrollbar, rest).clamp(0.0, 1.0)
     };
     let m = s.sc(8);
     let track = h - 2 * m;
@@ -1215,8 +1218,8 @@ fn scrollbar(s: &mut State, p: &P, pane: RECT) {
     if a < 0.01 {
         return;
     }
-    // Wider while dragged or hovered (desktop scrollbars grow under the pointer).
-    let w = if a > 0.99 { w + s.sc(2) } else { w };
+    // Wider while the thumb is dragged.
+    let w = if s.dragging_scrollbar() { w + s.sc(2) } else { w };
     let r = rect(pane.right - m / 2 - w, ty, pane.right - m / 2, ty + thumb);
     p.g.fill_round(tuple(&r), w / 2, with_alpha(s.theme.s.on_surface_variant, 0.7 * a));
 }

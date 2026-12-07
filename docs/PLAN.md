@@ -62,9 +62,9 @@ Maintenance schedule (D2), due times stored as UTC in HKLM:
 7. **GitHub Actions secret + releases** (Step 12): create the release workflow, publish test releases `v0.0.1-test` / `v0.0.2-test`
    (deleted afterwards), and the real `v1.0.0` at Step 13.
 8. **Cutover** (Step 13): replace the "Claude Code" and "Maintenance" Start menu shortcuts with AppHub, disable the old shortcuts per D8 (no old scheduled task exists, checked 2026-12-07).
-9. **Releases for trying a change** (owner, 2026-12-07: "always build then tag then tell me to update"): when a change
-   is ready for the owner to try, push, wait for green CI, push the next annotated tag `vX.Y.Z` ("App Hub X.Y.Z: <summary>";
-   patch for fixes and feel, minor for features), watch `release.yml`, then tell the owner to update in the installed App Hub.
+9. **Trying a change** (owner, 2026-12-07, replaces "always tag"): when a change is done, build, push, and open the local
+   build (`target\release\AppHub.exe`, after closing the running App Hub). Tag `vX.Y.Z` and publish a release only when
+   the owner asks (annotated "App Hub X.Y.Z: <summary>" on a green-CI commit, then watch `release.yml`).
 
 ## A3. What only you can do (Claude prepares each one with exact instructions and waits)
 
@@ -88,7 +88,7 @@ References like (C5.2) point to Part C.
 - [x] **Step 0. Gate: Rust.** Done 2026-12-07: Rust 1.100.1, `windows-sys` 0.101, tile bench 236 KB / 2.33 MB private / 29 ms (C3.2).
 - [x] **Step 1. Repo and docs.** Done 2026-12-07: CI green on first push (run 47741277973); gh 2.106.1 installed (D9); audit job on ubuntu. `git init` in `C:\Works\AppHub`, remote `https://github.com/JiramatePoo/AppHub` (public; Secret Protection +
   push protection on since 2026-12-07). Cargo workspace skeleton (C4), `.gitignore`, `.claude/rules/project-facts.md`, ADRs 0001-0008 +
-  index (C5.8), CI workflow (C5.8), copy this plan to `docs/PLAN.md` and point the desktop file at it.
+  index (C5.8), CI workflow (C5.8), this plan as `docs/PLAN.md`.
   Record the Step 0 gotchas in `docs/claude/rust-win32.md`: `BOOL` not found under `Win32::Foundation` in `windows-sys` 0.101 (use `i32`);
   Rust 2024 refuses `format!` on a `static mut` (copy to a local first).
   *Done when:* CI is green on GitHub for the first push.

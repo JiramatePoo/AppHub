@@ -79,7 +79,7 @@ State layer = content color at hover 8 %, focus 10 %, pressed 10 %, dragged 16 %
 
 Frames follow the display refresh (`vsync.rs`: compositor clock, else `DwmFlush`), not a timer. Wheel distance uses the
 Windows setting (lines per notch x 20 dp; "one screen" = 90 % of the view). Page Up/Down scroll 90 %, Home/End go to the
-ends outside tile grids. The scrollbar thumb can be dragged (grab area 8 dp left of it) and grows 2 dp while shown.
+ends outside tile grids. The scrollbar thumb can be dragged (grab area 8 dp left of it) and grows 2 dp while dragged.
 
 No motion when `SPI_GETCLIENTAREAANIMATION` is off or in a Remote Desktop session: values jump to their end.
 
@@ -98,7 +98,7 @@ No motion when `SPI_GETCLIENTAREAANIMATION` is off or in a Remote Desktop sessio
 | Progress | value glides on a spring 1.0 / 50 (Compose ProgressAnimationSpec); 4 dp track + 4 dp gap + 4 dp stop dot; wavy (amplitude 3, wavelength 40) while running without a percentage |
 | Tiles | plate corner 23 % of the icon, state layers, ≤ 2 dp spring lift on hover |
 | Menu | owner-drawn items 44 tall on surfaceContainer, labelLarge, hover layer; frame rounded with DWM's small radius (`DWMWCP_ROUNDSMALL` set on the `#32768` menu window from a thread CBT hook while `TrackPopupMenuEx` runs; Windows 10 stays square) |
-| Scrollbar | 4 dp thumb (6 while shown), outline color, fades in while scrolling or hovered and 1 s after; draggable |
+| Scrollbar | 4 dp thumb (6 while dragged), outline color, fades in while scrolling or hovered and 1 s after; draggable |
 
 ## Layout and performance
 - No usage hints on pages ("Click or Enter opens…", "Type a name and press Enter", what a setting does): owner's call
