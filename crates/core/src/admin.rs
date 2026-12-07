@@ -172,7 +172,7 @@ impl Pending {
             Some(Outcome::Ok(t)) => Poll::Done(Ok(t)),
             Some(Outcome::Error(t)) => Poll::Done(Err(t)),
             Some(Outcome::Running) if waited.as_secs() > RUNNING_LIMIT_SECS => Poll::Done(Err(
-                "The admin task stopped answering (see the admin log in Settings).".into(),
+                "The admin task stopped answering. Try again, or restart your PC.".into(),
             )),
             Some(Outcome::Running) => Poll::Running,
             None if waited > self.start_timeout => Poll::Done(Err(

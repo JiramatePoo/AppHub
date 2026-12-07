@@ -189,6 +189,8 @@ pub struct Page {
     message: Option<(BannerKind, String)>,
     /// Auto-run task state, read when the page is loaded and after a change (never while painting).
     auto_on: Option<bool>,
+    /// `load` ran at least once (before it, `auto_on` = None means unknown, not missing).
+    loaded: bool,
     pending: Option<(Pending, Asked)>,
     ticker: Option<Ticker>,
     waker: Option<Waker>,
@@ -209,6 +211,7 @@ impl Page {
             alive: false,
             message: None,
             auto_on: None,
+            loaded: false,
             pending: None,
             ticker: None,
             waker: None,
@@ -223,6 +226,7 @@ impl Page {
     pub fn load(&mut self) {
         self.cfg = load_config();
         self.auto_on = tasks::on_mta(|| tasks::enabled(TASK_AUTO));
+        self.loaded = true;
         self.refresh();
     }
 
@@ -342,6 +346,11 @@ impl Page {
             }
         }
         v
+    }
+
+    /// The sign-in auto-run task could not be found (Settings then offers Install or repair).
+    pub fn auto_task_missing(&self) -> bool {
+        self.loaded && self.auto_on.is_none()
     }
 
     /// Settings > Maintenance: every maintenance option, grouped (owner 2026-12-07: everything configurable lives in

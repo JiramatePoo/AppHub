@@ -95,7 +95,8 @@ impl MainUi {
 
     /// Starts the Updates page's worker the first time the page is shown (no winget/WU calls on every start).
     fn ensure_updates(&mut self) {
-        if self.selected == PAGE_MAINT || (self.selected == PAGE_SETTINGS && self.settings_tab == TAB_MAINT) {
+        // Settings > General also needs it: Install or repair shows when the sign-in task is missing.
+        if self.selected == PAGE_MAINT || self.selected == PAGE_SETTINGS {
             self.maint.load();
         }
         if self.selected == PAGE_UPDATES
@@ -190,21 +191,17 @@ impl MainUi {
             "App Hub isn't installed, so changes that need admin rights are unavailable. Select Install or repair."
                 .into()
         }));
-        v.push(Node::Text(if token::admin_protection_on() {
-            "Administrator protection is on, so each change that needs admin rights shows a Windows prompt.".into()
-        } else {
-            "App Hub's own changes that need admin rights run without a prompt.".into()
-        }));
-        if let Some(p) = apphub_core::log::path() {
-            v.push(Node::Muted(format!("Log file: {}", p.display())));
+        // Owner 2026-12-07: no admin-rights note, log path or repair button in About. The button shows only when
+        // something needs it: App Hub not installed, or its sign-in task missing.
+        if !installed.exists() || self.maint.auto_task_missing() {
+            v.push(Node::Button {
+                id: ACT_REPAIR,
+                label: "Install or repair".into(),
+                primary: false,
+                enabled: true,
+                icon: Some(apphub_ui::Icon::Build),
+            });
         }
-        v.push(Node::Button {
-            id: ACT_REPAIR,
-            label: "Install or repair".into(),
-            primary: false,
-            enabled: true,
-            icon: Some(apphub_ui::Icon::Build),
-        });
         v.push(Node::Header {
             text: "Updates".into(),
             dim: false,
