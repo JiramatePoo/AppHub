@@ -1,0 +1,20 @@
+# crates/core: app shell
+
+Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
+
+## Files
+- `mode.rs`: command line to `Mode`. Strict allow-list (exact forms only; `--admin <page>` with ids `maintenance`,
+  `updates`, `apps`, `startup`). Refusals are logged with escaped text. Tests cover smuggled arguments.
+- `install.rs`: `--install`/`--uninstall` (elevated). Order: refuse while auto-run runs, stop running copies (not the
+  waiting parent), copy exe (rename-aside if locked), data folders, tasks, all-users shortcut, uninstall entry, HKLM key.
+- `admin.rs`: open an admin page: task `AppHub Admin` (no prompt) or UAC fallback (Administrator Protection on, task fails).
+- `task_xml.rs`: XML of both tasks (pure + tests). Auto-run is registered disabled until Step 7; repairs keep its state.
+- `layout.rs`: fixed names (tasks, classes, keys) and folders.
+- `log.rs`: line log; user `%LOCALAPPDATA%\AppHub\logs\apphub.log`, elevated `%ProgramData%\AppHub\logs\admin.log`.
+- `time.rs`: UTC ISO timestamps.
+
+## Invariants
+- Exit codes of elevated install: `install::exit`.
+- Admin page ids are validated again wherever they arrive (task argument, WM_COPYDATA forward).
+
+Last verified: 2026-12-07

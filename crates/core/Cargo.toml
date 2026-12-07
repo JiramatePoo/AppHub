@@ -1,10 +1,13 @@
 [package]
 name = "apphub-core"
-description = "App shell: modes, settings, logging, elevation, install, task registration (Step 2)."
+description = "App shell: modes and argument allow-list, logging, install/uninstall, task definitions, opening admin pages."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[dependencies]
+apphub-win.workspace = true
 
 [lints]
 workspace = true

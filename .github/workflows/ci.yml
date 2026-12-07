@@ -45,6 +45,19 @@ jobs:
           $size = (Get-Item target/release/AppHub.exe).Length
           "AppHub.exe: $size bytes (limit $env:EXE_MAX_BYTES)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           if ($size -ge [int64]$env:EXE_MAX_BYTES) { Write-Error "AppHub.exe is over the size budget"; exit 1 }
+      - name: Footprint (window start and RAM, informational)
+        # Hosted runners are noisy and their desktop is not guaranteed: report only (docs/PLAN.md C9).
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $rows = foreach ($i in 1..3) {
+            $f = Join-Path $env:RUNNER_TEMP "m$i.csv"
+            $p = Start-Process target/release/AppHub.exe -ArgumentList '--measure', $f -PassThru
+            if (-not $p.WaitForExit(20000)) { $p.Kill(); "timeout" ; continue }
+            if (Test-Path $f) { Get-Content $f } else { "no output (exit $($p.ExitCode))" }
+          }
+          "First paint ms, private bytes, working set bytes:" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          $rows | ForEach-Object { "- $_" } | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: AppHub-${{ github.sha }}

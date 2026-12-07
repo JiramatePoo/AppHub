@@ -10,6 +10,14 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
   `static mut`; keep window state in a struct reached through `GWLP_USERDATA`.
 - Rust 2024: every unsafe call inside an `unsafe fn` needs its own `unsafe {}` block (`unsafe_op_in_unsafe_fn` is denied in the workspace).
 
+- `windows` 0.101: `VARIANT` and every Task Scheduler method taking one need the `Win32_System_Ole` feature as well as
+  `Win32_System_Variant` (methods silently missing otherwise: "no method named `RegisterTask`"). `VARIANT::from(&str)`
+  and `VARIANT::default()` (empty) exist; `IRegisteredTask::Enabled()` returns `Result<VARIANT_BOOL>` (Step 2).
+- `WM_MOUSELEAVE` (0x02A3) is not exported by the `UI_WindowsAndMessaging` module: a `match` arm named after it
+  silently becomes a catch-all binding. Define a local const (Step 2).
+- Public functions taking `HWND` (a raw pointer in windows-sys) trip clippy `not_unsafe_ptr_arg_deref`: take `isize`.
+- Check the API surface in the local source when unsure: `%USERPROFILE%\.cargo\registry\src\*\windows-0.101.0\src\Windows\...`.
+
 ## Build
 - Static CRT through `.cargo/config.toml` (`+crt-static`): needed so the exe runs without the VC++ redistributable.
 - `opt-level` "z" and "s" give the same exe size for the tile window; "s" is used (marginally faster).
@@ -24,6 +32,11 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
 - Named mutex squatting: a normal program can pre-create a fixed mutex name and block an elevated mode. Admin/auto modes use a private namespace
   bounded by the Administrators SID (`CreateBoundaryDescriptorW` + `AddSIDToBoundaryDescriptor` + `CreatePrivateNamespaceW`).
 - UIPI is a feature, not a security boundary: every admin change needs an explicit confirm step.
+- Task XML `<Priority>` defaults to 7 (below normal): AppHub sets 5 (admin) / 6 (auto-run) so windows stay responsive.
+- An elevated process started through UAC reports the requesting process as its parent: `install` skips its parent
+  when stopping running copies (the waiting non-elevated copy restarts the UI afterwards).
+- `ProgramData` lets normal users create folders: `%ProgramData%\AppHub` is trusted only when owned by Administrators or
+  SYSTEM and not a reparse point (`secure_dir`).
 
 ## Environment of this dev PC
 - wt.exe is an App Execution Alias living in `C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_*`; start it through the shell.

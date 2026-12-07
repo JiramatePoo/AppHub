@@ -1,0 +1,26 @@
+# crates/win: safe Win32 wrappers
+
+All system-call `unsafe` of AppHub lives here or in `crates/ui`. Callers stay safe Rust (`#![forbid(unsafe_code)]`).
+Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 0004 (install), 0007 (admin task).
+
+## Files
+- `lib.rs`: `WinError` (Win32 code or HRESULT as u32), `Result`.
+- `wide.rs`: UTF-16 helpers (`wz` = NUL-terminated).
+- `reg.rs`: registry get/set/delete, 64-bit view.
+- `paths.rs`: OS folders from Known Folder IDs / system calls, never from env vars. `user_*` = user-writable places.
+- `token.rs`: elevation, user SID, `session_user()` (signed-in person, also under Administrator Protection), `admin_protection_on()`.
+- `instance.rs`: single instance. User mode `Local\AppHub.<name>`; admin modes in a private namespace bounded by Administrators.
+- `secure_dir.rs`: admin-owned folders under ProgramData; untrusted (wrong owner, junction) folders are moved aside.
+- `env.rs`: clean environment for elevated modes (`clean_vars` pure + tests, `gather`, `apply`).
+- `process.rs`: UAC relaunch (`run_elevated_and_wait`, `start_elevated`), `spawn`, find/stop running copies, `quote_arg`.
+- `files.rs`: replace/move, delete-on-reboot.
+- `tasks.rs`: Task Scheduler COM (root folder): register from XML, run with `$(Arg0)`, enable, delete. `Com` guard.
+- `shortcut.rs`: `.lnk` via IShellLinkW.
+- `window.rs`: focus another instance, `forward_to_elevated` (WM_COPYDATA only to elevated owners), message box.
+
+## Invariants
+- Elevated code reads behaviour only from HKLM and admin-owned folders; never HKCU, `%LOCALAPPDATA%`, `%TEMP%`, PATH.
+- COM calls need a `tasks::Com` guard on the calling thread.
+- Public functions take window handles as `isize`, not raw pointers (clippy `not_unsafe_ptr_arg_deref`).
+
+Last verified: 2026-12-07

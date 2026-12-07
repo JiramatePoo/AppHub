@@ -1,0 +1,47 @@
+//! Fixed names and places of an installed AppHub (ADR 0004).
+
+use std::path::PathBuf;
+
+pub const EXE_NAME: &str = "AppHub.exe";
+pub const TASK_ADMIN: &str = "AppHub Admin";
+pub const TASK_AUTO: &str = "AppHub Auto-run";
+pub const HKLM_KEY: &str = r"SOFTWARE\AppHub";
+pub const UNINSTALL_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AppHub";
+pub const SHORTCUT_NAME: &str = "AppHub.lnk";
+pub const CLASS_MAIN: &str = "AppHubMain";
+pub const CLASS_ADMIN: &str = "AppHubAdmin";
+pub const CLASS_AUTO: &str = "AppHubAuto";
+
+/// `C:\Program Files\AppHub`.
+pub fn install_dir() -> PathBuf {
+    apphub_win::paths::program_files()
+        .unwrap_or_else(|_| PathBuf::from(r"C:\Program Files"))
+        .join("AppHub")
+}
+
+/// `C:\Program Files\AppHub\AppHub.exe`.
+pub fn installed_exe() -> PathBuf {
+    install_dir().join(EXE_NAME)
+}
+
+/// `C:\ProgramData\AppHub` (admin-owned, checked by `secure_dir`).
+pub fn data_dir() -> PathBuf {
+    apphub_win::paths::program_data()
+        .unwrap_or_else(|_| PathBuf::from(r"C:\ProgramData"))
+        .join("AppHub")
+}
+
+/// Admin log folder (users may read).
+pub fn admin_log_dir() -> PathBuf {
+    data_dir().join("logs")
+}
+
+/// Private admin temp folder (admins only).
+pub fn admin_temp_dir() -> PathBuf {
+    data_dir().join("temp")
+}
+
+/// Per-user folder `%LOCALAPPDATA%\AppHub` (user-writable; never read by elevated code).
+pub fn user_dir() -> Option<PathBuf> {
+    apphub_win::paths::user_local_appdata().ok().map(|p| p.join("AppHub"))
+}

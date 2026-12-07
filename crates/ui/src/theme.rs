@@ -1,0 +1,27 @@
+//! Colors (GDI COLORREF is 0x00BBGGRR; GDI+ ARGB is 0xAARRGGBB). The app stays dark under a light system theme.
+
+/// Dark theme colors.
+#[derive(Debug, Clone, Copy)]
+pub struct Theme;
+
+impl Theme {
+    pub const BG: u32 = 0x0020_1C1C;
+    pub const NAV_BG: u32 = 0x0017_1414;
+    pub const TEXT: u32 = 0x00EE_EEEE;
+    pub const MUTED: u32 = 0x00A0_9A9A;
+    pub const ACCENT: u32 = 0x00F0_B070;
+    pub const TITLE: u32 = 0x00FF_FFFF;
+    // GDI+ ARGB.
+    pub const PANEL_ARGB: u32 = 0xFF33_2D2D;
+    pub const BUTTON_ARGB: u32 = 0xFF3A_3A42;
+    pub const BUTTON_HOVER_ARGB: u32 = 0xFF4A_4A55;
+    pub const PRIMARY_ARGB: u32 = 0xFF2F_6FB5;
+    pub const PRIMARY_HOVER_ARGB: u32 = 0xFF3B_80C8;
+    pub const NAV_SEL_ARGB: u32 = 0xFF2D_2D36;
+    pub const FOCUS_ARGB: u32 = 0xFF70_B0F0;
+    pub const INFO_ARGB: u32 = 0xFF23_3A55;
+    pub const WARN_ARGB: u32 = 0xFF55_4523;
+    pub const ERROR_ARGB: u32 = 0xFF55_2323;
+    pub const OK_ARGB: u32 = 0xFF23_4A2E;
+    pub const DISABLED_TEXT: u32 = 0x0070_6A6A;
+}
