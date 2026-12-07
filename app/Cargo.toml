@@ -22,5 +22,9 @@ apphub-ui.workspace = true
 apphub-win.workspace = true
 apphub-winget.workspace = true
 
+[build-dependencies]
+# Compiles AppHub.rc (the app icon) with the Windows SDK resource compiler; build only, nothing in the exe.
+embed-resource = "3.0.12"
+
 [lints]
 workspace = true

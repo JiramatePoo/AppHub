@@ -19,7 +19,7 @@ All decisions and approvals are collected in **Part A** at the start; Part B is 
 
 | # | Question | Default if you say "defaults" |
 |---|---|---|
-| D1 | Icon (Start menu, window, tray) | simple generated icon: dark rounded square with a white "A"; replaceable later |
+| D1 | Icon (Start menu, window, tray) | Microsoft Fluent Emoji "Toolbox" 3D (MIT; `app/icon/README.md`), `app/AppHub.ico` 16/24/32/48/256 px embedded as resource 1 (2026-12-07; ~39 KB of exe) |
 | D2 | Schedule of each maintenance step (see table below) | the placeholder column |
 | D3 | Project roots for the launcher | `C:\Works` |
 | D4 | Global hotkey | `Win+Alt+H` (checked free on first run) |

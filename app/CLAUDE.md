@@ -16,7 +16,9 @@ Entry point and mode dispatch (ADR 0003, 0011). Safe Rust only (`#![forbid(unsaf
   (a `running` answer is kept a day); self-update holds both "SelfUpdate" and "Run".
 - `auto_ui.rs`: the sign-in auto-run window (claims "Run", runs `runner::run`, publishes the state too).
 - `selftest.rs`: debug-only admin checks (`--selftest`).
-- `AppHub.manifest` + `build.rs`: per-monitor DPI v2 manifest embedded by the MSVC linker (bins only).
+- `AppHub.manifest` + `build.rs`: per-monitor DPI v2 manifest embedded by the MSVC linker (bins only); `AppHub.rc` embeds
+  `AppHub.ico` as icon resource 1 (`embed-resource`, build fails without it). Icon source + MIT notice: `icon/README.md`;
+  rebuild the .ico with `tools/icons/make-app-ico.ps1`.
 
 ## Invariants
 - Elevated paths never read user-writable state (except the theme DWORD; ADR 0003 amendment).

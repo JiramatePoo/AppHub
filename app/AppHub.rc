@@ -1,0 +1,3 @@
+// App icon (resource 1: the exe's icon in Explorer, Start, the taskbar and Apps; `window.rs` loads it for the window).
+// Microsoft Fluent Emoji "Toolbox" 3D, MIT licence: see icon/README.md. Rebuild with tools/icons/make-app-ico.ps1.
+1 ICON "AppHub.ico"

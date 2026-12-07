@@ -485,6 +485,15 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
         wc.hInstance = hinst;
         wc.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
         wc.hIcon = LoadIconW(hinst, 1 as _);
+        // Title bar / Alt+Tab small icon from its own 16/24 px entries (scaling the 32 px one blurs it).
+        wc.hIconSm = LoadImageW(
+            hinst,
+            1 as _,
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON),
+            GetSystemMetrics(SM_CYSMICON),
+            LR_DEFAULTCOLOR,
+        ) as _;
         wc.lpszClassName = class.as_ptr();
         RegisterClassExW(&wc);
 
