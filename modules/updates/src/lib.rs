@@ -35,6 +35,8 @@ const A_HOLD: u32 = 9002;
 const A_REFRESH: u32 = 9003;
 const A_STORE: u32 = 9004;
 const A_WU_SETTINGS: u32 = 9005;
+/// Opens Settings > Updates (handled by the window that hosts the page).
+pub const A_OPEN_SETTINGS: u32 = 9006;
 const RANGE: u32 = 1000;
 
 /// One Windows update as listed.
@@ -307,7 +309,10 @@ impl UpdatesPage {
         v.push(Node::Item {
             text: status,
             muted: true,
-            buttons: vec![(A_REFRESH, "Check for updates".into(), !self.busy)],
+            buttons: vec![
+                (A_REFRESH, "Check for updates".into(), !self.busy),
+                (A_OPEN_SETTINGS, "Update settings".into(), true),
+            ],
         });
         let Some(d) = &self.data else { return v };
         // Row buttons wait only for a change in flight, not for the slow Windows Update part.
@@ -330,7 +335,7 @@ impl UpdatesPage {
         });
         let drivers = policy::drivers_excluded();
         let hold = policy::feature_hold();
-        if d.pins.is_empty() && d.wu_hidden.is_empty() && d.excluded.is_empty() && !drivers && hold.is_none() {
+        if d.pins.is_empty() && d.wu_hidden.is_empty() && !drivers && hold.is_none() {
             v.push(note("Nothing is blocked."));
         }
         for (i, p) in d.pins.iter().enumerate() {
@@ -354,10 +359,6 @@ impl UpdatesPage {
         for (i, u) in d.wu_hidden.iter().enumerate() {
             let undo = vec![b(A_UNHIDE + i as u32, "Unhide", true)];
             v.push(item(format!("Windows update hidden: {}", u.title), undo));
-        }
-        for (i, x) in d.excluded.iter().enumerate() {
-            let undo = vec![b(A_INCLUDE + i as u32, "Include again", true)];
-            v.push(item(format!("Excluded from the auto-run: {x}"), undo));
         }
         if drivers {
             v.push(item(
@@ -443,8 +444,45 @@ impl UpdatesPage {
             v.push(item(format!("{} ({kind}{mand})", u.title), buttons));
         }
 
+        if !d.history.is_empty() {
+            v.push(Node::Header {
+                text: "Windows Update history".into(),
+                dim: false,
+            });
+            for h in &d.history {
+                let r = match h.result {
+                    2 => "installed",
+                    3 => "installed with errors",
+                    4 => "failed",
+                    5 => "cancelled",
+                    _ => "in progress",
+                };
+                v.push(note(&format!("{} · {r} · {}", iso_utc(h.unix), h.title)));
+            }
+        }
+        v
+    }
+
+    /// Settings > Updates: Windows Update policies and links (owner 2026-12-07: everything configurable lives in
+    /// Settings). Works before the Updates page has loaded: the policies are read from the registry here.
+    pub fn settings_nodes(&self) -> Vec<Node> {
+        let mut v = Vec::new();
+        if let Some((k, m)) = &self.message {
+            v.push(Node::Banner(*k, m.clone()));
+        }
+        if let Some(p) = &self.pending {
+            v.push(Node::Muted(format!("{}…", p.label)));
+        }
+        let b = |id: u32, label: &str, enabled: bool| (id, label.to_string(), enabled && !self.job);
+        let item = |text: String, buttons: Vec<(u32, String, bool)>| Node::Item {
+            text,
+            muted: false,
+            buttons,
+        };
+        let drivers = policy::drivers_excluded();
+        let hold = policy::feature_hold();
         v.push(Node::Header {
-            text: "Policies and settings".into(),
+            text: "Windows Update".into(),
             dim: false,
         });
         let drivers_btn = vec![b(
@@ -478,36 +516,59 @@ impl UpdatesPage {
             v.push(item(text, btn));
         }
         v.push(item(
-            "To pause all Windows updates, use Windows Update in Settings.".into(),
+            "Pause updates: in Windows Update settings.".into(),
             vec![b(A_WU_SETTINGS, "Open Windows Update", true)],
         ));
+        v.push(Node::Header {
+            text: "Microsoft Store".into(),
+            dim: false,
+        });
         v.push(item(
-            "Microsoft Store apps can't be blocked one at a time. You can only pause all Store updates.".into(),
+            "Store apps can't be blocked one at a time; Store updates pause all together.".into(),
             vec![b(A_STORE, "Open Store downloads", true)],
         ));
-
-        if !d.history.is_empty() {
-            v.push(Node::Header {
-                text: "Windows Update history".into(),
-                dim: false,
-            });
-            for h in &d.history {
-                let r = match h.result {
-                    2 => "installed",
-                    3 => "installed with errors",
-                    4 => "failed",
-                    5 => "cancelled",
-                    _ => "in progress",
-                };
-                v.push(note(&format!("{} · {r} · {}", iso_utc(h.unix), h.title)));
-            }
-        }
         v
+    }
+
+    /// Lets Settings send policy changes before the Updates page was opened (the wait needs the wake-up).
+    pub fn set_waker(&mut self, w: Waker) {
+        self.waker = Some(w);
+    }
+
+    fn policy_action(&mut self, id: u32) {
+        match id {
+            A_STORE => {
+                let _ = process::shell_open("ms-windows-store://downloadsandupdates", "", None);
+            }
+            A_WU_SETTINGS => {
+                let _ = process::shell_open("ms-settings:windowsupdate", "", None);
+            }
+            A_DRIVERS => {
+                let on = !policy::drivers_excluded();
+                let what = if on { "Excluding drivers" } else { "Including drivers" };
+                self.ask(Action::Drivers(on), what.into());
+            }
+            A_HOLD => {
+                let on = policy::feature_hold().is_none();
+                let what = if on {
+                    "Holding this Windows version"
+                } else {
+                    "Allowing new Windows versions"
+                };
+                self.ask(Action::Hold(on), what.into());
+            }
+            _ => {}
+        }
     }
 
     /// Handles an action id; returns false when it is not one of the page's.
     pub fn action(&mut self, id: u32) -> bool {
         self.message = None;
+        // Settings actions need no loaded data.
+        if matches!(id, A_DRIVERS | A_HOLD | A_STORE | A_WU_SETTINGS) {
+            self.policy_action(id);
+            return true;
+        }
         let Some(d) = self.data.clone() else {
             return id == A_REFRESH;
         };
@@ -521,30 +582,6 @@ impl UpdatesPage {
         };
         match id {
             A_REFRESH => self.send(Job::Load),
-            A_STORE => {
-                let _ = process::shell_open("ms-windows-store://downloadsandupdates", "", None);
-            }
-            A_WU_SETTINGS => {
-                let _ = process::shell_open("ms-settings:windowsupdate", "", None);
-            }
-            A_DRIVERS => {
-                let on = !policy::drivers_excluded();
-                let what = if on {
-                    "Excluding drivers"
-                } else {
-                    "Including drivers again"
-                };
-                self.ask(Action::Drivers(on), what.into());
-            }
-            A_HOLD => {
-                let on = policy::feature_hold().is_none();
-                let what = if on {
-                    "Holding this Windows version"
-                } else {
-                    "Allowing new Windows versions"
-                };
-                self.ask(Action::Hold(on), what.into());
-            }
             _ => {
                 if let Some(i) = idx(A_BLOCK) {
                     let a = &d.apps[i.min(d.apps.len().saturating_sub(1))];

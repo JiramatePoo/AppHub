@@ -187,6 +187,10 @@ References like (C5.2) point to Part C.
   updates", "You're up to date", "Test run", "Install or repair", "security intelligence"). Rule for new text:
   `.claude/rules/ui-wording.md` (search common wording first).
 
+- [x] **Added 2026-12-07 (owner): all options in Settings.** Settings tabs General / Claude Code / Maintenance / Updates;
+  Maintenance options grouped (Auto-run, Schedule, Sound, Cleanup, Warnings, Exclusions with Include), Updates policies
+  (drivers, version hold, links). Maintenance and Updates pages keep actions and status and link to their tab.
+
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
 

@@ -6,7 +6,9 @@ Entry point and mode dispatch (ADR 0003, 0011). Safe Rust only (`#![forbid(unsaf
 - `main.rs`: parses the mode (`apphub_core::mode`), elevated vs user log places by `is_elevated()` (never by mode),
   `run_user` (single instance; restarts into the installed exe after a self-update, guard released first),
   `run_auto`, install/uninstall/post-update.
-- `main_ui.rs`: the user window: navigation over every module page; Settings (folders, install/repair, App Hub update).
+- `main_ui.rs`: the user window: navigation over every module page. Settings = every option, tabs General (about,
+  install or repair, App Hub updates) / Claude Code (folders) / Maintenance (`maint.settings_view()`) / Updates
+  (`updates.settings_nodes()`); actions routed by tab. Pages jump there with `ACT_OPEN_SETTINGS` / `A_OPEN_SETTINGS`.
 - `admin_action.rs`: `--admin <token>` (elevated, no window): one action, answer in `run\result-<id>`, maintenance
   runs publish `run\state`, `wake_all(CLASS_MAIN)` after each write.
 - `auto_ui.rs`: the sign-in auto-run window (claims "Run", runs `runner::run`, publishes the state too).

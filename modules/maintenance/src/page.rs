@@ -26,9 +26,14 @@ pub const ACT_STOP: u32 = 203;
 pub const ACT_RESTART: u32 = 204;
 pub const ACT_AUTO_TOGGLE: u32 = 205;
 const ACT_DEFAULTS: u32 = 206;
+/// Opens Settings > Maintenance (handled by the window that hosts the page).
+pub const ACT_OPEN_SETTINGS: u32 = 207;
 /// Settings buttons: `ACT_SET + 2*i` = lower, `+ 1` = raise; i = step index, then the `NUMBERS` rows.
 const ACT_SET: u32 = 300;
 const ACT_SET_END: u32 = 399;
+/// + index into `Config::excluded_apps`.
+const ACT_INCLUDE: u32 = 400;
+const ACT_INCLUDE_END: u32 = 499;
 
 /// "What changed" stays on the page this long after a run ended.
 const SUMMARY_SECS: i64 = 12 * 3600;
@@ -325,6 +330,13 @@ impl Page {
                 enabled: !busy,
                 icon: None,
             });
+            v.push(Node::Button {
+                id: ACT_OPEN_SETTINGS,
+                label: "Maintenance settings".into(),
+                primary: false,
+                enabled: true,
+                icon: Some(Icon::Settings),
+            });
             if let Some(s) = run.filter(|s| !s.running && now - s.end_utc < SUMMARY_SECS) {
                 summary_nodes(s, &mut v);
             }
@@ -341,8 +353,6 @@ impl Page {
                 });
             }
         }
-        self.auto_nodes(&mut v, busy || alive);
-        self.settings_nodes(&mut v, busy || alive);
         let recent = history::load_recent(&data_dir().join("history"), 5);
         if !recent.is_empty() {
             v.push(Node::Header {
@@ -364,6 +374,25 @@ impl Page {
                 )));
             }
         }
+        v
+    }
+
+    /// Settings > Maintenance: every maintenance option, grouped (owner 2026-12-07: everything configurable lives in
+    /// Settings). Shows this page's own status (answers of the admin helper) on top.
+    pub fn settings_view(&self) -> Vec<Node> {
+        let mut v = Vec::new();
+        if let Some((k, m)) = &self.message {
+            v.push(Node::Banner(*k, m.clone()));
+        }
+        if let Some((p, _)) = &self.pending {
+            v.push(Node::Muted(format!("{}…", p.label)));
+        }
+        let busy = self.pending.is_some() || self.alive;
+        if self.alive {
+            v.push(Node::Muted("Settings are locked while maintenance runs.".into()));
+        }
+        self.auto_nodes(&mut v, busy);
+        self.settings_nodes(&mut v, busy);
         v
     }
 
@@ -393,14 +422,17 @@ impl Page {
     }
 
     fn settings_nodes(&self, v: &mut Vec<Node>, busy: bool) {
-        v.push(Node::Header {
-            text: "Settings".into(),
-            dim: false,
-        });
         let buttons = |i: usize| {
             let b = ACT_SET + 2 * i as u32;
             vec![(b, "−".to_string(), !busy), (b + 1, "+".to_string(), !busy)]
         };
+        let header = |v: &mut Vec<Node>, text: &str| {
+            v.push(Node::Header {
+                text: text.into(),
+                dim: false,
+            })
+        };
+        header(v, "Schedule");
         let steps = all_steps(&self.cfg);
         for (i, s) in steps.iter().enumerate() {
             v.push(Node::Item {
@@ -409,13 +441,35 @@ impl Page {
                 buttons: buttons(i),
             });
         }
-        for (j, n) in NUMBERS.iter().enumerate() {
+        // Number settings by group (indexes into NUMBERS: 0 volume, 1 temp age, 2 free space, 3 heat, 4 wear).
+        for (title, ids) in [
+            ("Sound", &[0usize][..]),
+            ("Cleanup", &[1][..]),
+            ("Warnings", &[2, 3, 4][..]),
+        ] {
+            header(v, title);
+            for &j in ids {
+                if let Some(n) = NUMBERS.get(j) {
+                    v.push(Node::Item {
+                        text: format!("{}: {}", n.label, n.show(number_get(&self.cfg, j))),
+                        muted: false,
+                        buttons: buttons(steps.len() + j),
+                    });
+                }
+            }
+        }
+        header(v, "Exclusions");
+        if self.cfg.excluded_apps.is_empty() {
+            v.push(Node::Muted("No apps are excluded from maintenance updates.".into()));
+        }
+        for (i, x) in self.cfg.excluded_apps.iter().enumerate().take(100) {
             v.push(Node::Item {
-                text: format!("{}: {}", n.label, n.show(number_get(&self.cfg, j))),
+                text: format!("{x}: never updated by maintenance"),
                 muted: false,
-                buttons: buttons(steps.len() + j),
+                buttons: vec![(ACT_INCLUDE + i as u32, "Include".into(), !busy)],
             });
         }
+        v.push(Node::Gap(8));
         v.push(Node::Button {
             id: ACT_DEFAULTS,
             label: "Reset to defaults".into(),
@@ -465,6 +519,15 @@ impl Page {
                     self.ask(
                         Action::Set { id: sid, value },
                         &format!("Saving {what}"),
+                        Asked::Setting,
+                    );
+                }
+            }
+            ACT_INCLUDE..=ACT_INCLUDE_END => {
+                if let Some(x) = self.cfg.excluded_apps.get((id - ACT_INCLUDE) as usize).cloned() {
+                    self.ask(
+                        Action::Include(x.clone()),
+                        &format!("Including {x} in maintenance updates again"),
                         Asked::Setting,
                     );
                 }

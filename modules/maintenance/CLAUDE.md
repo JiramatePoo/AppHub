@@ -20,7 +20,8 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - `run_state.rs`: `RunState` (rows, records, restart, beat) + file format of `run\state`; `Liveness` (heartbeat on the
   reader's monotonic clock: 30 s without one = interrupted).
 - `page.rs`: Maintenance page of the user window (ADR 0011): reads `run\state`, settings, history; buttons send action
-  tokens (`Pending`); `run_nodes` shared with the sign-in window (`app/src/auto_ui.rs`).
+  tokens (`Pending`); `run_nodes` shared with the sign-in window (`app/src/auto_ui.rs`). Options are not on the page:
+  `settings_view()` is shown in Settings > Maintenance (auto-run, schedule, sound, cleanup, warnings, exclusions + Include).
 - `settings.rs`: settings lists and `load_config`; elevated `apply(id, value)` / `reset` / `set_auto` (ids and values
   checked against the fixed lists; the user window sends absolute values).
 - Auto-run window opens at every sign-in; nothing due = "Nothing due" + `next_due`/`until_text` (no run started).

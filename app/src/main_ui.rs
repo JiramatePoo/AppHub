@@ -30,6 +30,11 @@ const PAGE_SETTINGS: usize = 7;
 const ACT_REPAIR: u32 = 2;
 const ACT_ADD_ROOT: u32 = 3;
 const ACT_REMOVE_ROOT: u32 = 100; // + root index
+/// Settings sub-pages (connected buttons on top).
+const TAB_GENERAL: u32 = 50;
+const TAB_CLAUDE: u32 = 51;
+const TAB_MAINT: u32 = 52;
+const TAB_UPDATES: u32 = 53;
 
 pub struct MainUi {
     selected: usize,
@@ -47,6 +52,8 @@ pub struct MainUi {
     startup: StartupPage,
     disk: DiskPage,
     update: UpdatePage,
+    /// Settings sub-page (one of the TAB_ ids).
+    settings_tab: u32,
     /// Set when the user restarts into an updated App Hub (the caller starts the new exe after the window closed).
     restart: Arc<AtomicBool>,
 }
@@ -76,6 +83,7 @@ impl MainUi {
             startup: StartupPage::new(),
             disk: DiskPage::new(),
             update: UpdatePage::new(),
+            settings_tab: TAB_GENERAL,
             restart,
         }
     }
@@ -85,7 +93,7 @@ impl MainUi {
         if self.selected == 0 {
             self.home.refresh();
         }
-        if self.selected == 2 {
+        if self.selected == 2 || (self.selected == PAGE_SETTINGS && self.settings_tab == TAB_MAINT) {
             self.maint.load();
         }
         if self.selected == 5 && !self.startup.loaded() {
@@ -120,9 +128,28 @@ impl MainUi {
         }
     }
 
+    /// Settings: everything configurable, by sub-page (owner 2026-12-07).
     fn settings_nodes(&self, v: &mut Vec<Node>) {
+        v.push(Node::Segmented {
+            items: vec![
+                (TAB_GENERAL, "General".into()),
+                (TAB_CLAUDE, "Claude Code".into()),
+                (TAB_MAINT, "Maintenance".into()),
+                (TAB_UPDATES, "Updates".into()),
+            ],
+            selected: self.settings_tab,
+        });
+        match self.settings_tab {
+            TAB_CLAUDE => self.folder_nodes(v),
+            TAB_MAINT => v.extend(self.maint.settings_view()),
+            TAB_UPDATES => v.extend(self.updates.settings_nodes()),
+            _ => self.general_nodes(v),
+        }
+    }
+
+    fn folder_nodes(&self, v: &mut Vec<Node>) {
         v.push(Node::Header {
-            text: "Project folders for Claude Code".into(),
+            text: "Project folders".into(),
             dim: false,
         });
         if self.settings.roots.is_empty() {
@@ -149,9 +176,11 @@ impl MainUi {
         for p in &self.settings.problems {
             v.push(Node::Banner(BannerKind::Warn, format!("Settings file: {p}")));
         }
+    }
 
+    fn general_nodes(&self, v: &mut Vec<Node>) {
         v.push(Node::Header {
-            text: "App Hub".into(),
+            text: "About".into(),
             dim: false,
         });
         let installed = layout::installed_exe();
@@ -178,7 +207,7 @@ impl MainUi {
             icon: Some(apphub_ui::Icon::Build),
         });
         v.push(Node::Header {
-            text: "App Hub updates".into(),
+            text: "Updates".into(),
             dim: false,
         });
         v.extend(self.update.nodes());
@@ -230,6 +259,7 @@ impl App for MainUi {
         self.disk.set_waker(waker);
         self.update.set_waker(waker);
         self.maint.set_waker(waker);
+        self.updates.set_waker(waker);
         self.startup.set_waker(waker);
         self.ensure_updates();
     }
@@ -282,6 +312,17 @@ impl App for MainUi {
     }
 
     fn action(&mut self, id: u32, ctx: &mut Ctx) {
+        // Related-settings buttons on Maintenance and Updates jump to their Settings tab.
+        let jump = match (self.selected, id) {
+            (2, apphub_maintenance::page::ACT_OPEN_SETTINGS) => Some(TAB_MAINT),
+            (3, apphub_updates::A_OPEN_SETTINGS) => Some(TAB_UPDATES),
+            _ => None,
+        };
+        if let Some(tab) = jump {
+            self.settings_tab = tab;
+            self.select(PAGE_SETTINGS, ctx);
+            return;
+        }
         if self.selected == 2 && self.maint.action(id, ctx) {
             return;
         }
@@ -297,12 +338,29 @@ impl App for MainUi {
         if self.selected == 6 && self.disk.action(id, ctx) {
             return;
         }
-        if self.selected == PAGE_SETTINGS && self.update.action(id, ctx) {
-            if self.update.restart_requested() {
-                self.restart.store(true, Ordering::Relaxed);
-                ctx.close();
+        if self.selected == PAGE_SETTINGS {
+            match id {
+                TAB_GENERAL | TAB_CLAUDE | TAB_MAINT | TAB_UPDATES => {
+                    self.settings_tab = id;
+                    self.message = None;
+                    self.ensure_updates();
+                    return;
+                }
+                _ => {}
             }
-            return;
+            let handled = match self.settings_tab {
+                TAB_MAINT => self.maint.action(id, ctx),
+                TAB_UPDATES => self.updates.action(id),
+                TAB_GENERAL => self.update.action(id, ctx),
+                _ => false,
+            };
+            if handled {
+                if self.settings_tab == TAB_GENERAL && self.update.restart_requested() {
+                    self.restart.store(true, Ordering::Relaxed);
+                    ctx.close();
+                }
+                return;
+            }
         }
         if self.selected == 0 {
             if self.home.action(id, ctx) {
