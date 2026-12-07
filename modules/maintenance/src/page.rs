@@ -667,7 +667,7 @@ impl Page {
         let on = self.auto_on;
         v.push(Node::Text(match on {
             Some(true) => {
-                "On: due steps run 2 minutes after you sign in; the window stays open with what changed.".into()
+                "On: a window opens when you sign in, runs the due steps and stays open with what changed.".into()
             }
             Some(false) => "Off.".into(),
             None => "The auto-run task is missing: use Settings > Install / repair.".into(),

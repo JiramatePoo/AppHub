@@ -153,7 +153,7 @@ fn run_admin(page: Page, elevated: bool) -> i32 {
     )
 }
 
-/// `--auto` (task "AppHub Auto-run", at sign-in): runs the due steps in a window that opens minimized, then stays open
+/// `--auto` (task "AppHub Auto-run", at sign-in): runs the due steps in a window shown without taking focus, then stays open
 /// with what changed. Nothing due: the window opens anyway and says when the next run is (owner's choice 2026-12-07).
 fn run_auto(elevated: bool) -> i32 {
     if !elevated {
@@ -183,7 +183,7 @@ fn run_auto(elevated: bool) -> i32 {
         RunOptions {
             class: CLASS_AUTO,
             size: (860, 640),
-            show: Show::MinimizedNoActivate,
+            show: Show::NormalNoActivate,
             measure: None,
         },
     )

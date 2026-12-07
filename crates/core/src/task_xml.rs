@@ -71,10 +71,11 @@ pub fn admin(exe: &Path, user: &str) -> String {
     )
 }
 
-/// "AppHub Auto-run": at sign-in of `user`, 2 minute delay, one instance, no time limit.
+/// "AppHub Auto-run": right at sign-in of `user` (no delay, owner 2026-12-07; the run itself waits for the network),
+/// one instance, no time limit.
 pub fn auto(exe: &Path, user: &str, enabled: bool) -> String {
     let triggers = format!(
-        "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{}</UserId><Delay>PT2M</Delay></LogonTrigger></Triggers>",
+        "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{}</UserId></LogonTrigger></Triggers>",
         esc(user)
     );
     task(
@@ -110,7 +111,8 @@ mod tests {
     #[test]
     fn auto_task_shape() {
         let x = auto(&exe(), r"PC\tester", false);
-        assert!(x.contains("<LogonTrigger><Enabled>true</Enabled><UserId>PC\\tester</UserId><Delay>PT2M</Delay>"));
+        assert!(x.contains("<LogonTrigger><Enabled>true</Enabled><UserId>PC\\tester</UserId></LogonTrigger>"));
+        assert!(!x.contains("<Delay>"), "starts right at sign-in");
         assert!(x.contains("<Enabled>false</Enabled><Hidden>"));
         assert!(x.contains("<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>"));
         assert!(x.contains("<Arguments>--auto</Arguments>"));

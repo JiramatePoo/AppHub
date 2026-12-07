@@ -192,8 +192,10 @@ pub trait App {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Show {
     Normal,
-    /// Minimized without taking focus (auto-run).
+    /// Minimized without taking focus.
     MinimizedNoActivate,
+    /// Shown at its normal size without taking focus (auto-run: visible at sign-in, typing elsewhere is not stolen).
+    NormalNoActivate,
 }
 
 /// Window options.
@@ -397,6 +399,7 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
             match opts.show {
                 Show::Normal => SW_SHOWNORMAL,
                 Show::MinimizedNoActivate => SW_SHOWMINNOACTIVE,
+                Show::NormalNoActivate => SW_SHOWNOACTIVATE,
             },
         );
         if opts.show == Show::Normal {

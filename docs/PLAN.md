@@ -345,7 +345,7 @@ One file per step. Native API where Windows has one, otherwise the documented to
 **Per-step frequency** (admin settings): each step has its own interval (D2) and the auto-run only includes steps that are due.
 "Run everything now" stays on the manual page. Due times stored as UTC in HKLM.
 
-**No holding (decided 2026-12-07):** the auto-run starts right after sign-in (2 min task delay) whatever you are doing (games, builds,
+**No holding (decided 2026-12-07):** the auto-run starts right at sign-in (no task delay since 1.0.2, owner 2026-12-07) whatever you are doing (games, builds,
 full-screen apps); it never waits. Metered connection (`INetworkCostManager::GetCost`, cost level masked from the flags; anything but
 "unrestricted" = metered): the download steps are skipped and the offline steps run, shown as "skipped: metered" in What changed.
 
@@ -360,9 +360,9 @@ Never restarts without your choice.
 
 Auto-run (`--auto`, from the scheduled task): runs the due steps (nothing due: the window still opens at every sign-in and says when the next run is, changed
 2026-12-07 by the owner), waits up to ~3 min for internet
-(offline: run the offline steps, mark the rest "skipped: offline"), window opens minimized without stealing focus while it works,
+(offline: run the offline steps, mark the rest "skipped: offline"), window opens at normal size without stealing focus (1.0.2) while it works,
 then **stays open** with the "What changed" summary (flashes its taskbar button once when done, no focus stealing). Never restarts the PC.
-Task: At log on of this user, 2 min delay, run with highest privileges, only when you are signed in (window in your session),
+Task: At log on of this user, no delay (1.0.2), run with highest privileges, only when you are signed in (window in your session),
 no execution time limit (a limit would kill it mid-install), ignore a new instance if one runs. "At startup" triggers are not used:
 they run before sign-in (no window) and do not fire after Shut down + power on with Fast Startup.
 Registered through the Task Scheduler COM API by `--install`; the Settings page can turn it on/off (admin).
