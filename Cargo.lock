@@ -8,13 +8,10 @@ version = "0.1.0"
 dependencies = [
  "apphub-apps",
  "apphub-core",
- "apphub-diskspace",
  "apphub-engine",
- "apphub-home",
  "apphub-launcher",
  "apphub-maintenance",
  "apphub-selfupdate",
- "apphub-startup",
  "apphub-ui",
  "apphub-updates",
  "apphub-win",
@@ -39,28 +36,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "apphub-diskspace"
-version = "0.1.0"
-dependencies = [
- "apphub-core",
- "apphub-ui",
- "apphub-win",
-]
-
-[[package]]
 name = "apphub-engine"
 version = "0.1.0"
-
-[[package]]
-name = "apphub-home"
-version = "0.1.0"
-dependencies = [
- "apphub-core",
- "apphub-engine",
- "apphub-maintenance",
- "apphub-ui",
- "apphub-win",
-]
 
 [[package]]
 name = "apphub-keygen"
@@ -103,15 +80,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "apphub-startup"
-version = "0.1.0"
-dependencies = [
- "apphub-core",
- "apphub-ui",
- "apphub-win",
-]
-
-[[package]]
 name = "apphub-ui"
 version = "0.1.0"
 dependencies = [
@@ -123,7 +91,6 @@ name = "apphub-updates"
 version = "0.1.0"
 dependencies = [
  "apphub-core",
- "apphub-home",
  "apphub-ui",
  "apphub-win",
  "apphub-winget",

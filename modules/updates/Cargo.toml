@@ -8,7 +8,6 @@ publish.workspace = true
 
 [dependencies]
 apphub-core.workspace = true
-apphub-home.workspace = true
 apphub-ui.workspace = true
 apphub-win.workspace = true
 apphub-winget.workspace = true

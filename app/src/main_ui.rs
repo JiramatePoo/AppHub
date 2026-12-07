@@ -4,29 +4,21 @@
 use apphub_apps::AppsPage;
 use apphub_core::layout;
 use apphub_core::settings::{self, Settings};
-use apphub_diskspace::DiskPage;
-use apphub_home::HomePage;
 use apphub_launcher::{Launcher, Outcome};
 use apphub_selfupdate::UpdatePage;
-use apphub_startup::StartupPage;
 use apphub_ui::{App, BannerKind, Ctx, Node, Waker};
 use apphub_updates::UpdatesPage;
 use apphub_win::{dialog, process, token};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const NAV: [&str; 8] = [
-    "Home",
-    "Claude Code",
-    "Maintenance",
-    "Updates",
-    "Apps",
-    "Startup apps",
-    "Disk space",
-    "Settings",
-];
-const PAGE_CLAUDE: usize = 1;
-const PAGE_SETTINGS: usize = 7;
+/// Pages (owner 2026-12-07: Home, Startup apps and Disk space removed).
+const NAV: [&str; 5] = ["Claude Code", "Maintenance", "Updates", "Apps", "Settings"];
+const PAGE_CLAUDE: usize = 0;
+const PAGE_MAINT: usize = 1;
+const PAGE_UPDATES: usize = 2;
+const PAGE_APPS: usize = 3;
+const PAGE_SETTINGS: usize = 4;
 const ACT_REPAIR: u32 = 2;
 const ACT_ADD_ROOT: u32 = 3;
 const ACT_REMOVE_ROOT: u32 = 100; // + root index
@@ -48,9 +40,6 @@ pub struct MainUi {
     updates_started: bool,
     apps: AppsPage,
     apps_started: bool,
-    home: HomePage,
-    startup: StartupPage,
-    disk: DiskPage,
     update: UpdatePage,
     /// Settings sub-page (one of the TAB_ ids).
     settings_tab: u32,
@@ -79,31 +68,22 @@ impl MainUi {
             updates_started: false,
             apps: AppsPage::new(),
             apps_started: false,
-            home: HomePage::new(),
-            startup: StartupPage::new(),
-            disk: DiskPage::new(),
             update: UpdatePage::new(),
             settings_tab: TAB_GENERAL,
             restart,
         };
         // Saved sort choices of the lists.
         for (list, opt) in ui.settings.sorts.clone() {
-            if list == "startup" {
-                ui.startup.set_sort_key(&opt);
-            }
             ui.apps.set_sort_key(&list, &opt);
             ui.updates.set_sort_key(&list, &opt);
-            ui.disk.set_sort_key(&list, &opt);
         }
         ui
     }
 
     /// Remembers changed sort choices in the user settings file.
     fn sync_sorts(&mut self) {
-        let mut keys = vec![("startup", self.startup.sort_key())];
-        keys.extend(self.apps.sort_keys());
+        let mut keys = self.apps.sort_keys();
         keys.extend(self.updates.sort_keys());
-        keys.extend(self.disk.sort_keys());
         let mut changed = false;
         for (list, opt) in keys {
             changed |= self.settings.set_sort(list, opt);
@@ -115,23 +95,17 @@ impl MainUi {
 
     /// Starts the Updates page's worker the first time the page is shown (no winget/WU calls on every start).
     fn ensure_updates(&mut self) {
-        if self.selected == 0 {
-            self.home.refresh();
-        }
-        if self.selected == 2 || (self.selected == PAGE_SETTINGS && self.settings_tab == TAB_MAINT) {
+        if self.selected == PAGE_MAINT || (self.selected == PAGE_SETTINGS && self.settings_tab == TAB_MAINT) {
             self.maint.load();
         }
-        if self.selected == 5 && !self.startup.loaded() {
-            self.startup.load();
-        }
-        if self.selected == 3
+        if self.selected == PAGE_UPDATES
             && !self.updates_started
             && let Some(w) = self.waker
         {
             self.updates.start(w);
             self.updates_started = true;
         }
-        if self.selected == 4
+        if self.selected == PAGE_APPS
             && !self.apps_started
             && let Some(w) = self.waker
         {
@@ -256,8 +230,6 @@ impl App for MainUi {
             Icon::Build,
             Icon::SystemUpdate,
             Icon::Apps,
-            Icon::RocketLaunch,
-            Icon::HardDrive,
             Icon::Settings,
         ]
         .get(index)
@@ -281,11 +253,9 @@ impl App for MainUi {
     fn started(&mut self, waker: Waker) {
         self.waker = Some(waker);
         self.launcher.start_icons(waker);
-        self.disk.set_waker(waker);
         self.update.set_waker(waker);
         self.maint.set_waker(waker);
         self.updates.set_waker(waker);
-        self.startup.set_waker(waker);
         self.ensure_updates();
     }
 
@@ -293,10 +263,8 @@ impl App for MainUi {
         self.launcher.wake();
         self.updates.wake();
         self.apps.wake();
-        self.disk.wake();
         self.update.wake();
         self.maint.wake();
-        self.startup.wake();
     }
 
     fn text_changed(&mut self, id: u32, text: &str) {
@@ -309,10 +277,9 @@ impl App for MainUi {
             v.push(Node::Banner(*k, m.clone()));
         }
         match self.selected {
-            2 => v.extend(self.maint.nodes()),
-            3 => v.extend(self.updates.nodes()),
-            4 => v.extend(self.apps.nodes()),
-            5 => v.extend(self.startup.nodes()),
+            PAGE_MAINT => v.extend(self.maint.nodes()),
+            PAGE_UPDATES => v.extend(self.updates.nodes()),
+            PAGE_APPS => v.extend(self.apps.nodes()),
             PAGE_CLAUDE => {
                 if self.elevated {
                     v.push(Node::Banner(
@@ -325,8 +292,6 @@ impl App for MainUi {
                 v.extend(self.launcher.nodes());
             }
             PAGE_SETTINGS => self.settings_nodes(&mut v),
-            0 => v.extend(self.home.nodes()),
-            6 => v.extend(self.disk.nodes()),
             _ => {}
         }
         v
@@ -344,19 +309,13 @@ impl App for MainUi {
 
 impl MainUi {
     fn page_action(&mut self, id: u32, ctx: &mut Ctx) {
-        if self.selected == 2 && self.maint.action(id, ctx) {
+        if self.selected == PAGE_MAINT && self.maint.action(id, ctx) {
             return;
         }
-        if self.selected == 3 && self.updates.action(id) {
+        if self.selected == PAGE_UPDATES && self.updates.action(id) {
             return;
         }
-        if self.selected == 4 && self.apps.action(id, ctx) {
-            return;
-        }
-        if self.selected == 5 && self.startup.action(id) {
-            return;
-        }
-        if self.selected == 6 && self.disk.action(id, ctx) {
+        if self.selected == PAGE_APPS && self.apps.action(id, ctx) {
             return;
         }
         if self.selected == PAGE_SETTINGS {
@@ -380,20 +339,6 @@ impl MainUi {
                     self.restart.store(true, Ordering::Relaxed);
                     ctx.close();
                 }
-                return;
-            }
-        }
-        if self.selected == 0 {
-            if self.home.action(id, ctx) {
-                return;
-            }
-            let target = match id {
-                apphub_home::GO_UPDATES => Some(3),
-                apphub_home::GO_MAINTENANCE => Some(2),
-                _ => None,
-            };
-            if let Some(t) = target {
-                self.select(t, ctx);
                 return;
             }
         }

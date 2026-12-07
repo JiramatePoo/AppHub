@@ -19,7 +19,6 @@ thread. Machine-wide changes are sent to the admin helper (`Pending`), which run
 - winget pins are per user: changed only in the user window (correct under Administrator Protection too).
 - WU hide/unhide, policies and exclusions: `admin.rs` in the elevated helper (re-checks ids; include only ids already in
   the HKLM list); every change is logged.
-- After a full load in the user window, the counts go to Home's cache (`apphub_home::write_updates_cache`).
 - Store apps: no per-app control exists on Home (link to Store downloads); pause all: link to Settings only.
 
 Last verified: 2026-12-07

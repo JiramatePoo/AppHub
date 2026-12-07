@@ -195,6 +195,11 @@ References like (C5.2) point to Part C.
   Status, Source), Apps search (Best match, Name, Source) and installed (Name A-Z/Z-A, Updates first, Source), app updates
   (Name A-Z/Z-A), Disk space (Size, Name); choices saved in `settings.toml` (`sort_<list>`).
 
+- [x] **Removed 2026-12-07 (owner): Home, Startup apps, Disk space** pages and their modules (`modules/home`, `startup`,
+  `diskspace`; in git history before this change). Pages now: Claude Code, Maintenance, Updates, Apps, Settings. The admin
+  token `startup.*` still parses (old windows) but the helper answers that Startup apps left App Hub. C5.0, C5.5 and C5.6
+  below describe the removed pages.
+
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
 
@@ -307,13 +312,10 @@ AppHub/                        cargo workspace (C:\Works\AppHub, git, not OneDri
   crates/win/                safe wrappers: processes, registry, files (link-safe delete), COM init, WMI, event log, shell
   crates/engine/             step scheduler: phases, resource locks, progress, cancel, results, history
   crates/winget/             one winget adapter shared by apps, updates and maintenance (CLI + COM behind one interface)
-  modules/home/              dashboard
   modules/launcher/          Claude Code launcher
   modules/maintenance/       maintenance steps (one file per step)
   modules/updates/           update sources + block/pin/hide UI
   modules/apps/              search/install/uninstall, rollback, app sets (new PC setup, incl. AppHub settings)
-  modules/startup/           startup apps manager
-  modules/diskspace/         disk space finder
   tests/                     integration tests (dry-run engine, parsers, link-safety)
   tools/keygen/              Ed25519 key pair generator for release signing (writes outside the repo)
   docs/                      PLAN.md, decisions/ (ADRs), claude/ (area reference docs)

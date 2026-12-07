@@ -71,7 +71,8 @@ pub fn run(req: Request, elevated: bool) -> i32 {
         Action::Unhide(id) => apphub_updates::admin::set_hidden(&id, false),
         Action::Drivers(on) => apphub_updates::admin::drivers(on),
         Action::Hold(on) => apphub_updates::admin::hold(on),
-        Action::Startup { source, key, on } => apphub_startup::admin_set(source, &key, on),
+        // Startup apps left App Hub (2026-12-07); the token stays parseable for old windows.
+        Action::Startup { .. } => Err("Startup apps are no longer part of App Hub".into()),
         Action::SelfUpdate(tag) => self_update(&tag),
     };
     match &r {
