@@ -6,10 +6,11 @@ Nygard format (context, decision, consequences). Supersede, never delete: a repl
 |---|---|---|
 | [0001](0001-rust.md) | Rust, windows-sys, size-first release profile | accepted |
 | [0002](0002-gdi-widget-kit.md) | Own widget kit on GDI + GDI+ | accepted |
-| [0003](0003-one-exe-two-privilege-levels.md) | One exe, two privilege levels, no service | accepted |
+| [0003](0003-one-exe-two-privilege-levels.md) (amended 2026-12-07) | One exe, two privilege levels, no service | accepted |
 | [0004](0004-program-files-and-scheduled-tasks.md) | Program Files install, scheduled tasks | accepted |
 | [0005](0005-winget-cli-and-com.md) | winget CLI for changes and pins, COM for search | accepted |
 | [0006](0006-startupapproved-format.md) | Undocumented StartupApproved format (risk accepted) | accepted |
 | [0007](0007-admin-task-without-uac-prompt.md) | Admin pages through an on-demand task, Administrator Protection fallback | accepted |
 | [0008](0008-self-update-signed-manifest.md) (amended 2026-12-07) | Self-update with an Ed25519-signed manifest, manual check | accepted |
 | [0009](0009-apps-queue-in-user-window.md) | Apps queue in the user window (winget refuses per-user packages elevated) | accepted |
+| [0010](0010-material-3-expressive-design-system.md) | Material 3 Expressive design system (follows Windows theme and accent) | accepted |

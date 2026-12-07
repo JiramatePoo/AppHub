@@ -25,6 +25,8 @@
   the release job only builds (restore-only cache, refuses commits without green CI), ~1 min; watch it in the background.
 - **Panics:** release builds use `panic = "abort"`: maintenance steps and worker threads return errors, never panic.
 - **Text:** files are UTF-8 without BOM, LF (`.gitattributes`). Thai text in the UI goes through `DrawTextW` (GDI shaping).
+- **Look:** Material 3 Expressive, follows the Windows theme/accent (ADR 0010); tokens and component specs in
+  `docs/claude/ui-design.md` (read before changing how anything looks).
 - **Rust/Win32 gotchas:** `docs/claude/rust-win32.md` (read before writing Win32 code).
 
 Last verified: 2026-12-07

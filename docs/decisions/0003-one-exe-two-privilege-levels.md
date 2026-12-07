@@ -24,6 +24,12 @@ One `AppHub.exe` with modes:
 - Single instance per mode. User mode: `Local\` named mutex. Admin and auto modes: a private object namespace bounded by the Administrators SID,
   so a normal-rights program cannot create the name first and block them (mutex squatting).
 
+## Amendment 2026-12-07 (ADR 0010): theme value
+Elevated windows read one user-writable value: `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`
+`AppsUseLightTheme` (DWORD), only to pick light or dark colors. It is read as a bool (1 = light, missing = light,
+anything else = dark), never as a path, command, size or text, and it changes no behaviour beyond colors. A hostile value
+can at worst pick the other color scheme.
+
 ## Consequences
 - No resident process; nothing listens for requests.
 - Every admin feature lives in an admin window and must not trust its caller.

@@ -140,6 +140,15 @@ References like (C5.2) point to Part C.
   05:57:11Z, sign-in 05:57:13Z). The auto-run task fired at 05:59:14Z (2 min after sign-in), exit 0, "nothing is due"
   (all steps ran at 04:22Z, daily schedule). A sign-out/in without reboot uses the same logon trigger (not run separately).
 
+- [ ] **Added 2026-12-07 (owner): Material 3 Expressive restyle** (ADR 0010, `docs/claude/ui-design.md`): follows the
+  Windows theme, accent, high contrast and animation settings; Material Symbols icons; spring motion; all windows.
+  Baseline before the change: exe 967,168 B, first paint 39 ms, private 3.3 MB, GDI 28 / USER 18-20 flat over 100 page
+  switches. Size per step:
+
+  | Step | Exe (B) |
+  |---|---|
+  | Baseline | 967,168 |
+
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
 
