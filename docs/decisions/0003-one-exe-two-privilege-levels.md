@@ -1,0 +1,30 @@
+# 0003. One exe, two privilege levels, no service
+
+Date: 2026-12-07. Status: accepted.
+
+## Context
+Some features need admin rights (maintenance, update blocks, installs); the launcher must not, or Claude Code would run as admin. A normal and
+an elevated window cannot share a process. A Windows service would stay resident and widen the attack surface (pipe ACL races, confused deputy).
+
+## Decision
+One `AppHub.exe` with modes:
+
+| Mode | Started by | Rights |
+|---|---|---|
+| `AppHub.exe` | Start menu | user |
+| `AppHub.exe --admin <page>` | on-demand task "AppHub Admin" (ADR 0007) | admin |
+| `AppHub.exe --auto` | task "AppHub Auto-run" at sign-in | admin |
+| `AppHub.exe --install` / `--uninstall` | the user, through UAC | admin |
+
+- Admin pages run in their own elevated window; no IPC in v1.
+- Admin-relevant settings live in `HKLM\SOFTWARE\AppHub` (admin-write only); user settings in `%LOCALAPPDATA%\AppHub\settings.toml`.
+  Elevated code never reads behaviour from user-writable places (user settings, HKCU, user TEMP, PATH).
+- Elevated start rebuilds a safe environment: system paths from `GetSystemDirectoryW`, profile from the ProfileList key, private admin-only temp
+  folder, cleaned environment block for child processes.
+- Single instance per mode. User mode: `Local\` named mutex. Admin and auto modes: a private object namespace bounded by the Administrators SID,
+  so a normal-rights program cannot create the name first and block them (mutex squatting).
+
+## Consequences
+- No resident process; nothing listens for requests.
+- Every admin feature lives in an admin window and must not trust its caller.
+- Future one-shot admin actions go through `--admin-action <id> <args>` with a strict allow-list parser.

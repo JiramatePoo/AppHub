@@ -1,0 +1,6 @@
+# Same toolchain locally and in CI (the windows-latest image ships an older Rust).
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-pc-windows-msvc"]
+profile = "minimal"

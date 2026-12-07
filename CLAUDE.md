@@ -1,0 +1,20 @@
+# AppHub
+
+Lightweight Windows 11 app (Rust, own GDI widget kit): Claude Code launcher, maintenance, updates, apps, startup, disk space.
+Facts and budgets: `.claude/rules/project-facts.md` (always loaded). Runbook and live status: `docs/PLAN.md`; read Part A + B at session start
+and after every context summary.
+
+## Map
+- `app/`: `AppHub.exe` entry (`src/main.rs`), registers modules, picks the mode from the command line.
+- `crates/`: `core` (shell, modes, settings, install), `ui` (widget kit), `win` (safe Win32 wrappers), `engine` (step scheduler),
+  `winget` (winget adapter).
+- `modules/`: one crate per feature page; adding a feature = one new folder + one line in `app/`.
+- `docs/decisions/`: ADRs (index `README.md`). `docs/claude/`: area gotchas (`rust-win32.md` first).
+- `.github/workflows/ci.yml`: build, clippy, fmt, tests, exe size gate, cargo-audit.
+
+## Rules
+- Unsafe Win32 code lives in `crates/win` and `crates/ui` behind safe functions; modules stay safe Rust.
+- Elevated modes never read user-writable state (ADR 0003, 0007).
+- Every runbook step ends with the step check listed in the facts file.
+
+Last verified: 2026-12-07

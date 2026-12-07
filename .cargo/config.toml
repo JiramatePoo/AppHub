@@ -1,0 +1,3 @@
+# Static CRT: AppHub.exe runs on a fresh PC without the VC++ redistributable (ADR 0001).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

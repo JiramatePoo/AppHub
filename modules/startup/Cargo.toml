@@ -1,0 +1,10 @@
+[package]
+name = "apphub-startup"
+description = "Startup apps manager (Step 10)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

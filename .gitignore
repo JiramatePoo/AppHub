@@ -1,0 +1,10 @@
+/target/
+*.pdb
+*.log
+# Never commit keys or local secrets (public repo; push protection is on too).
+*.key
+*.pem
+*signing*.txt
+.env*
+/scratch/
+.claude/settings.local.json

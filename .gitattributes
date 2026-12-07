@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.jpg binary
+*.bmp binary
+*.gif binary
+# Captured real tool outputs used by parser tests: keep the bytes exactly as captured.
+tests/fixtures/** -text
+crates/*/tests/fixtures/** -text
