@@ -4,11 +4,15 @@ use apphub_core::log;
 use apphub_core::mode::Page;
 use apphub_maintenance::page::{self as maint, Kind};
 use apphub_ui::{App, BannerKind, Ctx, Node, Waker};
+use apphub_updates::UpdatesPage;
 
 pub struct AdminUi {
     page: Page,
     maint: maint::Page,
     message: Option<String>,
+    updates: UpdatesPage,
+    updates_started: bool,
+    waker: Option<Waker>,
 }
 
 impl AdminUi {
@@ -17,6 +21,21 @@ impl AdminUi {
             page,
             maint: maint::Page::new(maint::load_config(), false),
             message: None,
+            updates: UpdatesPage::new(true),
+            updates_started: false,
+            waker: None,
+        }
+    }
+}
+
+impl AdminUi {
+    fn ensure_updates(&mut self) {
+        if self.page == Page::Updates
+            && !self.updates_started
+            && let Some(w) = self.waker
+        {
+            self.updates.start(w);
+            self.updates_started = true;
         }
     }
 }
@@ -37,15 +56,19 @@ impl App for AdminUi {
     fn select(&mut self, index: usize, _ctx: &mut Ctx) {
         if let Some(p) = Page::ALL.get(index) {
             self.page = *p;
+            self.ensure_updates();
         }
     }
 
     fn started(&mut self, waker: Waker) {
         self.maint.set_waker(waker);
+        self.waker = Some(waker);
+        self.ensure_updates();
     }
 
     fn wake(&mut self, _ctx: &mut Ctx) {
         self.maint.wake();
+        self.updates.wake();
     }
 
     fn content(&self) -> Vec<Node> {
@@ -55,6 +78,7 @@ impl App for AdminUi {
         }
         match self.page {
             Page::Maintenance => v.extend(self.maint.nodes()),
+            Page::Updates => v.extend(self.updates.nodes()),
             _ => {
                 v.push(Node::Banner(
                     BannerKind::Info,
@@ -71,8 +95,14 @@ impl App for AdminUi {
 
     fn action(&mut self, id: u32, ctx: &mut Ctx) {
         self.message = None;
-        if self.page == Page::Maintenance {
-            self.maint.action(id, ctx);
+        match self.page {
+            Page::Maintenance => {
+                self.maint.action(id, ctx);
+            }
+            Page::Updates => {
+                self.updates.action(id);
+            }
+            _ => {}
         }
     }
 
@@ -81,6 +111,7 @@ impl App for AdminUi {
             Some(p) => {
                 log::info(&format!("admin: switched to forwarded page {}", p.id()));
                 self.page = p;
+                self.ensure_updates();
             }
             None => log::warn(&format!(
                 "admin: refused forwarded page id {:?}",

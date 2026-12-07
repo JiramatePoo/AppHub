@@ -63,6 +63,12 @@ pub enum Node {
     },
     /// Grid of tiles (phone-style), keyboard: arrows, Home/End, Enter, menu key.
     Tiles(Vec<Tile>),
+    /// A list row: wrapped text on the left, small buttons on the right (ids come back in [`App::action`]).
+    Item {
+        text: String,
+        muted: bool,
+        buttons: Vec<(u32, String, bool)>,
+    },
     /// One maintenance step row: state mark, title, detail text, progress bar while running.
     StepRow {
         title: String,
@@ -712,6 +718,51 @@ fn paint_into(s: &mut State, hdc: HDC, w: i32, h: i32) {
             }
             Node::Tiles(tiles) => {
                 y = paint_tiles(s, hdc, &g, &tiles, x, y, width);
+            }
+            Node::Item { text, muted, buttons } => {
+                // Buttons right-aligned, measured first; the text wraps in what is left.
+                let (bh, pad, gap) = (s.sc(26), s.sc(12), s.sc(6));
+                let widths: Vec<i32> = buttons
+                    .iter()
+                    .map(|(_, l, _)| text_width(hdc, s.fonts.small, l) + pad * 2)
+                    .collect();
+                let total: i32 = widths.iter().sum::<i32>() + gap * widths.len().saturating_sub(1) as i32;
+                let tw = (width - total - s.sc(12)).max(s.sc(120));
+                let text_h = text_height(hdc, s.fonts.body, &text, tw);
+                let th = text_h.max(bh);
+                let color = if muted { Theme::MUTED } else { Theme::TEXT };
+                let tr = RECT {
+                    left: x,
+                    top: y + (th - text_h) / 2,
+                    right: x + tw,
+                    bottom: y + th,
+                };
+                draw_text(hdc, s.fonts.body, color, &text, tr, DT_WORDBREAK);
+                let mut bx = x + width - total;
+                for ((id, label, enabled), bw) in buttons.into_iter().zip(widths) {
+                    let r = RECT {
+                        left: bx,
+                        top: y + (th - bh) / 2,
+                        right: bx + bw,
+                        bottom: y + (th - bh) / 2 + bh,
+                    };
+                    let hit = Hit::Button(id);
+                    let hot = enabled && (s.hover == Some(hit) || s.pressed == Some(hit));
+                    let fill = if hot {
+                        Theme::BUTTON_HOVER_ARGB
+                    } else {
+                        Theme::BUTTON_ARGB
+                    };
+                    g.fill_round(tuple(&r), s.sc(5), fill);
+                    let c = if enabled { Theme::TITLE } else { Theme::DISABLED_TEXT };
+                    draw_text(hdc, s.fonts.small, c, &label, r, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+                    if s.focus == Some(hit) {
+                        g.stroke_round(tuple(&r), s.sc(5), Theme::FOCUS_ARGB, s.sc(2) as f32);
+                    }
+                    s.items.push(Item { hit, rect: r, enabled });
+                    bx += bw + gap;
+                }
+                y += th + s.sc(6);
             }
             Node::StepRow {
                 title,

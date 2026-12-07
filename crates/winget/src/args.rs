@@ -77,6 +77,64 @@ pub fn pin_list() -> Vec<String> {
     v(&["pin", "list", "--disable-interactivity"])
 }
 
+/// `winget upgrade --include-pinned` listing (shows what pins hold back).
+pub fn upgrade_list_including_pinned() -> Vec<String> {
+    let mut a = v(&["upgrade", "--include-pinned"]);
+    a.extend(v(&QUIET));
+    a
+}
+
+/// What a new pin does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PinKind {
+    /// Skipped by `upgrade --all`, still upgradable explicitly.
+    Pinning,
+    /// No upgrade until removed.
+    Blocking,
+    /// Only within a version range such as `24.*`.
+    Gating(String),
+}
+
+/// A version range for a gating pin: safe characters, `*` allowed only as the whole last part.
+pub fn is_safe_range(r: &str) -> bool {
+    let parts: Vec<&str> = r.split('.').collect();
+    !r.is_empty()
+        && r.len() <= 64
+        && parts.iter().enumerate().all(|(i, p)| {
+            !p.is_empty()
+                && (*p == "*" && i == parts.len() - 1
+                    || p.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '+' | '-')))
+        })
+}
+
+/// `winget pin add` for an exact id and source.
+pub fn pin_add(id: &str, source: &str, kind: &PinKind) -> Result<Vec<String>, ArgError> {
+    check(id, source)?;
+    let mut a = v(&["pin", "add", "--id", id, "--exact", "--source", source]);
+    match kind {
+        PinKind::Pinning => {}
+        PinKind::Blocking => a.push("--blocking".into()),
+        PinKind::Gating(r) => {
+            if !is_safe_range(r) {
+                return Err(ArgError::UnsafeId(r.chars().take(64).collect()));
+            }
+            a.extend(v(&["--version", r]));
+        }
+    }
+    a.push("--force".into()); // replace an existing pin of the same package (pin add refuses otherwise)
+    a.extend(v(&QUIET));
+    Ok(a)
+}
+
+/// `winget pin remove` for an exact id and source.
+pub fn pin_remove(id: &str, source: &str) -> Result<Vec<String>, ArgError> {
+    check(id, source)?;
+    let mut a = v(&["pin", "remove", "--id", id, "--exact", "--source", source]);
+    a.extend(v(&QUIET));
+    Ok(a)
+}
+
 /// `winget search <query>`: the query is user text; it is passed as one argument (no shell), limited to printable
 /// characters and 100 characters.
 pub fn search(query: &str) -> Result<Vec<String>, ArgError> {
@@ -159,6 +217,25 @@ mod tests {
         );
         assert_eq!(search("a\nb"), Err(ArgError::BadQuery));
         assert_eq!(search(&"x".repeat(101)), Err(ArgError::BadQuery));
+    }
+
+    #[test]
+    fn pins() {
+        let b = pin_add("Unity.Unity.6000", "winget", &PinKind::Blocking).unwrap();
+        assert!(b.contains(&"--blocking".to_string()));
+        let g = pin_add("OpenJS.NodeJS.LTS", "winget", &PinKind::Gating("24.*".into())).unwrap();
+        assert!(g.windows(2).any(|w| w == ["--version", "24.*"]));
+        assert!(pin_add("OpenJS.NodeJS.LTS", "winget", &PinKind::Gating("*.1".into())).is_err());
+        assert!(pin_add("OpenJS.NodeJS.LTS", "winget", &PinKind::Gating("24.* ; x".into())).is_err());
+        assert!(is_safe_range("1.2.*"));
+        assert!(is_safe_range("6000.3.27f2"));
+        assert!(!is_safe_range(""));
+        assert!(
+            pin_remove("Valve.Steam", "winget")
+                .unwrap()
+                .contains(&"remove".to_string())
+        );
+        assert!(pin_remove("Bad Id", "winget").is_err());
     }
 
     #[test]

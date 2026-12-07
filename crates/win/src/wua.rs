@@ -23,6 +23,20 @@ pub struct Update {
     pub title: String,
     pub feature_update: bool,
     pub downloaded: bool,
+    /// `UpdateID` (GUID text): stable identity for hide/unhide from another thread or process.
+    pub id: String,
+    pub mandatory: bool,
+    pub hidden: bool,
+}
+
+/// One entry of Windows Update's own history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryEntry {
+    pub title: String,
+    /// Unix seconds (from the OLE automation date WUA reports).
+    pub unix: i64,
+    /// 2 succeeded, 3 succeeded with errors, 4 failed, 5 aborted.
+    pub result: i32,
 }
 
 /// Result of installing one update.
@@ -72,11 +86,21 @@ impl Session {
                     }
                 }
                 let downloaded = u.IsDownloaded().map(|b| b.as_bool()).unwrap_or(false);
+                let id = u
+                    .Identity()
+                    .and_then(|i| i.UpdateID())
+                    .map(|b| String::from_utf16_lossy(&b))
+                    .unwrap_or_default();
+                let mandatory = u.IsMandatory().map(|b| b.as_bool()).unwrap_or(false);
+                let hidden = u.IsHidden().map(|b| b.as_bool()).unwrap_or(false);
                 out.push(Update {
                     raw: u,
                     title,
                     feature_update: feature,
                     downloaded,
+                    id,
+                    mandatory,
+                    hidden,
                 });
             }
             Ok(out)
@@ -122,6 +146,40 @@ impl Session {
     pub fn set_hidden(&self, u: &Update, hidden: bool) -> Result<()> {
         // SAFETY: valid update.
         unsafe { u.raw.SetIsHidden(VARIANT_BOOL::from(hidden)).map_err(err) }
+    }
+
+    /// Hides or unhides the update with this `UpdateID` (found again by search). `Err(0x80070490)` = not found.
+    pub fn set_hidden_by_id(&self, update_id: &str, hidden: bool) -> Result<()> {
+        if update_id.is_empty() || !update_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            return Err(WinError(0x8007_0057));
+        }
+        let found = self.search(&format!("UpdateID='{update_id}'"))?;
+        let u = found.first().ok_or(WinError(0x8007_0490))?;
+        self.set_hidden(u, hidden)
+    }
+
+    /// The newest `max` entries of Windows Update's history.
+    pub fn history(&self, max: i32) -> Result<Vec<HistoryEntry>> {
+        // SAFETY: valid session; collection indexed within Count.
+        unsafe {
+            let s = self.0.CreateUpdateSearcher().map_err(err)?;
+            let total = s.GetTotalHistoryCount().map_err(err)?;
+            let n = total.min(max);
+            if n <= 0 {
+                return Ok(Vec::new());
+            }
+            let coll = s.QueryHistory(0, n).map_err(err)?;
+            let mut out = Vec::new();
+            for i in 0..coll.Count().map_err(err)? {
+                let e = coll.get_Item(i).map_err(err)?;
+                let title = e.Title().map(|b| String::from_utf16_lossy(&b)).unwrap_or_default();
+                let date = e.Date().unwrap_or(0.0);
+                let unix = ((date - 25_569.0) * 86_400.0) as i64;
+                let result = e.ResultCode().map(|c| c.0).unwrap_or(0);
+                out.push(HistoryEntry { title, unix, result });
+            }
+            Ok(out)
+        }
     }
 }
 

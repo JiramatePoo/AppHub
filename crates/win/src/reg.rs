@@ -246,6 +246,35 @@ pub fn multi_string_values(root: Root, key: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// Number of values in a key (`None` when it cannot be opened).
+pub fn value_count(root: Root, key: &str) -> Option<u32> {
+    let k = wz(key);
+    // SAFETY: handle closed below; only the value count is requested.
+    unsafe {
+        let mut h: HKEY = null_mut();
+        if RegOpenKeyExW(root.hkey(), k.as_ptr(), 0, KEY_READ | KEY_WOW64_64KEY, &mut h) != ERROR_SUCCESS {
+            return None;
+        }
+        let mut n = 0u32;
+        let rc = RegQueryInfoKeyW(
+            h,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            &mut n,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null_mut(),
+        );
+        RegCloseKey(h);
+        (rc == ERROR_SUCCESS).then_some(n)
+    }
+}
+
 /// True only when the key definitely does not exist (access denied is NOT missing).
 pub fn key_missing(root: Root, key: &str) -> bool {
     let k = wz(key);

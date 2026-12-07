@@ -20,7 +20,7 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - `safe_delete.rs`: link-safe delete (handle-based real-path check, no reparse points, no hard links, `\\?\` paths) +
   security tests (junction swap race, redirected root, hard links, read-only, locked, >260 chars).
 - `child.rs`: hidden system tools, stdout streamed by line (`\r` too), time limit, kill only when allowed.
-- `wmi.rs` (query, call method), `wua.rs` (Windows Update Agent), `events.rs` (EvtQuery XPath), `system.rs`
+- `wmi.rs` (query, call method), `wua.rs` (Windows Update Agent: search, install, hide/unhide by UpdateID, history), `events.rs` (EvtQuery XPath), `system.rs`
   (Recycle Bin, fixed drives, System Protection, restore point, volume).
 - `net.rs` (internet + metered via Network List Manager), `power.rs` (pending-restart reasons, `restart_now`).
 - `reg.rs` also: `get_multi`/`set_multi`, `key_missing` (not found) vs `key_exists` (openable).

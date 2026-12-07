@@ -6,6 +6,7 @@ use apphub_core::mode::Page;
 use apphub_core::settings::{self, Settings};
 use apphub_launcher::{Launcher, Outcome};
 use apphub_ui::{App, BannerKind, Ctx, Node, Waker};
+use apphub_updates::UpdatesPage;
 use apphub_win::{dialog, process, token};
 
 const NAV: [&str; 8] = [
@@ -32,6 +33,8 @@ pub struct MainUi {
     launcher: Launcher,
     waker: Option<Waker>,
     elevated: bool,
+    updates: UpdatesPage,
+    updates_started: bool,
 }
 
 impl MainUi {
@@ -50,6 +53,19 @@ impl MainUi {
             launcher,
             waker: None,
             elevated: token::is_elevated(),
+            updates: UpdatesPage::new(false),
+            updates_started: false,
+        }
+    }
+
+    /// Starts the Updates page's worker the first time the page is shown (no winget/WU calls on every start).
+    fn ensure_updates(&mut self) {
+        if self.selected == 3
+            && !self.updates_started
+            && let Some(w) = self.waker
+        {
+            self.updates.start(w);
+            self.updates_started = true;
         }
     }
 
@@ -155,16 +171,19 @@ impl App for MainUi {
             self.message = None;
             self.settings.last_page = Some(NAV[index].to_string());
             self.save();
+            self.ensure_updates();
         }
     }
 
     fn started(&mut self, waker: Waker) {
         self.waker = Some(waker);
         self.launcher.start_icons(waker);
+        self.ensure_updates();
     }
 
     fn wake(&mut self, _ctx: &mut Ctx) {
         self.launcher.wake();
+        self.updates.wake();
     }
 
     fn content(&self) -> Vec<Node> {
@@ -184,12 +203,14 @@ impl App for MainUi {
                 primary: true,
                 enabled: true,
             });
-            v.push(coming(match page {
-                Page::Maintenance => "Steps 6-7",
-                Page::Updates => "Step 8",
-                Page::Apps => "Step 9",
-                Page::Startup => "Step 10",
-            }));
+            match page {
+                Page::Updates => v.extend(self.updates.nodes()),
+                Page::Maintenance => v.push(Node::Muted(
+                    "Run maintenance, see what changed and turn the auto-run on or off in the admin window.".into(),
+                )),
+                Page::Apps => v.push(coming("Step 9")),
+                Page::Startup => v.push(coming("Step 10")),
+            }
             return v;
         }
         match self.selected {
@@ -216,6 +237,9 @@ impl App for MainUi {
     }
 
     fn action(&mut self, id: u32, ctx: &mut Ctx) {
+        if self.selected == 3 && self.updates.action(id) {
+            return;
+        }
         if Launcher::handles(id) {
             if self.elevated {
                 return;

@@ -5,8 +5,10 @@ ADR 0005 (+ amendment: CLI only in v1). Safe Rust only. Shared by Apps, Updates 
 ## Files
 - `run.rs`: `winget()` (App Installer package via `apphub_win::package`, never PATH), `run()` (hidden, stdin null,
   stdout on a reader thread, time limit, kill only when allowed, 3 s grace after exit for inherited pipes).
-- `args.rs`: argument builders (`upgrade_list`, `upgrade_one`, `install`, `uninstall`, `pin_list`, `search`,
-  `show_versions`); ids/versions validated, never `--force` / `--ignore-security-hash`.
+- `args.rs`: argument builders (`upgrade_list`, `upgrade_list_including_pinned`, `upgrade_one`, `install`, `uninstall`,
+  `pin_list`, `pin_add` (Pinning/Blocking/Gating range, `--force` = overwrite the existing pin, verified), `pin_remove`,
+  `search`, `show_versions`); ids/versions/ranges validated; never `--force` on install/uninstall, never
+  `--ignore-security-hash`. `pin list --id X` ignores the filter (lists all pins).
 - `rows.rs`: typed parsers (`parse_upgrade` first table only + pinned count + last line, `parse_pins`,
   `parse_search`, `parse_versions`), id shape/safety checks.
 - `table.rs`: first table split by header label positions in display width; `None` when labels are missing

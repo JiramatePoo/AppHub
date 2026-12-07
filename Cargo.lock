@@ -10,6 +10,7 @@ dependencies = [
  "apphub-launcher",
  "apphub-maintenance",
  "apphub-ui",
+ "apphub-updates",
  "apphub-win",
 ]
 
@@ -70,6 +71,12 @@ dependencies = [
 [[package]]
 name = "apphub-updates"
 version = "0.1.0"
+dependencies = [
+ "apphub-core",
+ "apphub-ui",
+ "apphub-win",
+ "apphub-winget",
+]
 
 [[package]]
 name = "apphub-win"
