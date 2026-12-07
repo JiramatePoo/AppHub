@@ -174,20 +174,27 @@ impl App for AdminUi {
 pub struct AutoUi {
     maint: maint::Page,
     done: bool,
+    /// Signed in with nothing due: the window only says so (and when the next run is); it never starts a run.
+    nothing_due: bool,
+    flashed: bool,
 }
 
 impl AutoUi {
-    pub fn new() -> Self {
+    pub fn new(nothing_due: bool) -> Self {
         Self {
             maint: maint::Page::new(maint::load_config(), true),
-            done: false,
+            done: nothing_due,
+            nothing_due,
+            flashed: false,
         }
     }
 }
 
 impl App for AutoUi {
     fn title(&self) -> String {
-        if self.done {
+        if self.nothing_due {
+            "App Hub · Nothing due".into()
+        } else if self.done {
             "App Hub · What changed".into()
         } else {
             "App Hub · Maintenance running".into()
@@ -196,10 +203,21 @@ impl App for AutoUi {
 
     fn started(&mut self, waker: Waker) {
         self.maint.set_waker(waker);
-        self.maint.start(Kind::Auto, false);
+        if self.nothing_due {
+            waker.wake(); // flash once from `wake`, which has the window context
+        } else {
+            self.maint.start(Kind::Auto, false);
+        }
     }
 
     fn wake(&mut self, ctx: &mut Ctx) {
+        if self.nothing_due {
+            if !self.flashed {
+                self.flashed = true;
+                ctx.flash();
+            }
+            return;
+        }
         if self.maint.wake() {
             self.done = true;
             ctx.flash();
@@ -212,6 +230,16 @@ impl App for AutoUi {
         } else {
             "Maintenance after sign-in".into()
         })];
+        if self.nothing_due {
+            let next = maint::next_due(&maint::load_config());
+            v.push(Node::Text(match next {
+                Some(t) => format!(
+                    "Nothing is due at this sign-in. Next maintenance: {} (at the first sign-in after that).",
+                    maint::until_text(t, apphub_core::time::now_unix())
+                ),
+                None => "Nothing is due: every step is turned off in Settings.".into(),
+            }));
+        }
         v.extend(self.maint.nodes());
         v
     }

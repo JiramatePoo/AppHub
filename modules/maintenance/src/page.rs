@@ -248,6 +248,30 @@ fn row_detail(cfg: &Config, id: &str, last: Option<i64>, now: i64) -> String {
     }
 }
 
+/// Earliest moment a turned-on step becomes due (now if one never ran); `None` when every step is off.
+pub fn next_due(cfg: &Config) -> Option<i64> {
+    let now = now_unix();
+    all_steps(cfg)
+        .iter()
+        .filter(|s| cfg.interval(s.id()) > 0)
+        .map(|s| due::next_due(last_run(s.id()), cfg.interval(s.id())).unwrap_or(now))
+        .min()
+}
+
+/// "in about 5 hours", "in about 20 minutes", "now".
+pub fn until_text(at: i64, now: i64) -> String {
+    let s = at - now;
+    if s <= 60 {
+        "now".into()
+    } else if s < 2 * 3600 {
+        format!("in about {} minutes", (s + 59) / 60)
+    } else if s < 48 * 3600 {
+        format!("in about {} hours", (s + 1800) / 3600)
+    } else {
+        format!("in about {} days", (s + 43_200) / 86_400)
+    }
+}
+
 /// Due now: turned on and its interval passed.
 fn is_due_now(cfg: &Config, id: &str, now: i64) -> bool {
     let days = cfg.interval(id);
@@ -886,6 +910,14 @@ mod tests {
         assert_eq!(c.target_volume, 100);
         number_set(&mut c, 1, 0);
         assert_eq!(c.temp_age_days, 1);
+    }
+
+    #[test]
+    fn until_text_rounds() {
+        assert_eq!(until_text(100, 100), "now");
+        assert_eq!(until_text(100 + 20 * 60, 100), "in about 20 minutes");
+        assert_eq!(until_text(100 + 20 * 3600, 100), "in about 20 hours");
+        assert_eq!(until_text(100 + 3 * 86_400, 100), "in about 3 days");
     }
 
     #[test]

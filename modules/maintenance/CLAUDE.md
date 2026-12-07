@@ -17,6 +17,7 @@ Docs/PLAN.md C5.2. One file per step, each an `apphub_engine::Step`; safe Rust o
 - `page.rs`: Maintenance page for the admin and auto-run windows (run/stop, live rows, What changed, Restart now,
   auto-run toggle, history). Worker thread: network check (auto waits 3 min) → `SkipStep` for offline/metered/not due
   → engine. Last runs: HKLM `SOFTWARE\AppHub\LastRun\<id>`; history: `%ProgramData%\AppHub\history`.
+- Auto-run window opens at every sign-in; nothing due = "Nothing due" + `next_due`/`until_text` (no run started).
 - Settings (admin window only): per-step interval in HKLM `SOFTWARE\AppHub\Schedule\<id>` (days, 0 = off), numbers
   (`TargetVolume`, `TempAgeDays`, `MinFreePercent`, `MaxDriveTempC`, `MaxWearPercent`) in `SOFTWARE\AppHub`; − / + step
   through fixed choices, values clamped on load. `examples/settings_window.rs` shows the page in a plain window.

@@ -154,7 +154,7 @@ fn run_admin(page: Page, elevated: bool) -> i32 {
 }
 
 /// `--auto` (task "AppHub Auto-run", at sign-in): runs the due steps in a window that opens minimized, then stays open
-/// with what changed. Nothing due: exits without a window.
+/// with what changed. Nothing due: the window opens anyway and says when the next run is (owner's choice 2026-12-07).
 fn run_auto(elevated: bool) -> i32 {
     if !elevated {
         log::warn("refused --auto: process is not elevated");
@@ -173,13 +173,13 @@ fn run_auto(elevated: bool) -> i32 {
     };
     let due = apphub_maintenance::page::due_ids(&apphub_maintenance::page::load_config());
     if due.is_empty() {
-        log::info("auto: nothing is due");
-        return 0;
+        log::info("auto: nothing is due; window shows the next run");
+    } else {
+        log::info(&format!("auto: due steps {due:?}"));
     }
-    log::info(&format!("auto: due steps {due:?}"));
     let _com = apphub_win::tasks::Com::init();
     apphub_ui::run(
-        Box::new(admin_ui::AutoUi::new()),
+        Box::new(admin_ui::AutoUi::new(due.is_empty())),
         RunOptions {
             class: CLASS_AUTO,
             size: (860, 640),

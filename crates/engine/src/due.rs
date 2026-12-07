@@ -22,9 +22,28 @@ pub fn is_due(last_utc: Option<i64>, interval_days: u32, now_utc: i64) -> bool {
     now_utc - last >= interval - tolerance
 }
 
+/// When a step becomes due (the moment `is_due` turns true); `None` = due now (never run).
+pub fn next_due(last_utc: Option<i64>, interval_days: u32) -> Option<i64> {
+    let last = last_utc?;
+    let interval = interval_days.max(1) as i64 * 24 * HOUR;
+    let tolerance = (interval / 4).min(4 * HOUR);
+    Some(last + interval - tolerance)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn next_due_matches_is_due() {
+        for days in [1u32, 2, 3, 7, 30] {
+            let n = next_due(Some(T0), days).unwrap();
+            assert!(!is_due(Some(T0), days, n - 1), "{days}");
+            assert!(is_due(Some(T0), days, n), "{days}");
+        }
+        assert_eq!(next_due(None, 1), None);
+        assert_eq!(next_due(Some(T0), 1), Some(T0 + 20 * HOUR));
+    }
 
     const DAY: i64 = 24 * HOUR;
     const T0: i64 = 1_796_601_600; // 2026-12-07T00:00:00Z

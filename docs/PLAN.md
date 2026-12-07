@@ -358,7 +358,8 @@ You close it. The same summary is kept in the run history (Home dashboard, Maint
 renames, CBS reboot pending) and offers only *Restart now* (confirm dialog, warns to save work). No timed or scheduled restarts (decided 2026-12-07).
 Never restarts without your choice.
 
-Auto-run (`--auto`, from the scheduled task): runs the due steps (skip entirely if nothing is due), waits up to ~3 min for internet
+Auto-run (`--auto`, from the scheduled task): runs the due steps (nothing due: the window still opens at every sign-in and says when the next run is, changed
+2026-12-07 by the owner), waits up to ~3 min for internet
 (offline: run the offline steps, mark the rest "skipped: offline"), window opens minimized without stealing focus while it works,
 then **stays open** with the "What changed" summary (flashes its taskbar button once when done, no focus stealing). Never restarts the PC.
 Task: At log on of this user, 2 min delay, run with highest privileges, only when you are signed in (window in your session),
