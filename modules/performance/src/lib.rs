@@ -144,19 +144,21 @@ impl PerformancePage {
             ));
         }
         header(&mut v, "CPU");
-        let temp = match &s.cpu_temp {
-            CpuTemp::Waiting => "Temperature: reading…".to_string(),
-            CpuTemp::Value { tctl, ccds } => {
-                let mut t = format!("Temperature {}", sample::celsius(*tctl));
-                for (i, c) in ccds.iter().enumerate() {
-                    t.push_str(&format!(" · CCD {} {}", i + 1, sample::celsius(*c)));
-                }
-                t
-            }
-            CpuTemp::NeedsDriver => "Temperature: needs the PawnIO driver".to_string(),
-            CpuTemp::Unavailable(why) => format!("Temperature: not available ({why})"),
+        // The temperature sits next to the usage (owner 2026-12-09); the detail line keeps CCDs or why it's missing.
+        let (temp, detail) = match &s.cpu_temp {
+            CpuTemp::Waiting => (None, "Temperature: reading…".to_string()),
+            CpuTemp::Value { tctl, ccds } => (
+                Some(*tctl),
+                ccds.iter()
+                    .enumerate()
+                    .map(|(i, c)| format!("CCD {} {}", i + 1, sample::celsius(*c)))
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+            ),
+            CpuTemp::NeedsDriver => (None, "Temperature: needs the PawnIO driver".to_string()),
+            CpuTemp::Unavailable(why) => (None, format!("Temperature: not available ({why})")),
         };
-        v.push(meter(&s.cpu_name, s.cpu, temp));
+        v.push(meter(&s.cpu_name, s.cpu, temp, detail));
         if s.cpu_temp == CpuTemp::NeedsDriver {
             v.push(Node::Item {
                 text: "CPU temperature needs PawnIO, a free hardware access driver.".into(),
@@ -177,10 +179,7 @@ impl PerformancePage {
                         sample::gb(g.total)
                     ));
                 }
-                if let Some(t) = g.temp {
-                    d.push(format!("Temperature {}", sample::celsius(t)));
-                }
-                v.push(meter(&g.name, g.usage, d.join(" · ")));
+                v.push(meter(&g.name, g.usage, g.temp, d.join(" · ")));
             }
         }
         header(&mut v, "Memory");
@@ -191,6 +190,7 @@ impl PerformancePage {
                 v.push(meter(
                     "Memory",
                     Some(p),
+                    None,
                     format!(
                         "In use {} / {}",
                         sample::gb(used).trim_end_matches(" GB"),
@@ -198,7 +198,7 @@ impl PerformancePage {
                     ),
                 ));
             }
-            None => v.push(meter("Memory", None, "Not available".into())),
+            None => v.push(meter("Memory", None, None, "Not available".into())),
         }
         if !s.disks.is_empty() {
             header(&mut v, "Disk");
@@ -209,14 +209,11 @@ impl PerformancePage {
                     (false, true) => format!("Disk {} ({})", d.number, d.letters),
                     (false, false) => format!("Disk {} ({}) · {}", d.number, d.letters, d.model),
                 };
-                let mut parts = Vec::new();
-                if let (Some(r), Some(w)) = (d.read, d.write) {
-                    parts.push(format!("Read {} · Write {}", sample::speed(r), sample::speed(w)));
-                }
-                if let Some(t) = d.temp {
-                    parts.push(format!("Temperature {}", sample::celsius(t)));
-                }
-                v.push(meter(&title, d.active, parts.join(" · ")));
+                let speeds = match (d.read, d.write) {
+                    (Some(r), Some(w)) => format!("Read {} · Write {}", sample::speed(r), sample::speed(w)),
+                    _ => String::new(),
+                };
+                v.push(meter(&title, d.active, d.temp, speeds));
             }
         }
         v
@@ -241,12 +238,17 @@ fn header(v: &mut Vec<Node>, text: &str) {
     });
 }
 
-fn meter(title: &str, value: Option<f64>, detail: String) -> Node {
+/// Value text: usage, then the temperature when known ("23% · 52 °C", "23%", "— · 52 °C").
+fn meter(title: &str, value: Option<f64>, temp: Option<f32>, detail: String) -> Node {
+    let usage = value
+        .map(|p| format!("{}%", sample::pct(p)))
+        .unwrap_or_else(|| "—".into());
     Node::Meter {
         title: title.into(),
-        value: value
-            .map(|p| format!("{}%", sample::pct(p)))
-            .unwrap_or_else(|| "—".into()),
+        value: match temp {
+            Some(t) => format!("{usage} · {}", sample::celsius(t)),
+            None => usage,
+        },
         detail,
         pct: value.map(sample::pct),
     }
@@ -469,20 +471,23 @@ mod tests {
 
     #[test]
     fn meter_text() {
-        match meter("CPU", Some(23.4), "x".into()) {
-            Node::Meter { value, pct, .. } => {
-                assert_eq!(value, "23%");
-                assert_eq!(pct, Some(23));
-            }
+        let value = |n: Node| match n {
+            Node::Meter { value, pct, .. } => (value, pct),
             n => panic!("{n:?}"),
-        }
-        match meter("CPU", None, String::new()) {
-            Node::Meter { value, pct, .. } => {
-                assert_eq!(value, "—");
-                assert_eq!(pct, None);
-            }
-            n => panic!("{n:?}"),
-        }
+        };
+        assert_eq!(
+            value(meter("CPU", Some(23.4), None, "x".into())),
+            ("23%".into(), Some(23))
+        );
+        assert_eq!(
+            value(meter("CPU", Some(23.4), Some(51.6), String::new())),
+            ("23% · 52 °C".into(), Some(23))
+        );
+        assert_eq!(
+            value(meter("CPU", None, Some(40.0), String::new())),
+            ("— · 40 °C".into(), None)
+        );
+        assert_eq!(value(meter("CPU", None, None, String::new())), ("—".into(), None));
     }
 
     #[test]

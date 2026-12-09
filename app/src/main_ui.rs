@@ -13,20 +13,20 @@ use apphub_win::{dialog, process, token};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Pages (owner 2026-12-07: Home, Startup apps and Disk space removed; 2026-12-09: Performance added).
+/// Pages (owner 2026-12-07: Home, Startup apps and Disk space removed; 2026-12-09: Performance added, second).
 const NAV: [&str; 6] = [
     "Claude Code",
+    "Performance",
     "Maintenance",
     "Updates",
     "Apps",
-    "Performance",
     "Settings",
 ];
 const PAGE_CLAUDE: usize = 0;
-const PAGE_MAINT: usize = 1;
-const PAGE_UPDATES: usize = 2;
-const PAGE_APPS: usize = 3;
-const PAGE_PERF: usize = 4;
+const PAGE_PERF: usize = 1;
+const PAGE_MAINT: usize = 2;
+const PAGE_UPDATES: usize = 3;
+const PAGE_APPS: usize = 4;
 const PAGE_SETTINGS: usize = 5;
 const ACT_REPAIR: u32 = 2;
 const ACT_ADD_ROOT: u32 = 3;
@@ -256,10 +256,10 @@ impl App for MainUi {
         // One icon per NAV entry, same order.
         [
             Icon::Terminal,
+            Icon::MonitorHeart,
             Icon::Build,
             Icon::SystemUpdate,
             Icon::Apps,
-            Icon::MonitorHeart,
             Icon::Settings,
         ]
         .get(index)

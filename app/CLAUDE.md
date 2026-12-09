@@ -8,7 +8,7 @@ Entry point and mode dispatch (ADR 0003, 0011). Safe Rust only (`#![forbid(unsaf
   `run_auto` (`--auto`, normal rights: `run_user` with `signin` = Maintenance page, no focus; elevated = refused, ADR 0012),
   install/uninstall/post-update. Any elevated start whose admin folders can't be trusted exits 66 (reason in
   the Windows Application log, source AppHub).
-- `main_ui.rs`: the user window: pages Claude Code, Maintenance, Updates, Apps, Performance, Settings (`NAV` + `PAGE_*`;
+- `main_ui.rs`: the user window: pages Claude Code, Performance, Maintenance, Updates, Apps, Settings (`NAV` + `PAGE_*`;
   Performance samples only while selected (`perf.start/stop` in `ensure_updates`), its "Install PawnIO" queues the
   driver in Apps and switches there; Home,
   Startup apps and Disk space were removed 2026-12-07). Settings = every option, tabs General (version, install folder;

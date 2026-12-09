@@ -16,7 +16,7 @@ driver that only runs signed Pawn modules; its device admits SYSTEM and Administ
 (`D:P(A;;GA;;;SY)(A;;GA;;;BA)`). App Hub's window runs with normal rights and ADR 0003 rules out a service.
 
 ## Decision
-- New page **Performance** (between Apps and Settings) in the user window, sampling once a second on a worker thread
+- New page **Performance** (second, after Claude Code: owner, same day; first placed between Apps and Settings) in the user window, sampling once a second on a worker thread
   only while the page is shown. `pdh.dll` is loaded from System32 at first use (no load-time import: the launcher
   start doesn't pay for it).
 - CPU temperature on AMD Zen (family 0x17 to 0x1A) comes from an **elevated sensors helper**: the page sends the new

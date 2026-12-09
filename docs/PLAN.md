@@ -234,6 +234,7 @@ References like (C5.2) point to Part C.
   icon `monitor_heart`. Exe 1,074,176 B (+58 KB incl. the 10.6 KB module): gate raised to 1.25 MB (owner). Page private
   RAM 7.3-7.6 MB, handles flat over 25 s of sampling. **Pending (owner, UAC):** install PawnIO and the new build, then
   compare Tctl/CCD with HWiNFO. Intel CPU temperature and RAM temperature not done (ADR 0013).
+  Same day (owner): page moved to second place (after Claude Code); temperature shown after the usage ("23% · 52 °C").
 
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
@@ -531,8 +532,8 @@ Scan results are cached with their date; a rescan is explicit.
 
 ### C5.10 Performance (added 2026-12-09, ADR 0013), user rights + elevated sensors helper
 
-- Page between Apps and Settings; samples once a second only while shown (worker thread, PDH query per visit).
-- CPU: `% Processor Utility` + name; temperature from `run\sensors` (AMD Zen, helper renewed every 20 s, lease 45 s)
+- Second page (after Claude Code; owner 2026-12-09); samples once a second only while shown (worker thread, PDH query per visit).
+- Each row: usage then temperature on the right ("23% · 52 °C"). CPU: `% Processor Utility` + name; temperature from `run\sensors` (AMD Zen, helper renewed every 20 s, lease 45 s)
   or the hottest real ACPI thermal zone; else "not available (reason)".
 - GPU (each hardware adapter): busiest-engine utilization, dedicated memory used / total, driver temperature.
 - Memory: in use / total. Disk (each physical disk): active time, read/write speed, temperature (safe buses only).
