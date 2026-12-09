@@ -161,6 +161,26 @@ pub fn memory() -> Option<(u64, u64)> {
         .then(|| (m.ullTotalPhys, m.ullAvailPhys.min(m.ullTotalPhys)))
 }
 
+/// The raw SMBIOS table (`GetSystemFirmwareTable('RSMB')`, no admin needed): the bytes after the 8-byte
+/// `RawSMBIOSData` header. None when the firmware has none (some VMs) or the call fails.
+pub fn smbios() -> Option<Vec<u8>> {
+    use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
+    const RSMB: u32 = u32::from_be_bytes(*b"RSMB");
+    // SAFETY: size query with a null buffer.
+    let n = unsafe { GetSystemFirmwareTable(RSMB, 0, std::ptr::null_mut(), 0) };
+    if n <= 8 || n > 16 * 1024 * 1024 {
+        return None;
+    }
+    let mut b = vec![0u8; n as usize];
+    // SAFETY: buffer of n bytes.
+    let got = unsafe { GetSystemFirmwareTable(RSMB, 0, b.as_mut_ptr().cast(), n) };
+    if got == 0 || got > n {
+        return None;
+    }
+    let len = u32::from_le_bytes([b[4], b[5], b[6], b[7]]) as usize;
+    b.get(8..8 + len.min(got as usize - 8)).map(<[u8]>::to_vec)
+}
+
 fn unsafe_zeroed<T>() -> T {
     // SAFETY: only used for plain-old-data Win32 structs where all-zero is valid.
     unsafe { std::mem::zeroed() }

@@ -76,6 +76,8 @@ struct Snapshot {
     cpu_temp: CpuTemp,
     gpus: Vec<GpuRow>,
     memory: Option<(u64, u64)>,
+    /// Memory row title and module detail from SMBIOS ("G.Skill F5-…", "DDR5 6000 MT/s · 2 of 4 slots").
+    modules: (String, String),
     disks: Vec<DiskRow>,
     /// Performance counters unavailable (turned off or damaged): the reason.
     counters: Option<String>,
@@ -183,22 +185,26 @@ impl PerformancePage {
             }
         }
         header(&mut v, "Memory");
+        let (mem_title, mem_detail) = &s.modules;
+        let with_modules = |t: String| {
+            if mem_detail.is_empty() {
+                t
+            } else {
+                format!("{t} · {mem_detail}")
+            }
+        };
         match s.memory {
             Some((total, avail)) => {
                 let used = total - avail;
                 let p = used as f64 * 100.0 / total as f64;
-                v.push(meter(
-                    "Memory",
-                    Some(p),
-                    None,
-                    format!(
-                        "In use {} / {}",
-                        sample::gb(used).trim_end_matches(" GB"),
-                        sample::gb(total)
-                    ),
-                ));
+                let in_use = format!(
+                    "In use {} / {}",
+                    sample::gb(used).trim_end_matches(" GB"),
+                    sample::gb(total)
+                );
+                v.push(meter(mem_title, Some(p), None, with_modules(in_use)));
             }
-            None => v.push(meter("Memory", None, None, "Not available".into())),
+            None => v.push(meter(mem_title, None, None, with_modules("Not available".into()))),
         }
         if !s.disks.is_empty() {
             header(&mut v, "Disk");
@@ -338,6 +344,8 @@ fn worker(alive: Arc<AtomicBool>, tx: Sender<Snapshot>, waker: Waker) {
     } else {
         TempSource::Zone
     };
+    // Installed modules don't change while the page is open: read the firmware table once per visit.
+    let modules = sample::memory_summary(&system::smbios().map(|t| sample::memory_slots(&t)).unwrap_or_default());
     let cpu_name = apphub_win::reg::get_string(
         apphub_win::reg::Root::LocalMachine,
         r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
@@ -380,6 +388,7 @@ fn worker(alive: Arc<AtomicBool>, tx: Sender<Snapshot>, waker: Waker) {
         }
         let mut snap = Snapshot {
             cpu_name: cpu_name.clone(),
+            modules: modules.clone(),
             cpu: None,
             cpu_temp: CpuTemp::Waiting,
             gpus: Vec::new(),

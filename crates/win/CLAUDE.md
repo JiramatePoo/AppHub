@@ -41,7 +41,7 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
   counter paths, wildcard arrays), `gpu.rs` (D3DKMT adapters: name, VRAM, deci-°C temperature; handles closed every
   call), `storage.rs` (physical drives with access-0 handles: model, bus, SSD, temperature only on safe buses and
   powered-on disks, NVMe health-log fallback), `cpu.rs` (CPUID vendor/family/model), `pawnio.rs` (PawnIO driver
-  IOCTLs, `PciLock` = `Global\Access_PCI`; elevated helper only), `system::memory`. Units: `docs/claude/performance.md`.
+  IOCTLs, `PciLock` = `Global\Access_PCI`; elevated helper only), `system::memory`, `system::smbios` (raw table). Units: `docs/claude/performance.md`.
 - `instance.rs` also: `AdminEvent` (auto-reset event in the admin namespace; sensors lease renewal).
 - `window.rs`: focus another instance, `wake_all(class)` (posts the widget kit's wake-up; elevated → user window is
   allowed by UIPI), message box.

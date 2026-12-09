@@ -252,9 +252,310 @@ pub fn pct(v: f64) -> u8 {
     }
 }
 
+/// One memory slot from SMBIOS type 17 ("Memory Device", DMTF DSP0134).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemorySlot {
+    /// Installed size in MB; 0 = empty slot.
+    pub size_mb: u64,
+    /// SMBIOS memory type (0x1A DDR4, 0x22 DDR5, ...).
+    pub kind: u8,
+    /// Rated speed in MT/s (0 = unknown).
+    pub speed: u32,
+    /// Speed the BIOS set, in MT/s (0 = unknown).
+    pub configured: u32,
+    pub manufacturer: String,
+    pub part: String,
+}
+
+/// Memory slots of an SMBIOS table (the bytes after `RawSMBIOSData`'s header). Bounds-checked: a truncated or odd
+/// table gives fewer slots, never a panic. Offsets (DSP0134 type 17): Size 0x0C (0x7FFF: Extended Size 0x1C, MB;
+/// bit 15: KB), Memory Type 0x12, Speed 0x15 (0xFFFF: Extended Speed 0x54), Manufacturer 0x17, Part Number 0x1A,
+/// Configured Memory Speed 0x20 (0xFFFF: 0x58).
+pub fn memory_slots(t: &[u8]) -> Vec<MemorySlot> {
+    let u16_at = |b: &[u8], i: usize| b.get(i..i + 2).map(|s| u16::from_le_bytes([s[0], s[1]]));
+    let u32_at = |b: &[u8], i: usize| b.get(i..i + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
+    let mut out = Vec::new();
+    let mut p = 0usize;
+    // At most 4096 structures: a corrupt table can't loop for long.
+    for _ in 0..4096 {
+        let (Some(&kind), Some(&len)) = (t.get(p), t.get(p + 1)) else {
+            break;
+        };
+        let len = len as usize;
+        if len < 4 || p + len > t.len() {
+            break;
+        }
+        let rec = &t[p..p + len];
+        // The string set follows the formatted part and ends with two NULs.
+        let mut q = p + len;
+        let mut strings: Vec<String> = Vec::new();
+        if t.get(q) == Some(&0) {
+            q += 2;
+        } else {
+            while let Some(&c) = t.get(q) {
+                if c == 0 {
+                    q += 1;
+                    break;
+                }
+                let end = t[q..].iter().position(|&x| x == 0).map_or(t.len(), |e| q + e);
+                strings.push(String::from_utf8_lossy(&t[q..end]).trim().to_string());
+                q = end + 1;
+            }
+        }
+        let s = |i: usize| -> String {
+            rec.get(i)
+                .and_then(|&k| (k as usize).checked_sub(1))
+                .and_then(|k| strings.get(k).cloned())
+                .unwrap_or_default()
+        };
+        if kind == 17 && len >= 0x15 {
+            let size = u16_at(rec, 0x0C).unwrap_or(0);
+            let size_mb = match size {
+                0 | 0xFFFF => 0,
+                0x7FFF => u32_at(rec, 0x1C).unwrap_or(0) as u64 & 0x7FFF_FFFF,
+                s if s & 0x8000 != 0 => (s & 0x7FFF) as u64 / 1024,
+                s => s as u64,
+            };
+            let speed_at = |base: usize, ext: usize| match u16_at(rec, base) {
+                Some(0xFFFF) => u32_at(rec, ext).unwrap_or(0),
+                Some(v) => v as u32,
+                None => 0,
+            };
+            out.push(MemorySlot {
+                size_mb,
+                kind: rec.get(0x12).copied().unwrap_or(0),
+                speed: speed_at(0x15, 0x54),
+                configured: speed_at(0x20, 0x58),
+                manufacturer: s(0x17),
+                part: s(0x1A),
+            });
+        }
+        if kind == 127 {
+            break;
+        }
+        p = q;
+    }
+    out
+}
+
+/// "DDR5" for an SMBIOS memory type, "" when unknown.
+pub fn memory_type(kind: u8) -> &'static str {
+    match kind {
+        0x18 => "DDR3",
+        0x1A => "DDR4",
+        0x1B => "LPDDR",
+        0x1C => "LPDDR2",
+        0x1D => "LPDDR3",
+        0x1E => "LPDDR4",
+        0x22 => "DDR5",
+        0x23 => "LPDDR5",
+        _ => "",
+    }
+}
+
+/// A real text field: not empty, not a placeholder, not a bare JEDEC hex code some firmware writes.
+fn meaningful(s: &str) -> bool {
+    let l = s.trim().to_ascii_lowercase();
+    !(l.is_empty()
+        || [
+            "unknown",
+            "undefined",
+            "not specified",
+            "none",
+            "n/a",
+            "to be filled by o.e.m.",
+        ]
+        .contains(&l.as_str())
+        || (l.len() <= 4 && l.chars().all(|c| c.is_ascii_hexdigit()))
+        || l.chars().all(|c| c == '0'))
+}
+
+/// Brand from a part-number prefix, for firmware that reports the manufacturer as "Unknown".
+pub fn brand_from_part(part: &str) -> Option<&'static str> {
+    const PREFIXES: [(&str, &str); 14] = [
+        ("F3-", "G.Skill"),
+        ("F4-", "G.Skill"),
+        ("F5-", "G.Skill"),
+        ("CM", "Corsair"),
+        ("KF", "Kingston"),
+        ("KHX", "Kingston"),
+        ("KVR", "Kingston"),
+        ("CT", "Crucial"),
+        ("BL", "Crucial"),
+        ("M3", "Samsung"),
+        ("M4", "Samsung"),
+        ("HM", "SK hynix"),
+        ("MT", "Micron"),
+        ("AX", "ADATA"),
+    ];
+    let p = part.trim().to_ascii_uppercase();
+    PREFIXES.iter().find(|(x, _)| p.starts_with(x)).map(|(_, b)| *b)
+}
+
+/// The Memory row's title and its extra detail ("DDR5 6000 MT/s · 2 of 4 slots") from the slots.
+pub fn memory_summary(slots: &[MemorySlot]) -> (String, String) {
+    let used: Vec<&MemorySlot> = slots.iter().filter(|s| s.size_mb > 0).collect();
+    if used.is_empty() {
+        return ("Memory".into(), String::new());
+    }
+    let first = used[0];
+    let same_part = meaningful(&first.part) && used.iter().all(|s| s.part == first.part);
+    let title = if same_part {
+        let brand = if meaningful(&first.manufacturer) {
+            Some(first.manufacturer.as_str())
+        } else {
+            brand_from_part(&first.part)
+        };
+        match brand {
+            Some(b) if !first.part.to_ascii_lowercase().starts_with(&b.to_ascii_lowercase()) => {
+                format!("{b} {}", first.part)
+            }
+            _ => first.part.clone(),
+        }
+    } else {
+        "Memory".into()
+    };
+    let mut parts = Vec::new();
+    let kind = memory_type(first.kind);
+    let speed = used
+        .iter()
+        .map(|s| if s.configured > 0 { s.configured } else { s.speed })
+        .filter(|&v| v > 0)
+        .min();
+    match (kind.is_empty(), speed) {
+        (false, Some(v)) => parts.push(format!("{kind} {v} MT/s")),
+        (false, None) => parts.push(kind.to_string()),
+        (true, Some(v)) => parts.push(format!("{v} MT/s")),
+        (true, None) => {}
+    }
+    parts.push(if slots.len() > used.len() {
+        format!("{} of {} slots", used.len(), slots.len())
+    } else {
+        apphub_core::names::count(used.len() as u64, "module")
+    });
+    (title, parts.join(" · "))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One SMBIOS type 17 record (length 0x5C, SMBIOS 3.3+) with its strings.
+    fn type17(size: u16, kind: u8, speed: u16, conf: u16, mfr: &str, part: &str) -> Vec<u8> {
+        let mut r = vec![0u8; 0x5C];
+        r[0] = 17;
+        r[1] = 0x5C;
+        // 32 GB and more don't fit the 16-bit field: 0x7FFF + Extended Size (MB), as real firmware writes it.
+        if size >= 0x7FFF {
+            r[0x0C..0x0E].copy_from_slice(&0x7FFFu16.to_le_bytes());
+            r[0x1C..0x20].copy_from_slice(&(size as u32).to_le_bytes());
+        } else {
+            r[0x0C..0x0E].copy_from_slice(&size.to_le_bytes());
+        }
+        r[0x10] = 1; // locator
+        r[0x12] = kind;
+        r[0x15..0x17].copy_from_slice(&speed.to_le_bytes());
+        r[0x17] = 2;
+        r[0x1A] = 3;
+        r[0x20..0x22].copy_from_slice(&conf.to_le_bytes());
+        for s in ["DIMMA2", mfr, part] {
+            r.extend_from_slice(s.as_bytes());
+            r.push(0);
+        }
+        r.push(0);
+        r
+    }
+
+    fn end() -> Vec<u8> {
+        vec![127, 4, 0, 0, 0, 0]
+    }
+
+    #[test]
+    fn memory_slots_of_the_dev_pc() {
+        // As read on the dev PC (MSI MS-7E49, SMBIOS 3.8): two G.Skill DDR5 sticks, two empty slots, brand "Unknown".
+        let mut t = Vec::new();
+        t.extend(type17(0, 0x02, 0, 0, "Unknown", "Unknown"));
+        t.extend(type17(32768, 0x22, 6000, 6000, "Unknown", "F5-6000J3238G32G"));
+        t.extend(type17(0, 0x02, 0, 0, "Unknown", "Unknown"));
+        t.extend(type17(32768, 0x22, 6000, 6000, "Unknown", "F5-6000J3238G32G"));
+        t.extend(end());
+        let s = memory_slots(&t);
+        assert_eq!(s.len(), 4);
+        assert_eq!(s[1].size_mb, 32768);
+        assert_eq!(s[1].configured, 6000);
+        assert_eq!(
+            memory_summary(&s),
+            (
+                "G.Skill F5-6000J3238G32G".to_string(),
+                "DDR5 6000 MT/s · 2 of 4 slots".to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn memory_summary_edge_cases() {
+        let slot = |part: &str, mfr: &str, conf: u32| MemorySlot {
+            size_mb: 16384,
+            kind: 0x1A,
+            speed: 3200,
+            configured: conf,
+            manufacturer: mfr.into(),
+            part: part.into(),
+        };
+        // Mixed kit: generic title, slowest speed.
+        let (t, d) = memory_summary(&[slot("CMK16GX4M2B3200C16", "", 3200), slot("F4-3600C16-8GVKC", "", 2933)]);
+        assert_eq!((t.as_str(), d.as_str()), ("Memory", "DDR4 2933 MT/s · 2 modules"));
+        // Real manufacturer string wins; brand not repeated when the part starts with it.
+        assert_eq!(
+            memory_summary(&[slot("M378A2K43EB1", "Samsung", 0)]).0,
+            "Samsung M378A2K43EB1"
+        );
+        assert_eq!(memory_summary(&[slot("Kingston X", "Kingston", 0)]).0, "Kingston X");
+        // Hex JEDEC code as manufacturer, unknown prefix: part only. Rated speed when no configured speed.
+        let (t, d) = memory_summary(&[slot("XYZ123", "04CD", 0)]);
+        assert_eq!((t.as_str(), d.as_str()), ("XYZ123", "DDR4 3200 MT/s · 1 module"));
+        // Soldered memory without a part number.
+        assert_eq!(memory_summary(&[slot("", "", 0)]).0, "Memory");
+        assert_eq!(memory_summary(&[]), ("Memory".to_string(), String::new()));
+    }
+
+    #[test]
+    fn memory_slots_never_panic_on_bad_tables() {
+        assert!(memory_slots(&[]).is_empty());
+        assert!(memory_slots(&[17]).is_empty());
+        assert!(memory_slots(&[17, 2, 0, 0]).is_empty(), "length below 4");
+        assert!(memory_slots(&[17, 200, 0, 0, 0]).is_empty(), "length past the end");
+        let mut cut = type17(8192, 0x22, 4800, 4800, "x", "y");
+        cut.truncate(0x5C + 3); // strings cut off
+        let s = memory_slots(&cut);
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].size_mb, 8192);
+        // Short SMBIOS 2.x record: no configured speed field.
+        let mut old = vec![0u8; 0x15];
+        old[0] = 17;
+        old[1] = 0x15;
+        old[0x0C..0x0E].copy_from_slice(&4096u16.to_le_bytes());
+        old.extend([0, 0]);
+        assert_eq!(memory_slots(&old)[0].configured, 0);
+        // Extended size and speed.
+        let mut big = type17(0xFFFF, 0x22, 0xFFFF, 0, "", "");
+        big[0x1C..0x20].copy_from_slice(&65536u32.to_le_bytes());
+        big[0x54..0x58].copy_from_slice(&70000u32.to_le_bytes());
+        let s = memory_slots(&big);
+        assert_eq!((s[0].size_mb, s[0].speed), (65536, 70000));
+        assert!(brand_from_part("f5-6000").is_some());
+        assert_eq!(brand_from_part("ZZZ"), None);
+    }
+
+    #[test]
+    fn this_pc_table_parses() {
+        // Real firmware table: every slot found has a sane size; no panic.
+        if let Some(t) = apphub_win::system::smbios() {
+            for s in memory_slots(&t) {
+                assert!(s.size_mb <= 4 * 1024 * 1024, "{s:?}");
+            }
+        }
+    }
 
     fn inst(v: &[(&str, f64)]) -> Vec<(String, f64)> {
         v.iter().map(|(n, x)| (n.to_string(), *x)).collect()

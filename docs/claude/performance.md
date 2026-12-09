@@ -12,6 +12,7 @@ Radeon iGPU, Samsung 990 PRO NVMe; Windows 11 Home 26H2) on 2026-12-09 unless ma
 | GPU temperature | D3DKMT `KMTQAITYPE_ADAPTERPERFDATA` (62) `Temperature` | deci-°C (410 = 41 °C, matches Task Manager); 0 = not reported; WDDM 2.4+ |
 | GPU list | `D3DKMTEnumAdapters2` + `KMTQAITYPE_ADAPTERTYPE` (15) | skip `SoftwareDevice` (bit 2) and non-render adapters: Basic Render answers PERFDATA with 0xC000000D |
 | Memory | `GlobalMemoryStatusEx` | in use = total − available |
+| Memory modules | SMBIOS type 17 via `GetSystemFirmwareTable('RSMB')` (no admin), read once per visit | part number, type (0x22 DDR5), Configured Memory Speed in MT/s (the running speed; desktop RAM doesn't change it at run time); size 0x7FFF = Extended Size (MB) |
 | Disk activity | `\PhysicalDisk(*)\% Idle Time`, `Disk Read/Write Bytes/sec` | instances `0 C:`; active = 100 − idle, clamped (idle > 100 reported elsewhere) |
 | Disk temperature | `IOCTL_STORAGE_QUERY_PROPERTY` + `StorageDeviceTemperatureProperty` (52), handle access 0, no admin | °C; first `STORAGE_TEMPERATURE_INFO` at byte 24 (index 0 = NVMe composite); fallback NVMe health log 0x02 bytes 1-2 in K |
 | CPU temperature (AMD) | helper: PawnIO `ioctl_read_smn` | Tctl SMN 0x59800 `(raw>>21)*0.125`, −49 if bit 19 or bits 17:16 = 11; CCD `0x59800+off+4i`, valid bit 11, `(raw&0x7FF)*0.125-49` |
@@ -31,6 +32,8 @@ Radeon iGPU, Samsung 990 PRO NVMe; Windows 11 Home 26H2) on 2026-12-09 unless ma
 - `ui-shots.ps1 -WaitMs 2500` or more for this page (rate counters); a `-Tag` starting with `-w` is parsed as `-WaitMs`.
 - The installed App Hub must know the `sensors` verb: a local build talking to an older installed copy shows
   "the admin task didn't answer" (the old helper refuses the token, exit 64).
+- The dev PC's MSI firmware reports the module manufacturer as "Unknown" and a bogus Module Manufacturer ID (0x0600, also
+  on empty slots): the brand comes from the part-number prefix (`F5-` = G.Skill, `sample::brand_from_part`).
 - PawnIO install: winget `namazso.PawnIO` (2.2.0 on 2026-12-09); its installer returns 3010 when a restart is needed.
 
 Last verified: 2026-12-09

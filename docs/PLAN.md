@@ -234,7 +234,9 @@ References like (C5.2) point to Part C.
   icon `monitor_heart`. Exe 1,074,176 B (+58 KB incl. the 10.6 KB module): gate raised to 1.25 MB (owner). Page private
   RAM 7.3-7.6 MB, handles flat over 25 s of sampling. **Pending (owner, UAC):** install PawnIO and the new build, then
   compare Tctl/CCD with HWiNFO. Intel CPU temperature and RAM temperature not done (ADR 0013).
-  Same day (owner): page moved to second place (after Claude Code); temperature shown after the usage ("23% · 52 °C").
+  Same day (owner): page moved to second place (after Claude Code); temperature shown after the usage ("23% · 52 °C");
+  Memory row named after the modules (SMBIOS part number + brand) with type, running speed and slots.
+  Verified after installing PawnIO: Tctl 57-63 °C, CCD 1/2 40-55 / 36-45 °C on the 9950X.
 
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
@@ -536,7 +538,7 @@ Scan results are cached with their date; a rescan is explicit.
 - Each row: usage then temperature on the right ("23% · 52 °C"). CPU: `% Processor Utility` + name; temperature from `run\sensors` (AMD Zen, helper renewed every 20 s, lease 45 s)
   or the hottest real ACPI thermal zone; else "not available (reason)".
 - GPU (each hardware adapter): busiest-engine utilization, dedicated memory used / total, driver temperature.
-- Memory: in use / total. Disk (each physical disk): active time, read/write speed, temperature (safe buses only).
+- Memory: module name (SMBIOS part number + brand), in use / total, type, running speed (MT/s), slots used. Disk (each physical disk): active time, read/write speed, temperature (safe buses only).
 - Details, units and gotchas: `docs/claude/performance.md`.
 
 ### C5.9 Self-update (decided 2026-12-07: public repo, manual check only)
