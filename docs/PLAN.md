@@ -236,7 +236,7 @@ References like (C5.2) point to Part C.
   compare Tctl/CCD with HWiNFO. Intel CPU temperature and RAM temperature not done (ADR 0013).
   Same day (owner): page moved to second place (after Claude Code); temperature shown after the usage ("23% · 52 °C");
   Memory row named after the modules (SMBIOS part number + brand) with type, running speed and slots; dedicated GPUs
-  listed first.
+  listed first; CPU row without a detail line (CCDs not shown), GPU detail "Memory 4.2 / 23.9 GB".
   Verified after installing PawnIO: Tctl 57-63 °C, CCD 1/2 40-55 / 36-45 °C on the 9950X. RAM: launcher start
   4.0-4.1 MB (unchanged), Performance 8.4-8.6 MB flat over 60 s, ~7.9 MB after leaving it (pdh.dll stays loaded).
 
@@ -539,7 +539,7 @@ Scan results are cached with their date; a rescan is explicit.
 - Second page (after Claude Code; owner 2026-12-09); samples once a second only while shown (worker thread, PDH query per visit).
 - Each row: usage then temperature on the right ("23% · 52 °C"). CPU: `% Processor Utility` + name; temperature from `run\sensors` (AMD Zen, helper renewed every 20 s, lease 45 s)
   or the hottest real ACPI thermal zone; else "not available (reason)".
-- GPU (each hardware adapter): busiest-engine utilization, dedicated memory used / total, driver temperature.
+- GPU (each hardware adapter, dedicated first): busiest-engine utilization, dedicated memory used / total ("Memory"), driver temperature.
 - Memory: module name (SMBIOS part number + brand), in use / total, type, running speed (MT/s), slots used. Disk (each physical disk): active time, read/write speed, temperature (safe buses only).
 - Details, units and gotchas: `docs/claude/performance.md`.
 

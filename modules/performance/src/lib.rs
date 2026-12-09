@@ -146,17 +146,11 @@ impl PerformancePage {
             ));
         }
         header(&mut v, "CPU");
-        // The temperature sits next to the usage (owner 2026-12-09); the detail line keeps CCDs or why it's missing.
+        // The temperature sits next to the usage (owner 2026-12-09); the detail line only says why it's missing.
         let (temp, detail) = match &s.cpu_temp {
             CpuTemp::Waiting => (None, "Temperature: reading…".to_string()),
-            CpuTemp::Value { tctl, ccds } => (
-                Some(*tctl),
-                ccds.iter()
-                    .enumerate()
-                    .map(|(i, c)| format!("CCD {} {}", i + 1, sample::celsius(*c)))
-                    .collect::<Vec<_>>()
-                    .join(" · "),
-            ),
+            // Per-CCD values stay in `run\sensors` but aren't shown (owner 2026-12-09: one line is enough).
+            CpuTemp::Value { tctl, .. } => (Some(*tctl), String::new()),
             CpuTemp::NeedsDriver => (None, "Temperature: needs the PawnIO driver".to_string()),
             CpuTemp::Unavailable(why) => (None, format!("Temperature: not available ({why})")),
         };
@@ -176,7 +170,7 @@ impl PerformancePage {
                     && let Some(u) = g.used
                 {
                     d.push(format!(
-                        "Dedicated GPU memory {} / {}",
+                        "Memory {} / {}",
                         sample::gb(u).trim_end_matches(" GB"),
                         sample::gb(g.total)
                     ));
