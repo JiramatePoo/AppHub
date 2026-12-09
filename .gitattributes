@@ -8,3 +8,4 @@
 # Captured real tool outputs used by parser tests: keep the bytes exactly as captured.
 **/tests/fixtures/** -text
 *.bin binary
+*.zip binary

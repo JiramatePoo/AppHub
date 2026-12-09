@@ -11,6 +11,7 @@ and after every context summary.
 - `modules/`: one crate per feature page; adding a feature = one new folder + one line in `app/`.
 - `tools/`: `keygen` (release signing), `icons` (Material Symbols subsets, `make-app-ico.ps1` app icon), `ui-shots.ps1` (page screenshots),
   `clean-stale.ps1` (deletes stale build output of our crates; run before the final build of each change).
+- `THIRD-PARTY-NOTICES.md`: licences of embedded third-party parts (attached to every release; keep in step with assets).
 - `docs/decisions/`: ADRs (index `README.md`). `docs/claude/`: area gotchas (`rust-win32.md` first).
 - `.github/workflows/ci.yml`: build, clippy, fmt, tests, exe size gate, cargo-audit.
 

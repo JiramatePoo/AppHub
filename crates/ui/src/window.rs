@@ -104,7 +104,7 @@ pub enum Node {
         pct: Option<u8>,
     },
     /// A measurement row (Performance page): title and value on one line, a detail line under them, a flat bar for
-    /// `pct` (gliding to each new value, no wave). Groups with other `Meter` rows.
+    /// `pct` (set at once, no glide, no wave: it changes every second). Groups with other `Meter` rows.
     Meter {
         title: String,
         /// Right-aligned on the title line ("23%").
@@ -236,6 +236,8 @@ pub trait App {
     fn can_close(&mut self, _ctx: &mut Ctx) -> bool {
         true
     }
+    /// The window was minimized (`false`) or shown again (`true`): pause work that only feeds what is on screen.
+    fn visible(&mut self, _visible: bool, _ctx: &mut Ctx) {}
 }
 
 /// How the window first appears.
@@ -361,6 +363,11 @@ pub(crate) struct State {
     pub nav_shown: usize,
     /// Set by paint while something needs frames without a spring (wavy progress).
     pub wants_frames: bool,
+    /// Page the content was last laid out for: a page switch made by the app itself (not a nav click) also starts
+    /// at the top.
+    page_seen: usize,
+    /// Minimized (the app was told through `App::visible`).
+    minimized: bool,
     frames: Option<crate::vsync::FrameClock>,
     /// Last target of each value animated by `follow` (cleared on page change).
     pub shown: Vec<(Key, f32)>,
@@ -508,7 +515,10 @@ pub fn run(app: Box<dyn App>, opts: RunOptions) -> i32 {
 
         let nav = app.nav();
         let now = Instant::now();
+        let page_seen = app.selected();
         let state = Box::new(State {
+            page_seen,
+            minimized: false,
             app,
             opts: opts.clone(),
             dpi: 96,
@@ -712,6 +722,13 @@ fn activate(hwnd: HWND, s: &mut State, hit: Hit) {
 
 fn after_callback(hwnd: HWND, s: &mut State, ctx: Ctx) {
     s.dirty = true;
+    let page = s.app.selected();
+    if page != s.page_seen {
+        s.page_seen = page;
+        s.scroll = 0;
+        s.anim.cancel(Key::Scroll);
+        drop_pull(s);
+    }
     let title: Vec<u16> = s.app.title().encode_utf16().chain(Some(0)).collect();
     // SAFETY: valid window.
     unsafe {
@@ -1282,6 +1299,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     s.scroll_hide_at = None;
                     drop_pull(s);
                     s.stop_frames();
+                    if !s.minimized {
+                        s.minimized = true;
+                        let mut ctx = Ctx { hwnd, close: false };
+                        s.app.visible(false, &mut ctx);
+                    }
+                } else if s.minimized && (wp == SIZE_RESTORED as usize || wp == SIZE_MAXIMIZED as usize) {
+                    s.minimized = false;
+                    let mut ctx = Ctx { hwnd, close: false };
+                    s.app.visible(true, &mut ctx);
+                    after_callback(hwnd, s, ctx);
                 }
                 DefWindowProcW(hwnd, msg, wp, lp)
             }

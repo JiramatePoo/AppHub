@@ -13,7 +13,7 @@ Safe Rust only (`#![forbid(unsafe_code)]`). Uses `apphub-win` for system calls.
   waiting parent), copy exe (rename-aside if locked), data folders, all-users shortcut "App Hub.lnk" (old "AppHub.lnk" removed), uninstall entry, HKLM key, tasks last (ADR 0012).
 - `admin.rs`: `request(Action)` starts the task `AppHub Admin` with a token (UAC fallback under Administrator
   Protection or when the task fails); `Pending` (poll `run\result-<id>`, start/running timeouts), `Ticker` (1 s wakes
-  while a window waits), `Outcome` (result file format), `request_quiet` (no success log line: the sensors lease).
+  while a window waits), `Outcome` (result file format), `request_background` (task only, never a UAC prompt, no success log line: the sensors lease).
 - `task_xml.rs`: XML of both tasks (pure + tests; Admin = highest run level, Auto-run = normal rights, ADR 0012). The first install with HKLM `AutoRunConfigured` unset turns the
   auto-run on; later repairs keep the user's choice.
 - `settings.rs`: user `settings.toml` (TOML subset: strings, string lists, comments, BOM). Known keys `roots`,

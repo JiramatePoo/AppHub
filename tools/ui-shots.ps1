@@ -3,21 +3,33 @@ param(
     [Parameter(Mandatory)] [string]$OutDir,
     [string]$Tag = "",
     [int]$Pages = 6,
-    # Page left selected at the end (the user window remembers its last page).
-    [int]$RestorePage = 0,
+    # Page left selected at the end (the user window remembers its last page). -1 = the page it opened on (from the
+    # user's settings.toml), so a run doesn't change where App Hub opens next.
+    [int]$RestorePage = -1,
     # Debug builds read APPHUB_TEST_LOOK=light|dark|hc, APPHUB_TEST_ACCENT=RRGGBB, APPHUB_TEST_MOTION=off,
     # APPHUB_TEST_DPI=144, APPHUB_FRAME_STATS=<file>.
     [hashtable]$EnvVars = @{},
-    # Nav rail geometry in dp (first item centre, item pitch): expanded rail, 6 items at 920 x 600.
+    # Nav rail geometry in dp (first item centre, item pitch): expanded rail, 6 items at 920 x 600. With
+    # APPHUB_TEST_DPI the window draws scaled but GetDpiForWindow still reports the real DPI: scale these by hand
+    # (APPHUB_TEST_DPI=144 on a 96-DPI screen: -NavTop 60 -NavStep 78).
     [int]$NavTop = 40,
     [int]$NavStep = 52,
-    # Wait after each page click before the capture (Performance needs ~2500 for its rate counters).
+    # Wait after each page click before the capture (900 shows Performance's usage; ~2500 also its CPU temperature,
+    # which comes from the elevated helper).
     [int]$WaitMs = 900
 )
 # Captures every nav page of the user window with PrintWindow (PW_RENDERFULLCONTENT), never CopyFromScreen (that would
 # capture whatever window is in front). Clicks are posted messages, so the real mouse is not moved.
-# Example: powershell -File tools/ui-shots.ps1 -Exe target\debug\AppHub.exe -OutDir $env:TEMP\shots -EnvVars @{APPHUB_TEST_LOOK='light'}
+# Example (from PowerShell; -File can't pass a hashtable): & .\tools\ui-shots.ps1 -Exe target\debug\AppHub.exe
+#   -OutDir $env:TEMP\shots -EnvVars @{APPHUB_TEST_LOOK='light'}
 $ErrorActionPreference = 'Stop'
+if ($RestorePage -lt 0) {
+    # Same order as NAV in app/src/main_ui.rs.
+    $nav = @('Claude Code', 'Performance', 'Maintenance', 'Updates', 'Apps', 'Settings')
+    $settings = Join-Path $env:LOCALAPPDATA 'AppHub\settings.toml'
+    $last = if (Test-Path $settings) { Select-String -Path $settings -Pattern '^last_page = "(.*)"' | Select-Object -First 1 } else { $null }
+    $RestorePage = if ($last) { [Math]::Max(0, [array]::IndexOf($nav, $last.Matches[0].Groups[1].Value)) } else { 0 }
+}
 Add-Type -AssemblyName System.Drawing
 Add-Type -Namespace Shot -Name W -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);

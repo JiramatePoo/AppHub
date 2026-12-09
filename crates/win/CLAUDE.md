@@ -38,7 +38,7 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - `tasks.rs`: Task Scheduler COM (root folder): register from XML, run with `$(Arg0)`, enable, `runs_highest`, delete. `Com` guard.
 - `shortcut.rs`: `.lnk` via IShellLinkW (makes its own COM guard; test on a fresh thread).
 - Hardware (Performance page, ADR 0013): `pdh.rs` (PDH query; pdh.dll loaded from System32 at first use, English
-  counter paths, wildcard arrays), `gpu.rs` (D3DKMT adapters: name, VRAM, deci-°C temperature; handles closed every
+  counter paths, wildcard arrays), `gpu.rs` (D3DKMT adapters: name, dedicated memory, deci-°C temperature; handles closed every
   call; `order` = dedicated GPUs first), `storage.rs` (physical drives with access-0 handles: model, bus, SSD, temperature only on safe buses and
   powered-on disks, NVMe health-log fallback), `cpu.rs` (CPUID vendor/family/model), `pawnio.rs` (PawnIO driver
   IOCTLs, `PciLock` = `Global\Access_PCI`; elevated helper only), `system::memory`, `system::smbios` (raw table). Units: `docs/claude/performance.md`.

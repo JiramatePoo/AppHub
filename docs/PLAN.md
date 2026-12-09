@@ -231,14 +231,19 @@ References like (C5.2) point to Part C.
 - [x] **Added 2026-12-09 (owner): Performance page** (ADR 0013, C5.10, `docs/claude/performance.md`). Usage of CPU,
   each GPU, memory and each disk, temperatures of GPUs and drives (no admin), CPU temperature on AMD Zen through the
   elevated sensors helper + PawnIO (offered as an Apps install when missing). Rows with flat bars (`Node::Meter`), nav
-  icon `monitor_heart`. Exe 1,074,176 B (+58 KB incl. the 10.6 KB module): gate raised to 1.25 MB (owner). Page private
-  RAM 7.3-7.6 MB, handles flat over 25 s of sampling. **Pending (owner, UAC):** install PawnIO and the new build, then
-  compare Tctl/CCD with HWiNFO. Intel CPU temperature and RAM temperature not done (ADR 0013).
+  icon `monitor_heart`. Exe 1,074,176 B at first (+58 KB incl. the 10.6 KB module): gate raised to 1.25 MB (owner).
+  Page private RAM 7.3-7.6 MB in the first build (60 s measurement below). Owner installed PawnIO and the new build
+  the same day (readings below); a side-by-side check with HWiNFO is still open. Intel CPU temperature and RAM
+  temperature not done (ADR 0013).
   Same day (owner): page moved to second place (after Claude Code); temperature shown with the usage ("52 °C · 23%", temperature first since the same day);
   Memory row named after the modules (SMBIOS part number + brand) with the running speed; dedicated GPUs
   listed first; CPU row without a detail line (CCDs not shown), GPU detail "Memory 4.2 / 23.9 GB".
   Verified after installing PawnIO: Tctl 57-63 °C, CCD 1/2 40-55 / 36-45 °C on the 9950X. RAM: launcher start
   4.0-4.1 MB (unchanged), Performance 8.4-8.6 MB flat over 60 s, ~7.9 MB after leaving it (pdh.dll stays loaded).
+  Review (5 agents, owner request): fixed a UAC prompt every 20 s when the admin task fails, a lost lease renewal,
+  "didn't answer" flashes, PawnIO installed-but-not-running shown as missing, GPU "0%" without data, disk refresh on
+  reused numbers, hard disks woken by temperature queries, JEDEC hex as RAM brand, sampling while minimized,
+  bars gliding every second (~25 % of a core in repaints: now set at once), LGPL notices + source with each release (`THIRD-PARTY-NOTICES.md`); ADR 0013 amendment.
 
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).

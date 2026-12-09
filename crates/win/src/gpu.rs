@@ -56,15 +56,26 @@ fn query<T>(h: u32, kind: KMTQUERYADAPTERINFOTYPE, out: &mut T) -> bool {
 }
 
 /// Hardware adapters that can render (skips Microsoft Basic Render / software and display-only adapters). Empty when
-/// the call fails (no WDDM driver, remote sessions without a GPU).
+/// the call fails (no WDDM driver, remote sessions without a GPU). Tried twice: an adapter that appears between the
+/// count and the fill (eGPU plugged in, driver install or reset) makes the fill call fail once.
 pub fn adapters() -> Vec<Adapter> {
+    match try_adapters() {
+        Some(v) => v,
+        None => try_adapters().unwrap_or_default(),
+    }
+}
+
+fn try_adapters() -> Option<Vec<Adapter>> {
     let mut e = D3DKMT_ENUMADAPTERS2 {
         NumAdapters: 0,
         pAdapters: std::ptr::null_mut(),
     };
     // SAFETY: first call with a null array returns the count.
-    if unsafe { D3DKMTEnumAdapters2(&mut e) } < 0 || e.NumAdapters == 0 {
-        return Vec::new();
+    if unsafe { D3DKMTEnumAdapters2(&mut e) } < 0 {
+        return None;
+    }
+    if e.NumAdapters == 0 {
+        return Some(Vec::new());
     }
     let mut list: Vec<D3DKMT_ADAPTERINFO> = (0..e.NumAdapters.min(64))
         // SAFETY: plain struct, all-zero is valid.
@@ -74,7 +85,7 @@ pub fn adapters() -> Vec<Adapter> {
     e.pAdapters = list.as_mut_ptr();
     // SAFETY: array of NumAdapters entries; the call fills at most that many and opens one handle per entry.
     if unsafe { D3DKMTEnumAdapters2(&mut e) } < 0 {
-        return Vec::new();
+        return None;
     }
     let n = (e.NumAdapters as usize).min(list.len());
     let mut out = Vec::new();
@@ -94,7 +105,7 @@ pub fn adapters() -> Vec<Adapter> {
         unsafe { D3DKMTCloseAdapter(&c) };
     }
     order(&mut out);
-    out
+    Some(out)
 }
 
 fn read(a: &D3DKMT_ADAPTERINFO, h: u32, kind: u32) -> Adapter {

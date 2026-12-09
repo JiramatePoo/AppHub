@@ -38,7 +38,13 @@ fn engine_key(name: &str) -> Option<(String, String)> {
     let rest = &name[l..];
     // luid_0x00000000_0x0000fc05 = 26 characters
     let luid = rest.get(..26)?.to_ascii_lowercase();
-    let after = rest.get(27..)?; // skip "_"
+    // Exactly luid_0x<8 hex>_0x<8 hex>, then "_".
+    let b = luid.as_bytes();
+    let hex = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_hexdigit);
+    if !(hex(7..15) && &luid[15..18] == "_0x" && hex(18..26) && rest.as_bytes().get(26) == Some(&b'_')) {
+        return None;
+    }
+    let after = rest.get(27..)?;
     let eng_at = after.find("_engtype_")?;
     let engine = after[..eng_at].to_string(); // "phys_0_eng_3"
     engine.starts_with("phys_").then_some((luid, engine))
@@ -179,7 +185,10 @@ impl Sensors {
         let mut time = None;
         let mut tctl = None;
         let mut ccds = Vec::new();
-        for line in text.lines().take(32) {
+        if text.lines().count() > 32 {
+            return None;
+        }
+        for line in text.lines() {
             let mut f = line.split('\t');
             match (f.next(), f.next()) {
                 (Some("state"), Some("missing")) => return Some(Sensors::Missing),
@@ -190,8 +199,8 @@ impl Sensors {
                     return Some(Sensors::Failed(why));
                 }
                 (Some("time"), Some(v)) => time = v.parse::<i64>().ok(),
-                (Some("tctl"), Some(v)) => tctl = v.parse::<f32>().ok().filter(|t| t.is_finite()),
-                (Some("ccd"), Some(v)) => ccds.extend(v.parse::<f32>().ok().filter(|t| t.is_finite())),
+                (Some("tctl"), Some(v)) => tctl = Some(v.parse::<f32>().ok().filter(|t| plausible_cpu(*t))?),
+                (Some("ccd"), Some(v)) => ccds.push(v.parse::<f32>().ok().filter(|t| plausible_cpu(*t))?),
                 _ => return None,
             }
         }
@@ -229,18 +238,27 @@ pub fn speed(bytes_per_sec: f64) -> String {
     } else {
         0.0
     };
-    if b < 1024.0 * 1000.0 {
-        format!("{:.0} KB/s", b / 1024.0)
-    } else if b < GB * 0.98 {
-        format!("{:.1} MB/s", b / 1024.0 / 1024.0)
-    } else {
-        format!("{:.1} GB/s", b / GB)
+    // Switch units on the rounded value, so "1000 KB/s" or "1000.0 MB/s" never shows.
+    let kb = b / 1024.0;
+    if kb.round() < 1000.0 {
+        return format!("{:.0} KB/s", kb);
     }
+    let mb = kb / 1024.0;
+    if (mb * 10.0).round() / 10.0 < 1000.0 {
+        return format!("{mb:.1} MB/s");
+    }
+    format!("{:.1} GB/s", mb / 1024.0)
 }
 
 /// "52 °C".
 pub fn celsius(t: f32) -> String {
-    format!("{t:.0} °C")
+    // round() takes .5 away from zero (format's {:.0} rounds it to even: 52.5 -> 52); + 0.0 turns -0 into 0.
+    format!("{:.0} °C", t.round() + 0.0)
+}
+
+/// A CPU temperature worth showing (registers that read garbage give −49 °C or hundreds).
+pub fn plausible_cpu(t: f32) -> bool {
+    (-20.0..=150.0).contains(&t)
 }
 
 /// Percent for a bar, 0..=100.
@@ -255,7 +273,9 @@ pub fn pct(v: f64) -> u8 {
 /// One memory slot from SMBIOS type 17 ("Memory Device", DMTF DSP0134).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemorySlot {
-    /// Installed size in MB; 0 = empty slot.
+    /// A module is installed (also when its size is unknown).
+    pub present: bool,
+    /// Installed size in MB (0 = unknown, or less than 1 MB).
     pub size_mb: u64,
     /// SMBIOS memory type (0x1A DDR4, 0x22 DDR5, ...).
     pub kind: u8,
@@ -276,8 +296,8 @@ pub fn memory_slots(t: &[u8]) -> Vec<MemorySlot> {
     let u32_at = |b: &[u8], i: usize| b.get(i..i + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
     let mut out = Vec::new();
     let mut p = 0usize;
-    // At most 4096 structures: a corrupt table can't loop for long.
-    for _ in 0..4096 {
+    // At most 65536 structures: big servers fit, a corrupt table can't loop for long.
+    for _ in 0..65536 {
         let (Some(&kind), Some(&len)) = (t.get(p), t.get(p + 1)) else {
             break;
         };
@@ -310,6 +330,8 @@ pub fn memory_slots(t: &[u8]) -> Vec<MemorySlot> {
         };
         if kind == 17 && len >= 0x15 {
             let size = u16_at(rec, 0x0C).unwrap_or(0);
+            // 0 = no module; 0xFFFF = installed, size unknown (DSP0134).
+            let present = size != 0;
             let size_mb = match size {
                 0 | 0xFFFF => 0,
                 0x7FFF => u32_at(rec, 0x1C).unwrap_or(0) as u64 & 0x7FFF_FFFF,
@@ -322,6 +344,7 @@ pub fn memory_slots(t: &[u8]) -> Vec<MemorySlot> {
                 None => 0,
             };
             out.push(MemorySlot {
+                present,
                 size_mb,
                 kind: rec.get(0x12).copied().unwrap_or(0),
                 speed: speed_at(0x15, 0x54),
@@ -351,13 +374,41 @@ fn meaningful(s: &str) -> bool {
             "to be filled by o.e.m.",
         ]
         .contains(&l.as_str())
-        || (l.len() <= 4 && l.chars().all(|c| c.is_ascii_hexdigit()))
+        || jedec_hex(&l)
         || l.chars().all(|c| c == '0'))
+}
+
+/// A bare JEDEC manufacturer code some firmware writes instead of a name ("04CD", "80CE000080CE", "0x80CE").
+fn jedec_hex(l: &str) -> bool {
+    let h = l.strip_prefix("0x").unwrap_or(l);
+    !h.is_empty() && h.len() <= 16 && h.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Brand of a JEDEC JEP-106 code written as hex (first byte pair, either byte order), for the common memory makers.
+pub fn brand_from_jedec(s: &str) -> Option<&'static str> {
+    let l = s.trim().to_ascii_uppercase();
+    let h = l.strip_prefix("0X").unwrap_or(&l);
+    if !jedec_hex(&h.to_ascii_lowercase()) || h.len() < 4 {
+        return None;
+    }
+    const CODES: [(&str, &str, &str); 6] = [
+        ("80CE", "CE80", "Samsung"),
+        ("80AD", "AD80", "SK hynix"),
+        ("802C", "2C80", "Micron"),
+        ("859B", "9B85", "Crucial"),
+        ("04CD", "CD04", "G.Skill"),
+        ("0198", "9801", "Kingston"),
+    ];
+    let head = &h[..4];
+    CODES
+        .iter()
+        .find(|(a, b, _)| head == *a || head == *b)
+        .map(|(_, _, n)| *n)
 }
 
 /// Brand from a part-number prefix, for firmware that reports the manufacturer as "Unknown".
 pub fn brand_from_part(part: &str) -> Option<&'static str> {
-    const PREFIXES: [(&str, &str); 14] = [
+    const PREFIXES: [(&str, &str); 20] = [
         ("F3-", "G.Skill"),
         ("F4-", "G.Skill"),
         ("F5-", "G.Skill"),
@@ -365,13 +416,19 @@ pub fn brand_from_part(part: &str) -> Option<&'static str> {
         ("KF", "Kingston"),
         ("KHX", "Kingston"),
         ("KVR", "Kingston"),
+        ("KCP", "Kingston"),
+        ("ACR", "Kingston"),
+        ("HX", "Kingston"),
         ("CT", "Crucial"),
         ("BL", "Crucial"),
         ("M3", "Samsung"),
         ("M4", "Samsung"),
         ("HM", "SK hynix"),
         ("MT", "Micron"),
-        ("AX", "ADATA"),
+        ("AX4", "ADATA"),
+        ("AX5", "ADATA"),
+        ("AD4", "ADATA"),
+        ("AD5", "ADATA"),
     ];
     let p = part.trim().to_ascii_uppercase();
     PREFIXES.iter().find(|(x, _)| p.starts_with(x)).map(|(_, b)| *b)
@@ -379,7 +436,7 @@ pub fn brand_from_part(part: &str) -> Option<&'static str> {
 
 /// The Memory row's title and its extra detail ("6000 MT/s") from the slots.
 pub fn memory_summary(slots: &[MemorySlot]) -> (String, String) {
-    let used: Vec<&MemorySlot> = slots.iter().filter(|s| s.size_mb > 0).collect();
+    let used: Vec<&MemorySlot> = slots.iter().filter(|s| s.present).collect();
     if used.is_empty() {
         return ("Memory".into(), String::new());
     }
@@ -389,7 +446,7 @@ pub fn memory_summary(slots: &[MemorySlot]) -> (String, String) {
         let brand = if meaningful(&first.manufacturer) {
             Some(first.manufacturer.as_str())
         } else {
-            brand_from_part(&first.part)
+            brand_from_jedec(&first.manufacturer).or_else(|| brand_from_part(&first.part))
         };
         match brand {
             Some(b) if !first.part.to_ascii_lowercase().starts_with(&b.to_ascii_lowercase()) => {
@@ -465,6 +522,7 @@ mod tests {
     #[test]
     fn memory_summary_edge_cases() {
         let slot = |part: &str, mfr: &str, conf: u32| MemorySlot {
+            present: true,
             size_mb: 16384,
             kind: 0x1A,
             speed: 3200,
@@ -481,8 +539,8 @@ mod tests {
             "Samsung M378A2K43EB1"
         );
         assert_eq!(memory_summary(&[slot("Kingston X", "Kingston", 0)]).0, "Kingston X");
-        // Hex JEDEC code as manufacturer, unknown prefix: part only. Rated speed when no configured speed.
-        let (t, d) = memory_summary(&[slot("XYZ123", "04CD", 0)]);
+        // Unknown hex JEDEC code as manufacturer, unknown prefix: part only. Rated speed when no configured speed.
+        let (t, d) = memory_summary(&[slot("XYZ123", "7F7F", 0)]);
         assert_eq!((t.as_str(), d.as_str()), ("XYZ123", "3200 MT/s"));
         // Soldered memory without a part number.
         assert_eq!(memory_summary(&[slot("", "", 0)]).0, "Memory");
@@ -508,13 +566,65 @@ mod tests {
         old.extend([0, 0]);
         assert_eq!(memory_slots(&old)[0].configured, 0);
         // Extended size and speed.
-        let mut big = type17(0xFFFF, 0x22, 0xFFFF, 0, "", "");
+        let mut big = type17(0xFFFF, 0x22, 0xFFFF, 0, "Unknown", "Unknown");
         big[0x1C..0x20].copy_from_slice(&65536u32.to_le_bytes());
         big[0x54..0x58].copy_from_slice(&70000u32.to_le_bytes());
         let s = memory_slots(&big);
         assert_eq!((s[0].size_mb, s[0].speed), (65536, 70000));
         assert!(brand_from_part("f5-6000").is_some());
         assert_eq!(brand_from_part("ZZZ"), None);
+    }
+
+    #[test]
+    fn review_2026_12_09_edge_cases() {
+        // JEDEC hex as manufacturer: never shown raw; mapped when known.
+        let slot = |mfr: &str, part: &str| MemorySlot {
+            present: true,
+            size_mb: 16384,
+            kind: 0x22,
+            speed: 4800,
+            configured: 4800,
+            manufacturer: mfr.into(),
+            part: part.into(),
+        };
+        assert_eq!(
+            memory_summary(&[slot("80CE000080CE", "M425R2GA3BB0")]).0,
+            "Samsung M425R2GA3BB0"
+        );
+        assert_eq!(
+            memory_summary(&[slot("0x80AD", "HMCG78AGBSA095N")]).0,
+            "SK hynix HMCG78AGBSA095N"
+        );
+        assert_eq!(memory_summary(&[slot("ABCD1234", "XYZ")]).0, "XYZ");
+        // Prefixes: ADATA only with its DDR4/DDR5 forms; Kingston's other lines.
+        assert_eq!(brand_from_part("AXG97692236/1"), None);
+        assert_eq!(brand_from_part("AX5U6000C3016G"), Some("ADATA"));
+        assert_eq!(brand_from_part("KCP432NS8/16"), Some("Kingston"));
+        // Unknown size (0xFFFF) is still an installed module.
+        let mut t = type17(0, 0x22, 5600, 5600, "Unknown", "P1");
+        t[0x0C..0x0E].copy_from_slice(&0xFFFFu16.to_le_bytes());
+        let s = memory_slots(&t);
+        assert!(s[0].present);
+        assert_eq!(memory_summary(&s), ("P1".to_string(), "5600 MT/s".to_string()));
+        // Sensors file: implausible or garbled values and long files are refused.
+        assert_eq!(Sensors::parse("time\t5\ntctl\t1e9\n"), None);
+        assert_eq!(Sensors::parse("time\t5\ntctl\t-49\n"), None);
+        assert_eq!(Sensors::parse("time\t5\ntctl\t50\nccd\tx\n"), None);
+        let long = format!("time\t5\ntctl\t50\n{}", "ccd\t40\n".repeat(31));
+        assert_eq!(Sensors::parse(&long), None);
+        // Units switch on the rounded value; rounding away from zero; no "-0".
+        assert_eq!(speed(999.6 * 1024.0), "1.0 MB/s");
+        assert_eq!(speed(999.97 * 1024.0 * 1024.0), "1.0 GB/s");
+        assert_eq!(celsius(52.5), "53 °C");
+        assert_eq!(celsius(-0.4), "0 °C");
+        // GPU instance names: the luid must have its exact shape.
+        let bad = [(
+            "pid_1_luid_0x00000000_0x0000FC05Xphys_0_eng_0_engtype_3D".to_string(),
+            50.0,
+        )];
+        assert!(gpu_utilization(&bad).is_empty());
+        let short = [("pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D_xxxxxxxx".to_string(), 50.0)];
+        assert!(gpu_utilization(&short).is_empty());
     }
 
     #[test]

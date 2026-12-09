@@ -21,8 +21,13 @@ Radeon iGPU, Samsung 990 PRO NVMe; Windows 11 Home 26H2) on 2026-12-09 unless ma
 ## Gotchas
 - `pdh.dll` is loaded at first use (`LoadLibraryExW` System32): windows-sys links through raw-dylib, so a direct call
   would make it a load-time import of the launcher. `/DELAYLOAD` with windows-link has crash reports (windows-rs #5442).
-- Rate counters need two collections: the worker primes them 250 ms before its first snapshot (before 2026-12-09
-  the page opened with "—", no bars and no disk rows for a second).
+- Rate counters need two collections: the worker primes them 250 ms before its first snapshot (until the fix of
+  2026-12-09 the page opened with "—", no bars and no disk rows for a second).
+- The sensors lease is renewed with `admin::request_background` (task only). `admin::request` falls back to a UAC
+  prompt when the task fails: never use it for anything repeated or not clicked by the user.
+- Minimized window: `App::visible(false)` stops the worker (and the renewals); restored: started again.
+- CPU cost: sampling is negligible (<16 ms per 10 s); painting dominates. Gliding bars kept frames at the display rate
+  every second (2.2-2.5 s CPU per 10 s at 120 Hz): meters are set at once (measured 2026-12-09).
 - RAM (measured 2026-12-09, release): launcher start unchanged by this page (4.0-4.1 MB private vs 4.0-4.3 MB before,
   `--measure`); on Performance 8.4-8.6 MB, flat over 60 s; back on another page ~7.9 MB, because pdh.dll and its
   counter data stay loaded for the session (`pdh::api` is a `OnceLock`). Measure the launcher with `last_page` set
@@ -31,14 +36,22 @@ Radeon iGPU, Samsung 990 PRO NVMe; Windows 11 Home 26H2) on 2026-12-09 unless ma
 - A standard user **can** create `Global\Access_PCI` (unelevated test passed), so it can be squatted; the helper then
   reports "another program holds the hardware lock".
 - Never ask a drive's temperature on RAID (Intel RST/VMD: reported hang until a hard reset), USB (bridges stall on
-  sleeping disks), Spaces or virtual buses; ask `GetDevicePowerState` first so a sleeping HDD isn't woken.
+  sleeping disks), Spaces or virtual buses, nor on hard disks (one spun down by its own timer still reports "on" to
+  `GetDevicePowerState`). So laptops with Intel RST/VMD show no SSD temperature. SCSI/SAS includes Hyper-V and VMware
+  virtual disks: the query is sent and simply fails there.
 - Adapter handles are opened and closed every sample (driver resets invalidate them; an open handle might keep a
   hybrid laptop's dGPU awake: not verified, no laptop here).
-- `ui-shots.ps1 -WaitMs 2500` or more for this page (rate counters); a `-Tag` starting with `-w` is parsed as `-WaitMs`.
+- `ui-shots.ps1`: 900 ms shows this page's usage, `-WaitMs 2500` also the helper's CPU temperature. A `-Tag` value
+  that starts with `-w` is taken as the `-WaitMs` parameter name (PowerShell prefix matching): use `_w`.
+- Unverified: whether the admin private namespace is per session (a sampler of another Windows session might not see
+  this session's "SelfUpdate"); a PawnIO call that hangs (driver bug) would hold `Global\Access_PCI` (synchronous
+  IOCTLs have no timeout).
 - The installed App Hub must know the `sensors` verb: a local build talking to an older installed copy shows
   "the admin task didn't answer" (the old helper refuses the token, exit 64).
 - The dev PC's MSI firmware reports the module manufacturer as "Unknown" and a bogus Module Manufacturer ID (0x0600, also
-  on empty slots): the brand comes from the part-number prefix (`F5-` = G.Skill, `sample::brand_from_part`).
+  on empty slots): the brand comes from the part-number prefix (`F5-` = G.Skill, `sample::brand_from_part`). Dell/HP
+  write JEDEC codes as hex ("80CE000080CE"): never shown, mapped for six makers (`sample::brand_from_jedec`). Size
+  0xFFFF = installed, size unknown.
 - PawnIO install: winget `namazso.PawnIO` (2.2.0 on 2026-12-09); its installer returns 3010 when a restart is needed.
 
 Last verified: 2026-12-09

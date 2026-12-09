@@ -58,16 +58,6 @@ fn new_id() -> u64 {
 
 /// Starts one admin action. Returns its request id (the result arrives in `result_path(id)`).
 pub fn request(action: Action) -> Result<u64, OpenError> {
-    request_with(action, false)
-}
-
-/// Like [`request`], without the success log line: for requests repeated every few seconds (the sensors lease).
-/// Failures are still logged.
-pub fn request_quiet(action: Action) -> Result<u64, OpenError> {
-    request_with(action, true)
-}
-
-fn request_with(action: Action, quiet: bool) -> Result<u64, OpenError> {
     let exe = installed_exe();
     if !exe.exists() {
         return Err(OpenError::NotInstalled);
@@ -77,9 +67,7 @@ fn request_with(action: Action, quiet: bool) -> Result<u64, OpenError> {
     if !token::admin_protection_on() {
         match tasks::on_mta(|| tasks::run(TASK_ADMIN, &token)) {
             Ok(()) => {
-                if !quiet {
-                    log::info(&format!("admin: task started for {token}"));
-                }
+                log::info(&format!("admin: task started for {token}"));
                 return Ok(req.id);
             }
             Err(e) => log::warn(&format!("admin: task start failed ({e}); falling back to a UAC prompt")),
@@ -91,6 +79,27 @@ fn request_with(action: Action, quiet: bool) -> Result<u64, OpenError> {
         Ok(()) => Ok(req.id),
         Err(e) if e.0 == 1223 => Err(OpenError::Cancelled),
         Err(e) => Err(OpenError::Failed(e.to_string())),
+    }
+}
+
+/// For requests the user didn't click and that repeat every few seconds (the sensors lease, ADR 0013): through the
+/// task only, never a UAC prompt (a failed task would otherwise prompt every 20 s), and no success log line.
+/// `Failed` carries a short reason for the page.
+pub fn request_background(action: Action) -> Result<u64, OpenError> {
+    if !installed_exe().exists() {
+        return Err(OpenError::NotInstalled);
+    }
+    if token::admin_protection_on() {
+        return Err(OpenError::Failed("Administrator Protection is on".into()));
+    }
+    let req = Request { action, id: new_id() };
+    let token = req.to_token();
+    match tasks::on_mta(|| tasks::run(TASK_ADMIN, &token)) {
+        Ok(()) => Ok(req.id),
+        Err(e) => {
+            log::warn(&format!("admin: background task start failed ({e})"));
+            Err(OpenError::Failed("the admin task isn't available".into()))
+        }
     }
 }
 

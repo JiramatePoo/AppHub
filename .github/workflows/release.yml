@@ -68,6 +68,9 @@ jobs:
         run: |
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item target/release/AppHub.exe dist/AppHub.exe
+          # Licence notices and the LGPL module's source travel with every exe (THIRD-PARTY-NOTICES.md, ADR 0013).
+          Copy-Item THIRD-PARTY-NOTICES.md dist/THIRD-PARTY-NOTICES.md
+          Copy-Item modules/performance/assets/PawnIO.Modules-0.2.12-source.zip dist/PawnIO.Modules-0.2.12-source.zip
           target/release/keygen.exe manifest dist/AppHub.exe $env:APPHUB_VERSION dist/AppHub.manifest.json
           if ($LASTEXITCODE) { exit 1 }
           target/release/keygen.exe sign dist/AppHub.manifest.json dist/AppHub.manifest.sig
@@ -85,7 +88,7 @@ jobs:
           if ($tag.Contains('-')) { $ghArgs += '--prerelease' }
           gh @ghArgs
           if ($LASTEXITCODE) { exit 1 }
-          gh release upload $tag dist/AppHub.exe dist/AppHub.manifest.json dist/AppHub.manifest.sig
+          gh release upload $tag dist/AppHub.exe dist/AppHub.manifest.json dist/AppHub.manifest.sig dist/THIRD-PARTY-NOTICES.md dist/PawnIO.Modules-0.2.12-source.zip
           if ($LASTEXITCODE) { exit 1 }
           gh release edit $tag --draft=false
           if ($LASTEXITCODE) { exit 1 }

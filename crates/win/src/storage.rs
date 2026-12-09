@@ -141,9 +141,11 @@ pub fn drive(number: u32) -> Option<Drive> {
     })
 }
 
-/// Drive temperature in °C, or None (unsupported bus, powered-down disk, no sensor, query refused).
+/// Drive temperature in °C, or None (unsupported bus, hard disk, powered-down disk, no sensor, query refused).
+/// Hard disks are never asked: one spun down by its own standby timer still reports "on" to Windows, and a query
+/// could spin it up.
 pub fn temperature(d: &Drive) -> Option<f32> {
-    if !d.bus.temperature_safe() {
+    if !d.bus.temperature_safe() || d.ssd == Some(false) {
         return None;
     }
     let h = open(d.number)?;
@@ -160,16 +162,25 @@ fn powered_on(h: &Handle) -> bool {
     unsafe { GetDevicePowerState(h.0, &mut on) == 0 || on != 0 }
 }
 
-/// `StorageDeviceTemperatureProperty`: STORAGE_TEMPERATURE_DATA_DESCRIPTOR, first STORAGE_TEMPERATURE_INFO (index 0 =
-/// composite on NVMe) at byte 24, its Temperature (i16, °C) at 24 + 2.
+/// `StorageDeviceTemperatureProperty`: STORAGE_TEMPERATURE_DATA_DESCRIPTOR, InfoCount at 12, 16-byte
+/// STORAGE_TEMPERATURE_INFO entries from byte 24 (Index u16, Temperature i16 °C). The entry with Index 0 is the
+/// composite on NVMe; the first entry when none has it.
 fn property_temperature(h: &Handle) -> Option<f32> {
     let mut o = [0u8; 512];
     let got = ioctl(h, &standard_query(StorageDeviceTemperatureProperty), &mut o)?;
-    let count = u16::from_le_bytes([o[12], o[13]]);
-    if count == 0 || got < 24 + 16 {
-        return None;
-    }
-    plausible(i16::from_le_bytes([o[26], o[27]]) as f32)
+    let count = u16::from_le_bytes([o[12], o[13]]) as usize;
+    let entries: Vec<(u16, i16)> = (0..count)
+        .map(|i| 24 + i * 16)
+        .take_while(|&at| at + 4 <= got.min(o.len()))
+        .map(|at| {
+            (
+                u16::from_le_bytes([o[at], o[at + 1]]),
+                i16::from_le_bytes([o[at + 2], o[at + 3]]),
+            )
+        })
+        .collect();
+    let (_, t) = entries.iter().find(|e| e.0 == 0).or(entries.first())?;
+    plausible(*t as f32)
 }
 
 /// NVMe SMART / Health log (page 0x02) through `StorageDeviceProtocolSpecificProperty`: composite temperature in

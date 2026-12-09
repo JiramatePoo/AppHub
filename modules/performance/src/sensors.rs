@@ -36,12 +36,28 @@ fn write(s: &Sensors) {
     }
 }
 
+/// Writes a state answer (missing, blocked, failed). `why` goes to the admin log only when the answer differs from
+/// the one already in the file: the page renews every 20 s, so a lasting failure would otherwise log every time.
+fn answer(s: &Sensors, why: Option<String>) {
+    let before = std::fs::read(layout::sensors_file()).unwrap_or_default();
+    if before != s.render().as_bytes()
+        && let Some(w) = why
+    {
+        log::warn(&format!("sensors: {w}"));
+    }
+    write(s);
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
+
+/// PawnIO's service key: present once the driver is installed, also while it isn't running (restart pending after
+/// the install, or blocked by Memory Integrity / the vulnerable driver blocklist / anti-cheat software).
+const PAWNIO_SERVICE: &str = r"SYSTEM\CurrentControlSet\Services\PawnIO";
 
 /// Runs the helper side of `Action::Sensors`. Returns the process exit code.
 pub fn run() -> i32 {
@@ -52,48 +68,67 @@ pub fn run() -> i32 {
             return 0;
         }
     };
-    let _guard = match instance::claim_admin("Sensors") {
+    // Signal before trying to claim: a sampler that is just expiring checks the event after letting go of its claim
+    // and claims again, so a renewal arriving at that moment isn't lost (reviewed 2026-12-09).
+    renew.set();
+    let mut guard = match instance::claim_admin("Sensors") {
         Ok(Claim::First(g)) => g,
-        Ok(Claim::AlreadyRunning) => {
-            renew.set();
-            return 0;
-        }
+        Ok(Claim::AlreadyRunning) => return 0,
         Err(e) => {
             log::warn(&format!("sensors: couldn't check for a running sampler ({e})"));
             return 0;
         }
     };
+    // App Hub is replacing its exe: don't start (and don't hold the old exe open).
+    if instance::admin_running("SelfUpdate") {
+        return 0;
+    }
     let id = cpu::id();
     if !supported(&id) {
-        write(&Sensors::Unsupported);
+        answer(&Sensors::Unsupported, None);
         return 0;
     }
     let io = match PawnIo::open() {
         Ok(io) => io,
+        Err(OpenError::Missing) if apphub_win::reg::key_exists(apphub_win::reg::Root::LocalMachine, PAWNIO_SERVICE) => {
+            answer(
+                &Sensors::Failed(
+                    "the PawnIO driver isn't running. Restart your PC, or check whether it's blocked".into(),
+                ),
+                Some("PawnIO is installed but its device isn't there".into()),
+            );
+            return 0;
+        }
         Err(OpenError::Missing) => {
-            write(&Sensors::Missing);
+            answer(&Sensors::Missing, None);
             return 0;
         }
         Err(OpenError::Denied) => {
-            write(&Sensors::Blocked);
+            answer(&Sensors::Blocked, Some("PawnIO refused access".into()));
             return 0;
         }
         Err(OpenError::Other(e)) => {
-            log::warn(&format!("sensors: PawnIO didn't open (Windows error {e})"));
-            write(&Sensors::Blocked);
+            answer(
+                &Sensors::Blocked,
+                Some(format!("PawnIO didn't open (Windows error {e})")),
+            );
             return 0;
         }
     };
     if let Err(e) = io.load(AMD_MODULE) {
-        log::warn(&format!("sensors: PawnIO refused the AMD module ({e})"));
-        write(&Sensors::Failed(format!("the PawnIO driver refused its module ({e})")));
+        answer(
+            &Sensors::Failed(format!("the PawnIO driver refused its module ({e})")),
+            Some(format!("PawnIO refused the AMD module ({e})")),
+        );
         return 0;
     }
     let lock = match PciLock::open() {
         Ok(l) => l,
         Err(e) => {
-            log::warn(&format!("sensors: couldn't open the shared PCI lock ({e})"));
-            write(&Sensors::Failed("another program holds the hardware lock".into()));
+            answer(
+                &Sensors::Failed("another program holds the hardware lock".into()),
+                Some(format!("couldn't open the shared PCI lock ({e})")),
+            );
             return 0;
         }
     };
@@ -118,26 +153,45 @@ pub fn run() -> i32 {
     let mut busy = 0;
     let mut failures = 0;
     loop {
-        if Instant::now() >= deadline || instance::admin_running("SelfUpdate") {
+        if instance::admin_running("SelfUpdate") {
             break;
+        }
+        if Instant::now() >= deadline {
+            // Let go first, then look for a renewal that came in meanwhile (see `renew.set()` above).
+            drop(guard);
+            if !renew.wait(0) {
+                break;
+            }
+            match instance::claim_admin("Sensors") {
+                Ok(Claim::First(g)) => {
+                    guard = g;
+                    deadline = Instant::now() + LEASE;
+                }
+                // A new helper took over (it samples now), or the claim failed.
+                _ => break,
+            }
         }
         let reading = match lock.lock(10) {
             Some(_g) => {
                 busy = 0;
-                read(TCTL).map(|raw| {
-                    let ccds = ccd_regs
-                        .map(|(base, n)| {
-                            (0..n)
-                                .filter_map(|i| read(base + i * 4).and_then(sample::decode_ccd))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    Sensors::Reading {
-                        time: now_ms(),
-                        tctl: sample::decode_tctl(raw) - offset,
-                        ccds,
-                    }
-                })
+                read(TCTL)
+                    .map(|raw| sample::decode_tctl(raw) - offset)
+                    // A register that reads garbage (driver or firmware trouble) counts as a failed read.
+                    .filter(|t| sample::plausible_cpu(*t))
+                    .map(|tctl| {
+                        let ccds = ccd_regs
+                            .map(|(base, n)| {
+                                (0..n)
+                                    .filter_map(|i| read(base + i * 4).and_then(sample::decode_ccd))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        Sensors::Reading {
+                            time: now_ms(),
+                            tctl,
+                            ccds,
+                        }
+                    })
             }
             None => {
                 busy += 1;
@@ -149,11 +203,17 @@ pub fn run() -> i32 {
                 failures = 0;
                 write(&r);
             }
-            None if busy >= BUSY_LIMIT => write(&Sensors::Failed("another program is using the hardware lock".into())),
+            None if busy >= BUSY_LIMIT => answer(
+                &Sensors::Failed("another program is using the hardware lock".into()),
+                None,
+            ),
             None if busy == 0 => {
                 failures += 1;
                 if failures >= BUSY_LIMIT {
-                    write(&Sensors::Failed("the PawnIO driver didn't answer".into()));
+                    answer(
+                        &Sensors::Failed("the PawnIO driver didn't answer".into()),
+                        Some("the PawnIO driver didn't answer 5 times".into()),
+                    );
                     break;
                 }
             }
@@ -177,6 +237,15 @@ mod tests {
         let h = apphub_win::hash::sha256(AMD_MODULE).unwrap();
         let hex: String = h.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(hex, "dae74615761b78bdf064dfb3e136252ddcc6fc727d88f14738d0e5800d427a91");
+    }
+
+    #[test]
+    fn module_source_archive_is_the_pinned_release_file() {
+        // LGPL-2.1 source of the embedded module, shipped with every release (THIRD-PARTY-NOTICES.md).
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/PawnIO.Modules-0.2.12-source.zip");
+        let h = apphub_win::hash::sha256(&std::fs::read(p).unwrap()).unwrap();
+        let hex: String = h.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, "7ef5858098c1ff117319037401662182c3cc16d17cac900ede5370ed62fb64c6");
     }
 
     #[test]

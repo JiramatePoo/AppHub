@@ -174,7 +174,7 @@ pub fn smbios() -> Option<Vec<u8>> {
     let mut b = vec![0u8; n as usize];
     // SAFETY: buffer of n bytes.
     let got = unsafe { GetSystemFirmwareTable(RSMB, 0, b.as_mut_ptr().cast(), n) };
-    if got == 0 || got > n {
+    if got < 8 || got > n {
         return None;
     }
     let len = u32::from_le_bytes([b[4], b[5], b[6], b[7]]) as usize;

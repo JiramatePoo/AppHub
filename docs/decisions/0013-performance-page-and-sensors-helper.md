@@ -41,12 +41,27 @@ driver that only runs signed Pawn modules; its device admits SYSTEM and Administ
   then says "blocked").
 - **Standard users can create `Global\Access_PCI`** (verified: an unelevated test created it), so a program could
   squat it with a hostile ACL; the helper then reports "another program holds the hardware lock". Accepted.
-- **Licence:** `AMDFamily17.bin` is LGPL-2.1-or-later (PawnIO.Modules); its licence text ships next to it in
-  `modules/performance/assets/` with the source link in `modules/performance/README.md`.
+- **Licence:** `AMDFamily17.bin` is LGPL-2.1-or-later (PawnIO.Modules, (C) 2025 namazso). Its licence text and the
+  complete source of release 0.2.12 (`PawnIO.Modules-0.2.12-source.zip`, hash pinned in a test) are kept in
+  `modules/performance/assets/` and attached to every release with `THIRD-PARTY-NOTICES.md`; Settings > General links
+  to the notices, since a self-update downloads only the exe (review 2026-12-09).
 - RAM temperature is not offered: DDR5 SPD-hub sensors sit on SMBus, which needs PawnIO SMBus modules and writes
   (page select) that have corrupted SPD contents on some boards.
 - Not verified here: whether the D3DKMT temperature query wakes a sleeping hybrid-laptop dGPU (handles are opened and
-  closed each second to keep the risk low); the CCD decode on real hardware until PawnIO is installed on the dev PC.
+  closed each second to keep the risk low). Tctl and CCD decode verified on the dev PC after installing PawnIO
+  (2026-12-09).
+
+## Amendment 2026-12-09 (review, 5 reviewer agents)
+- The page renews through `admin::request_background`: task only, never a UAC prompt (a missing or disabled task, or
+  another Windows user, made it prompt every 20 s); a failed request ends the renewals for that visit.
+- A renewing helper sets "SensorsRenew" before trying to claim "Sensors"; an expiring sampler lets go of its claim,
+  then checks the event and claims again, so a renewal at that moment isn't lost. It also checks "SelfUpdate" before
+  loading PawnIO.
+- PawnIO's device missing while its service key exists = "isn't running (restart, or blocked)", not "Install PawnIO".
+- Failure states are logged only when the answer in `run\sensors` changes.
+- The page pauses (no counters, no renewals) while the window is minimized (`App::visible`).
+- Install and uninstall stop a running sampler like any other copy (it has no window, so after their 5 s wait);
+  a sampler stopped while it holds `Global\Access_PCI` leaves it abandoned, which the other tools treat as acquired.
 
 Sources: learn.microsoft.com D3DKMT_ADAPTER_PERFDATA, STORAGE_TEMPERATURE_DATA_DESCRIPTOR, "Working with NVMe drives";
 support.microsoft.com WinRing0 Defender alert; github.com/namazso/PawnIO (pawnio_um.h, PawnIO.inf.in),

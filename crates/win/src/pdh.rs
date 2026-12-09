@@ -66,15 +66,21 @@ fn api() -> Result<&'static Api> {
     r.as_ref().map_err(|e| WinError(*e))
 }
 
-/// One counter added to a [`Query`].
+/// One counter added to a [`Query`]. It remembers which query made it: using it with another query (or after its
+/// query was dropped, which frees the counter) is refused instead of reading freed memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Counter(usize);
+pub struct Counter {
+    h: usize,
+    query: u64,
+}
 
 /// A live counter query. Rate counters need two collections before they have a value: the first `collect` only primes
 /// them. Closed on drop. Not `Send`-restricted by PDH, but used from one worker thread.
 #[derive(Debug)]
 pub struct Query {
     h: *mut c_void,
+    /// Unique per query in this process (never reused, unlike handle values).
+    id: u64,
 }
 
 // SAFETY: a PDH query handle may be used from any thread; App Hub uses each query from one thread at a time.
@@ -89,7 +95,11 @@ impl Query {
         if s != 0 {
             return Err(WinError(s));
         }
-        Ok(Query { h })
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Ok(Query {
+            h,
+            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        })
     }
 
     /// Adds an English counter path such as `\Processor Information(_Total)\% Processor Utility` (wildcards allowed:
@@ -104,7 +114,10 @@ impl Query {
         if s != 0 {
             return Err(WinError(s));
         }
-        Ok(Counter(c as usize))
+        Ok(Counter {
+            h: c as usize,
+            query: self.id,
+        })
     }
 
     /// Takes one sample of every counter.
@@ -119,12 +132,15 @@ impl Query {
 
     /// The value of a single-instance counter (None: no valid data yet, e.g. right after the first collect).
     pub fn value(&self, c: Counter) -> Option<f64> {
+        if c.query != self.id {
+            return None;
+        }
         let a = api().ok()?;
         let mut v = PDH_FMT_COUNTERVALUE::default();
         // SAFETY: the counter belongs to this query; out pointer valid; null type pointer is allowed.
         let s = unsafe {
             (a.value)(
-                c.0 as *mut c_void,
+                c.h as *mut c_void,
                 PDH_FMT_DOUBLE | PDH_FMT_NOCAP100,
                 std::ptr::null_mut(),
                 &mut v,
@@ -141,7 +157,10 @@ impl Query {
     /// first sample) are left out.
     pub fn array(&self, c: Counter) -> Vec<(String, f64)> {
         let Ok(a) = api() else { return Vec::new() };
-        let h = c.0 as *mut c_void;
+        if c.query != self.id {
+            return Vec::new();
+        }
+        let h = c.h as *mut c_void;
         let fmt = PDH_FMT_DOUBLE | PDH_FMT_NOCAP100;
         // The instance list can grow between the size query and the read: retry a few times.
         for _ in 0..3 {
@@ -213,6 +232,16 @@ mod tests {
         assert!(v >= 0.0, "{v}");
         let d = q.array(disk);
         assert!(d.iter().any(|(n, _)| n == "_Total"), "{d:?}");
+    }
+
+    #[test]
+    fn a_counter_of_another_query_is_refused() {
+        let mut a = Query::open().unwrap();
+        let c = a.add(r"\Processor Information(_Total)\% Processor Utility").unwrap();
+        let b = Query::open().unwrap();
+        drop(a);
+        assert_eq!(b.value(c), None);
+        assert!(b.array(c).is_empty());
     }
 
     #[test]

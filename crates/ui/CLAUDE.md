@@ -16,7 +16,8 @@ as `Vec<Node>` and gets callbacks through `App`.
   `APPHUB_FRAME_STATS` (debug only).
 - `paint.rs`: layout + painting per frame: nav rail (expanded >= 840 dp, else collapsed), rounded content pane, every
   `Node` component, state layers, focus rings, wavy progress, scrollbar; `Node::Meter` rows (title + value, detail,
-  flat bar: `progress(.., flat = true)` draws no wave and asks for no frames of its own).
+  flat bar set at once: no glide, no frames; value capped at half the row). `App::visible(bool)` on
+  minimize/restore; an app-made page switch resets the scroll (`State::page_seen`).
 - `color.rs`: HCT port of material-color-utilities (tested against its reference values) and `Scheme` (2025 TonalSpot).
 - `math.rs`: own `ln/exp/pow/sin_cos/atan2` (the CRT versions cost ~45 KB of exe).
 - `system.rs`: `Look` (light/dark DWORD, DWM accent, high contrast, animations, Remote Desktop), caption tint,

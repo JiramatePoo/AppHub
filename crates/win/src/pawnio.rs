@@ -73,6 +73,10 @@ impl PawnIo {
 
     /// Loads a signed module (a compiled Pawn AMX blob). The driver refuses unsigned or tampered blobs.
     pub fn load(&self, blob: &[u8]) -> Result<()> {
+        // Never hand Win32 an empty buffer's dangling pointer (docs/claude/rust-win32.md).
+        if blob.is_empty() {
+            return Err(WinError(87));
+        }
         let mut got = 0u32;
         // SAFETY: input buffer valid for its length; no output.
         let ok = unsafe {
@@ -93,6 +97,9 @@ impl PawnIo {
     /// Calls the module's public function `name` with `args`; returns up to `out_len` result cells.
     pub fn execute(&self, name: &str, args: &[u64], out_len: usize) -> Result<Vec<u64>> {
         let input = execute_input(name, args).ok_or(WinError(87))?; // ERROR_INVALID_PARAMETER
+        if out_len == 0 {
+            return Err(WinError(87));
+        }
         let mut out = vec![0u64; out_len];
         let mut got = 0u32;
         // SAFETY: buffers valid for the given sizes.

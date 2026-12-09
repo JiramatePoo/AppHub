@@ -30,4 +30,4 @@
   search common wording before adding new text).
 - **Rust/Win32 gotchas:** `docs/claude/rust-win32.md` (read before writing Win32 code).
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09

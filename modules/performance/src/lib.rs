@@ -9,7 +9,7 @@ pub mod sample;
 pub mod sensors;
 
 use apphub_core::action::Action;
-use apphub_core::admin::{OpenError, request_quiet};
+use apphub_core::admin::{OpenError, request_background};
 use apphub_core::{layout, log};
 use apphub_ui::{BannerKind, Node, Waker};
 use apphub_win::{cpu, gpu, pdh, storage, system, token};
@@ -26,12 +26,13 @@ pub const PAWNIO_ID: &str = "namazso.PawnIO";
 
 /// How often the page renews the sensors helper's 45 s lease.
 const RENEW: Duration = Duration::from_secs(20);
-/// A reading older than this is stale (the helper stopped).
-const FRESH_MS: i64 = 5_000;
+/// A reading older than this is stale (the helper stopped). Longer than a few skipped samples while another hardware
+/// tool holds the PCI lock (the helper gives up after 5), so those don't flash "didn't answer".
+const FRESH_MS: i64 = 15_000;
 /// How long a state answer (missing, blocked) stays valid: the helper writes it once and exits; the next request
 /// writes it again.
 const STATE_FRESH: Duration = Duration::from_secs(45);
-/// Without any answer this long after the first request, the helper didn't start.
+/// Without any answer this long after the last one (or the first request), the helper isn't running.
 const NO_ANSWER: Duration = Duration::from_secs(15);
 
 /// CPU temperature as the page shows it.
@@ -45,7 +46,7 @@ enum CpuTemp {
     },
     /// PawnIO not installed: the page offers to install it.
     NeedsDriver,
-    /// Shown as "Not available (<reason>)".
+    /// Shown as "Temperature: not available (<reason>)".
     Unavailable(String),
 }
 
@@ -302,13 +303,15 @@ enum TempSource {
     Zone,
 }
 
-/// The CPU temperature from the helper's file, given how long ago the first request went out.
-fn helper_temp(first_request: Option<Instant>) -> CpuTemp {
+/// The CPU temperature from the helper's file, and whether the helper answered (a fresh reading or state). `since`:
+/// the last answer seen this visit, else the first request.
+fn helper_temp(since: Option<Instant>) -> (CpuTemp, bool) {
     let path = layout::sensors_file();
+    // A modification time in the future (the clock was set back) counts as fresh.
     let fresh_state = std::fs::metadata(&path)
         .and_then(|m| m.modified())
         .ok()
-        .and_then(|t| std::time::SystemTime::now().duration_since(t).ok())
+        .map(|t| std::time::SystemTime::now().duration_since(t).unwrap_or_default())
         .is_some_and(|age| age <= STATE_FRESH);
     let parsed = std::fs::read(&path)
         .ok()
@@ -317,17 +320,21 @@ fn helper_temp(first_request: Option<Instant>) -> CpuTemp {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-    let late = first_request.is_some_and(|t| t.elapsed() > NO_ANSWER);
-    match parsed {
+    let late = since.is_some_and(|t| t.elapsed() > NO_ANSWER);
+    let answer = match parsed {
         Some(Sensors::Reading { time, tctl, ccds }) if (now_ms - time).abs() <= FRESH_MS => {
-            CpuTemp::Value { tctl, ccds }
+            Some(CpuTemp::Value { tctl, ccds })
         }
-        Some(Sensors::Missing) if fresh_state => CpuTemp::NeedsDriver,
-        Some(Sensors::Blocked) if fresh_state => CpuTemp::Unavailable("the PawnIO driver is blocked".into()),
-        Some(Sensors::Unsupported) if fresh_state => CpuTemp::Unavailable("unsupported processor".into()),
-        Some(Sensors::Failed(why)) if fresh_state => CpuTemp::Unavailable(why),
-        _ if late => CpuTemp::Unavailable("the admin task didn't answer".into()),
-        _ => CpuTemp::Waiting,
+        Some(Sensors::Missing) if fresh_state => Some(CpuTemp::NeedsDriver),
+        Some(Sensors::Blocked) if fresh_state => Some(CpuTemp::Unavailable("the PawnIO driver is blocked".into())),
+        Some(Sensors::Unsupported) if fresh_state => Some(CpuTemp::Unavailable("unsupported processor".into())),
+        Some(Sensors::Failed(why)) if fresh_state => Some(CpuTemp::Unavailable(why)),
+        _ => None,
+    };
+    match answer {
+        Some(t) => (t, true),
+        None if late => (CpuTemp::Unavailable("the admin task didn't answer".into()), false),
+        None => (CpuTemp::Waiting, false),
     }
 }
 
@@ -372,17 +379,26 @@ fn worker(alive: Arc<AtomicBool>, tx: Sender<Snapshot>, waker: Waker) {
         }
     }
     let mut drives: Vec<storage::Drive> = Vec::new();
+    // Drive numbers of the last refresh, including those whose details couldn't be read (not retried every second).
+    let mut drive_numbers: Vec<u32> = Vec::new();
     let mut disk_temps: Vec<(u32, Option<f32>)> = Vec::new();
     let mut last_request: Option<Instant> = None;
     let mut first_request: Option<Instant> = None;
+    let mut answered_at: Option<Instant> = None;
+    // A failed request (task missing or disabled, other user) ends the renewals for this visit.
     let mut request_error: Option<String> = None;
     let mut tick: u64 = 0;
     while alive.load(Ordering::Relaxed) {
         // CPU temperature: keep the helper's lease alive.
-        if source == TempSource::Helper && blocked.is_none() && last_request.is_none_or(|t| t.elapsed() >= RENEW) {
+        if source == TempSource::Helper
+            && blocked.is_none()
+            && request_error.is_none()
+            && last_request.is_none_or(|t| t.elapsed() >= RENEW)
+        {
             last_request = Some(Instant::now());
             first_request.get_or_insert_with(Instant::now);
-            request_error = match request_quiet(Action::Sensors) {
+            // Task only: never a UAC prompt from a page that is merely open (review 2026-12-09).
+            request_error = match request_background(Action::Sensors) {
                 Ok(_) => None,
                 Err(OpenError::NotInstalled) => Some("App Hub isn't installed".into()),
                 Err(OpenError::Cancelled) => Some("cancelled at the Windows prompt".into()),
@@ -401,9 +417,12 @@ fn worker(alive: Arc<AtomicBool>, tx: Sender<Snapshot>, waker: Waker) {
         };
         let (mut engines, mut vram, mut idle, mut read, mut write, mut zones) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        // GPU usage is known only when the GPU Engine set exists and this tick's sample worked.
+        let mut engines_known = false;
         if let Ok(c) = &mut counters
             && c.q.collect().is_ok()
         {
+            engines_known = c.gpu_engine.is_some();
             snap.cpu = c.q.value(c.cpu);
             let arr = |x: Option<pdh::Counter>| x.map(|k| c.q.array(k)).unwrap_or_default();
             engines = sample::gpu_utilization(&arr(c.gpu_engine));
@@ -416,7 +435,13 @@ fn worker(alive: Arc<AtomicBool>, tx: Sender<Snapshot>, waker: Waker) {
         snap.cpu_temp = match (source, blocked, &request_error) {
             (TempSource::Helper, Some(why), _) => CpuTemp::Unavailable(why.into()),
             (TempSource::Helper, None, Some(e)) => CpuTemp::Unavailable(e.clone()),
-            (TempSource::Helper, None, None) => helper_temp(first_request),
+            (TempSource::Helper, None, None) => {
+                let (t, answered) = helper_temp(answered_at.or(first_request));
+                if answered {
+                    answered_at = Some(Instant::now());
+                }
+                t
+            }
             (TempSource::Zone, _, _) => match sample::zone_temperature(&zones) {
                 Some(t) => CpuTemp::Value {
                     tctl: t,
@@ -429,8 +454,8 @@ fn worker(alive: Arc<AtomicBool>, tx: Sender<Snapshot>, waker: Waker) {
         for a in gpu::adapters() {
             snap.gpus.push(GpuRow {
                 usage: engines.iter().find(|(l, _)| *l == a.luid).map(|x| x.1).or(
-                    // An adapter with no engine instances is idle (no process uses it), once counters run.
-                    counters.is_ok().then_some(0.0),
+                    // An adapter with no engine instances is idle (no process uses it).
+                    engines_known.then_some(0.0),
                 ),
                 used: vram.iter().find(|(l, _)| *l == a.luid).map(|x| x.1),
                 total: a.dedicated,
@@ -438,13 +463,17 @@ fn worker(alive: Arc<AtomicBool>, tx: Sender<Snapshot>, waker: Waker) {
                 name: a.name,
             });
         }
-        // Drives: the PDH instance list says which exist; details are read once per drive, temperatures every 5 s.
-        let numbers: Vec<u32> = idle.iter().map(|x| x.0).collect();
-        if numbers.iter().any(|n| !drives.iter().any(|d| d.number == *n)) || tick.is_multiple_of(30) {
+        // Drives: the PDH instance list says which exist. Details are read again when that set changes (a drive
+        // removed and another plugged in can reuse a number, so also every 30 s), temperatures every 5 s and right
+        // after a refresh.
+        let mut numbers: Vec<u32> = idle.iter().map(|x| x.0).collect();
+        numbers.sort_unstable();
+        let refreshed = numbers != drive_numbers || tick.is_multiple_of(30);
+        if refreshed {
             drives = numbers.iter().filter_map(|n| storage::drive(*n)).collect();
+            drive_numbers = numbers;
         }
-        // Every 5 s, and at once when the drive list changed (the first sample has no drives yet).
-        if tick.is_multiple_of(5) || disk_temps.len() != drives.len() {
+        if refreshed || tick.is_multiple_of(5) {
             disk_temps = drives.iter().map(|d| (d.number, storage::temperature(d))).collect();
         }
         for (n, letters, idle_pct) in &idle {

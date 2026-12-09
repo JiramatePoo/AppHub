@@ -639,7 +639,7 @@ fn content(s: &mut State, p: &P, x: i32, mut y: i32, width: i32) -> i32 {
                 y = meter(
                     s,
                     p,
-                    (title, value, detail, *pct, i as u32),
+                    (title, value, detail, *pct),
                     (x, y, width),
                     (prev_same, next_same),
                 );
@@ -934,11 +934,11 @@ fn step_row(
     row_bottom(s, r.bottom, next_same)
 }
 
-/// A measurement row: title + value, detail, flat bar (`Node::Meter`). `index` keeps bars of equal titles apart.
+/// A measurement row: title + value, detail, flat bar (`Node::Meter`).
 fn meter(
     s: &mut State,
     p: &P,
-    (title, value, detail, pct, index): (&str, &str, &str, Option<u8>, u32),
+    (title, value, detail, pct): (&str, &str, &str, Option<u8>),
     (x, y, width): (i32, i32, i32),
     (prev_same, next_same): (bool, bool),
 ) -> i32 {
@@ -948,10 +948,11 @@ fn meter(
     let df = s.fonts.get(Type::BodyMedium);
     let inner = (width - 2 * px).max(s.sc(60));
     let line = text_height(p.hdc, tf, "Ag", inner);
+    // The value never takes more than half the row (it ends with "…" then), so it can't run into the title.
     let vw = if value.is_empty() {
         0
     } else {
-        text_width(p.hdc, tf, value)
+        text_width(p.hdc, tf, value).min(inner / 2)
     };
     let dh = if detail.is_empty() {
         0
@@ -988,7 +989,7 @@ fn meter(
             t.s.on_surface,
             value,
             rect(right - vw, top, right, top + line),
-            DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_NOPREFIX,
+            DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_END_ELLIPSIS | DT_NOPREFIX,
         );
     }
     let mut cy = top + line;
@@ -1005,14 +1006,13 @@ fn meter(
         cy += dh;
     }
     if has_bar {
-        let key = format!("{index}\u{1}{title}");
-        progress(s, p, (tx, right, cy + s.sc(8) + bar_h / 2), pct, &key, true);
+        progress(s, p, (tx, right, cy + s.sc(8) + bar_h / 2), pct, title, true);
     }
     row_bottom(s, r.bottom, next_same)
 }
 
 /// M3 Expressive linear progress: wavy active part, gap, flat track, stop dot. `None` = indeterminate. `flat`: a
-/// meter (no wave and no frames of its own; the fill still glides through `follow`).
+/// meter (no wave, no glide: no animation frames at all).
 fn progress(s: &mut State, p: &P, (x0, x1, cy): (i32, i32, i32), pct: Option<u8>, name: &str, flat: bool) {
     let t = s.theme;
     let still = t.reduce_motion || flat;
@@ -1059,7 +1059,13 @@ fn progress(s: &mut State, p: &P, (x0, x1, cy): (i32, i32, i32), pct: Option<u8>
                 name.bytes()
                     .fold(2_166_136_261u32, |h, b| (h ^ b as u32).wrapping_mul(16_777_619)),
             );
-            let shown = s.follow(key, v.min(100) as f32, tk::PROGRESS_FILL).clamp(0.0, 100.0);
+            // Meters update every second: a glide each time kept frames running at the display's refresh rate
+            // (~25 % of a core on the dev PC, 2026-12-09), so they jump to the value like Task Manager's.
+            let shown = if flat {
+                v.min(100) as f32
+            } else {
+                s.follow(key, v.min(100) as f32, tk::PROGRESS_FILL).clamp(0.0, 100.0)
+            };
             let end = x0f + len * shown / 100.0;
             wave(x0f, end.max(x0f + 1.0));
             track(end + gap, x1f);

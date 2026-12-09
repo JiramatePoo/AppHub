@@ -217,6 +217,10 @@ impl MainUi {
         });
         let installed = layout::installed_exe();
         v.push(Node::Text(format!("Version {}", apphub_core::VERSION)));
+        // Licence notices (LGPL module, icon font, app icon): one line, ADR 0013.
+        v.push(Node::Muted(
+            "Open-source licences: github.com/JiramatePoo/AppHub/blob/main/THIRD-PARTY-NOTICES.md".into(),
+        ));
         v.push(Node::Text(if installed.exists() {
             format!("Installed in {}", layout::install_dir().display())
         } else {
@@ -318,6 +322,14 @@ impl App for MainUi {
         self.apps.text_changed(id, text);
     }
 
+    fn visible(&mut self, visible: bool, _ctx: &mut Ctx) {
+        // Minimized: no counters, no sensors helper renewals (review 2026-12-09); back on screen: resume.
+        match self.waker {
+            Some(w) if visible && self.selected == PAGE_PERF => self.perf.start(w),
+            _ => self.perf.stop(),
+        }
+    }
+
     fn content(&self) -> Vec<Node> {
         let mut v = vec![Node::Title(NAV[self.selected].to_string())];
         if let Some((k, m)) = &self.message {
@@ -370,6 +382,11 @@ impl MainUi {
             // The Apps queue installs it (winget, the installer's own Windows prompt); the user starts the queue there.
             self.apps.queue_install("PawnIO", apphub_performance::PAWNIO_ID);
             self.selected = PAGE_APPS;
+            // The queue sits below the lists: say where the item went (the window starts the page at the top).
+            self.message = Some((
+                BannerKind::Info,
+                "PawnIO is in the install queue below. Select Run queue to install it.".into(),
+            ));
             self.settings.last_page = Some(NAV[PAGE_APPS].to_string());
             self.save();
             self.ensure_updates();

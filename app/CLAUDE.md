@@ -9,8 +9,9 @@ Entry point and mode dispatch (ADR 0003, 0011). Safe Rust only (`#![forbid(unsaf
   install/uninstall/post-update. Any elevated start whose admin folders can't be trusted exits 66 (reason in
   the Windows Application log, source AppHub).
 - `main_ui.rs`: the user window: pages Claude Code, Performance, Maintenance, Updates, Apps, Settings (`NAV` + `PAGE_*`;
-  Performance samples only while selected (`perf.start/stop` in `ensure_updates`), its "Install PawnIO" queues the
-  driver in Apps and switches there; Home,
+  Performance samples only while selected and not minimized (`perf.start/stop` in `ensure_updates` and
+  `App::visible`); its "Install PawnIO" queues the driver in Apps, switches there with an info banner; About links to
+  `THIRD-PARTY-NOTICES.md`; Home,
   Startup apps and Disk space were removed 2026-12-07). Settings = every option, tabs General (version, install folder;
   Install or repair only when not installed or the sign-in task is missing; App Hub updates) / Claude Code (folders) / Maintenance (`maint.settings_view()`) / Updates
   (`updates.settings_nodes()`); actions routed by tab. `signin`: opens on Maintenance, calls `maint.signin()` at the first wake (after the window shows), flashes once when that run ends. Sort choices: restored in `new`, saved by `sync_sorts` after every action.
