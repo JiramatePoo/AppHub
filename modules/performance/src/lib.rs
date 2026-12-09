@@ -440,7 +440,8 @@ fn worker(alive: Arc<AtomicBool>, tx: Sender<Snapshot>, waker: Waker) {
         if numbers.iter().any(|n| !drives.iter().any(|d| d.number == *n)) || tick.is_multiple_of(30) {
             drives = numbers.iter().filter_map(|n| storage::drive(*n)).collect();
         }
-        if tick.is_multiple_of(5) {
+        // Every 5 s, and at once when the drive list changed (the first sample has no drives yet).
+        if tick.is_multiple_of(5) || disk_temps.len() != drives.len() {
             disk_temps = drives.iter().map(|d| (d.number, storage::temperature(d))).collect();
         }
         for (n, letters, idle_pct) in &idle {

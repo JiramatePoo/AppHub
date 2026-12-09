@@ -6,7 +6,7 @@ ADR 0013. Safe Rust only (`#![forbid(unsafe_code)]`); Win32 in `crates/win` (`pd
 ## Files
 - `lib.rs`: `PerformancePage` (`start(waker)` / `stop()` from `main_ui` on page select, `wake`, `nodes`,
   `wants_pawnio(id)`). Worker thread: 1 s loop while the page is shown; PDH query opened per visit; drives from PDH
-  instances (details per drive, temperatures every 5 s); CPU temperature from `run\sensors` (helper) or ACPI zones.
+  instances (details per drive, temperatures every 5 s and when the drive list changes); CPU temperature from `run\sensors` (helper) or ACPI zones.
   Renews the helper every 20 s with `admin::request_quiet(Action::Sensors)`.
 - `sample.rs`: pure + tested: GPU busiest-engine aggregation, VRAM per luid, disk instances, Tctl/CCD decode,
   `ccd_registers` (copied from Linux k10temp), `tctl_offset`, `Sensors` file format, zone filter, formatting,

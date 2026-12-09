@@ -10,7 +10,7 @@ Radeon iGPU, Samsung 990 PRO NVMe; Windows 11 Home 26H2) on 2026-12-09 unless ma
 | GPU usage | `\GPU Engine(*)\Utilization Percentage` | instance `pid_<pid>_luid_0x<hi>_0x<lo>_phys_<n>_eng_<k>_engtype_<t>`; sum over pids per engine, max engine per luid (Task Manager rule); ~370 instances here |
 | GPU memory | `\GPU Adapter Memory(*)\Dedicated Usage`; total `KMTQAITYPE_GETSEGMENTSIZE` (3) | bytes |
 | GPU temperature | D3DKMT `KMTQAITYPE_ADAPTERPERFDATA` (62) `Temperature` | deci-°C (410 = 41 °C, matches Task Manager); 0 = not reported; WDDM 2.4+ |
-| GPU list | `D3DKMTEnumAdapters2` + `KMTQAITYPE_ADAPTERTYPE` (15) | skip `SoftwareDevice` (bit 2) and non-render adapters: Basic Render answers PERFDATA with 0xC000000D |
+| GPU list | `D3DKMTEnumAdapters2` + `KMTQAITYPE_ADAPTERTYPE` (15) | skip `SoftwareDevice` (bit 2) and non-render adapters: Basic Render answers PERFDATA with 0xC000000D; `gpu::order` puts dedicated GPUs first (HybridDiscrete bit 4, not HybridIntegrated bit 5, most dedicated memory: no integrated flag exists on desktops, the dev PC's iGPU reports a 2 GB reservation) |
 | Memory | `GlobalMemoryStatusEx` | in use = total − available |
 | Memory modules | SMBIOS type 17 via `GetSystemFirmwareTable('RSMB')` (no admin), read once per visit | part number, type (0x22 DDR5), Configured Memory Speed in MT/s (the running speed; desktop RAM doesn't change it at run time); size 0x7FFF = Extended Size (MB) |
 | Disk activity | `\PhysicalDisk(*)\% Idle Time`, `Disk Read/Write Bytes/sec` | instances `0 C:`; active = 100 − idle, clamped (idle > 100 reported elsewhere) |

@@ -235,7 +235,8 @@ References like (C5.2) point to Part C.
   RAM 7.3-7.6 MB, handles flat over 25 s of sampling. **Pending (owner, UAC):** install PawnIO and the new build, then
   compare Tctl/CCD with HWiNFO. Intel CPU temperature and RAM temperature not done (ADR 0013).
   Same day (owner): page moved to second place (after Claude Code); temperature shown after the usage ("23% · 52 °C");
-  Memory row named after the modules (SMBIOS part number + brand) with type, running speed and slots.
+  Memory row named after the modules (SMBIOS part number + brand) with type, running speed and slots; dedicated GPUs
+  listed first.
   Verified after installing PawnIO: Tctl 57-63 °C, CCD 1/2 40-55 / 36-45 °C on the 9950X.
 
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);

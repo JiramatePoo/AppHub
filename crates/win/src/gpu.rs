@@ -19,11 +19,30 @@ pub struct Adapter {
     pub dedicated: u64,
     /// Main temperature sensor in °C, when the driver reports one (WDDM 2.4+).
     pub temp_c: Option<f32>,
+    /// Windows marks the GPUs of hybrid (switchable) laptops; desktops set neither flag.
+    pub hybrid_discrete: bool,
+    pub hybrid_integrated: bool,
 }
 
 /// `D3DKMT_ADAPTERTYPE` bits.
 const RENDER_SUPPORTED: u32 = 1 << 0;
 const SOFTWARE_DEVICE: u32 = 1 << 2;
+const HYBRID_DISCRETE: u32 = 1 << 4;
+const HYBRID_INTEGRATED: u32 = 1 << 5;
+
+/// Dedicated GPUs first (owner 2026-12-09): the hybrid-discrete flag, then not hybrid-integrated, then the most
+/// dedicated memory (an integrated GPU's BIOS reservation is small: 2 GB vs 24 GB on the dev PC), then the name, so
+/// the order never flips between samples.
+pub fn order(list: &mut [Adapter]) {
+    list.sort_by(|a, b| {
+        b.hybrid_discrete
+            .cmp(&a.hybrid_discrete)
+            .then(a.hybrid_integrated.cmp(&b.hybrid_integrated))
+            .then(b.dedicated.cmp(&a.dedicated))
+            .then(a.name.cmp(&b.name))
+            .then(a.luid.cmp(&b.luid))
+    });
+}
 
 fn query<T>(h: u32, kind: KMTQUERYADAPTERINFOTYPE, out: &mut T) -> bool {
     let mut q = D3DKMT_QUERYADAPTERINFO {
@@ -65,7 +84,7 @@ pub fn adapters() -> Vec<Adapter> {
         let hardware =
             query(h, KMTQAITYPE_ADAPTERTYPE, &mut kind) && kind & SOFTWARE_DEVICE == 0 && kind & RENDER_SUPPORTED != 0;
         if hardware {
-            out.push(read(a, h));
+            out.push(read(a, h, kind));
         }
     }
     // Every enumerated handle is closed, also the skipped ones (a missed close leaks a kernel handle per second).
@@ -74,10 +93,11 @@ pub fn adapters() -> Vec<Adapter> {
         // SAFETY: handle opened by D3DKMTEnumAdapters2 above, closed once.
         unsafe { D3DKMTCloseAdapter(&c) };
     }
+    order(&mut out);
     out
 }
 
-fn read(a: &D3DKMT_ADAPTERINFO, h: u32) -> Adapter {
+fn read(a: &D3DKMT_ADAPTERINFO, h: u32, kind: u32) -> Adapter {
     // SAFETY: plain structs, all-zero is valid.
     let mut reg: D3DKMT_ADAPTERREGISTRYINFO = unsafe { std::mem::zeroed() };
     let name = if query(h, KMTQAITYPE_ADAPTERREGISTRYINFO, &mut reg) {
@@ -107,12 +127,45 @@ fn read(a: &D3DKMT_ADAPTERINFO, h: u32) -> Adapter {
         name: if name.is_empty() { "GPU".into() } else { name },
         dedicated,
         temp_c,
+        hybrid_discrete: kind & HYBRID_DISCRETE != 0,
+        hybrid_integrated: kind & HYBRID_INTEGRATED != 0,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dedicated_gpus_come_first() {
+        let a = |name: &str, gb: u64, d: bool, i: bool| Adapter {
+            luid: name.into(),
+            name: name.into(),
+            dedicated: gb << 30,
+            temp_c: None,
+            hybrid_discrete: d,
+            hybrid_integrated: i,
+        };
+        // Dev PC: iGPU listed first by Windows, 2 GB reservation vs the 24 GB card.
+        let mut v = vec![
+            a("AMD Radeon(TM) Graphics", 2, false, false),
+            a("AMD Radeon RX 7900 XTX", 24, false, false),
+        ];
+        order(&mut v);
+        assert_eq!(v[0].name, "AMD Radeon RX 7900 XTX");
+        // Hybrid laptop: the flags win over memory sizes.
+        let mut v = vec![a("dGPU", 4, true, false), a("iGPU", 8, false, true)];
+        order(&mut v);
+        assert_eq!(v[0].name, "dGPU");
+        let mut v = vec![a("iGPU", 8, false, true), a("other", 1, false, false)];
+        order(&mut v);
+        assert_eq!(v[0].name, "other");
+        // Equal cards: by name, stable.
+        let mut v = vec![a("B", 8, false, false), a("A", 8, false, false)];
+        order(&mut v);
+        assert_eq!(v[0].name, "A");
+        order(&mut []);
+    }
 
     #[test]
     fn adapters_never_include_software_ones_and_repeat_without_leaking() {
