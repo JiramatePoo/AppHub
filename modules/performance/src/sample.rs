@@ -338,21 +338,6 @@ pub fn memory_slots(t: &[u8]) -> Vec<MemorySlot> {
     out
 }
 
-/// "DDR5" for an SMBIOS memory type, "" when unknown.
-pub fn memory_type(kind: u8) -> &'static str {
-    match kind {
-        0x18 => "DDR3",
-        0x1A => "DDR4",
-        0x1B => "LPDDR",
-        0x1C => "LPDDR2",
-        0x1D => "LPDDR3",
-        0x1E => "LPDDR4",
-        0x22 => "DDR5",
-        0x23 => "LPDDR5",
-        _ => "",
-    }
-}
-
 /// A real text field: not empty, not a placeholder, not a bare JEDEC hex code some firmware writes.
 fn meaningful(s: &str) -> bool {
     let l = s.trim().to_ascii_lowercase();
@@ -392,7 +377,7 @@ pub fn brand_from_part(part: &str) -> Option<&'static str> {
     PREFIXES.iter().find(|(x, _)| p.starts_with(x)).map(|(_, b)| *b)
 }
 
-/// The Memory row's title and its extra detail ("DDR5 6000 MT/s · 2 of 4 slots") from the slots.
+/// The Memory row's title and its extra detail ("6000 MT/s") from the slots.
 pub fn memory_summary(slots: &[MemorySlot]) -> (String, String) {
     let used: Vec<&MemorySlot> = slots.iter().filter(|s| s.size_mb > 0).collect();
     if used.is_empty() {
@@ -415,25 +400,13 @@ pub fn memory_summary(slots: &[MemorySlot]) -> (String, String) {
     } else {
         "Memory".into()
     };
-    let mut parts = Vec::new();
-    let kind = memory_type(first.kind);
+    // Only the running speed (owner 2026-12-09: no memory type, no slot count); the slowest module sets it.
     let speed = used
         .iter()
         .map(|s| if s.configured > 0 { s.configured } else { s.speed })
         .filter(|&v| v > 0)
         .min();
-    match (kind.is_empty(), speed) {
-        (false, Some(v)) => parts.push(format!("{kind} {v} MT/s")),
-        (false, None) => parts.push(kind.to_string()),
-        (true, Some(v)) => parts.push(format!("{v} MT/s")),
-        (true, None) => {}
-    }
-    parts.push(if slots.len() > used.len() {
-        format!("{} of {} slots", used.len(), slots.len())
-    } else {
-        apphub_core::names::count(used.len() as u64, "module")
-    });
-    (title, parts.join(" · "))
+    (title, speed.map(|v| format!("{v} MT/s")).unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -485,10 +458,7 @@ mod tests {
         assert_eq!(s[1].configured, 6000);
         assert_eq!(
             memory_summary(&s),
-            (
-                "G.Skill F5-6000J3238G32G".to_string(),
-                "DDR5 6000 MT/s · 2 of 4 slots".to_string()
-            )
+            ("G.Skill F5-6000J3238G32G".to_string(), "6000 MT/s".to_string())
         );
     }
 
@@ -504,7 +474,7 @@ mod tests {
         };
         // Mixed kit: generic title, slowest speed.
         let (t, d) = memory_summary(&[slot("CMK16GX4M2B3200C16", "", 3200), slot("F4-3600C16-8GVKC", "", 2933)]);
-        assert_eq!((t.as_str(), d.as_str()), ("Memory", "DDR4 2933 MT/s · 2 modules"));
+        assert_eq!((t.as_str(), d.as_str()), ("Memory", "2933 MT/s"));
         // Real manufacturer string wins; brand not repeated when the part starts with it.
         assert_eq!(
             memory_summary(&[slot("M378A2K43EB1", "Samsung", 0)]).0,
@@ -513,7 +483,7 @@ mod tests {
         assert_eq!(memory_summary(&[slot("Kingston X", "Kingston", 0)]).0, "Kingston X");
         // Hex JEDEC code as manufacturer, unknown prefix: part only. Rated speed when no configured speed.
         let (t, d) = memory_summary(&[slot("XYZ123", "04CD", 0)]);
-        assert_eq!((t.as_str(), d.as_str()), ("XYZ123", "DDR4 3200 MT/s · 1 module"));
+        assert_eq!((t.as_str(), d.as_str()), ("XYZ123", "3200 MT/s"));
         // Soldered memory without a part number.
         assert_eq!(memory_summary(&[slot("", "", 0)]).0, "Memory");
         assert_eq!(memory_summary(&[]), ("Memory".to_string(), String::new()));

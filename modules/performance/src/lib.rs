@@ -76,7 +76,7 @@ struct Snapshot {
     cpu_temp: CpuTemp,
     gpus: Vec<GpuRow>,
     memory: Option<(u64, u64)>,
-    /// Memory row title and module detail from SMBIOS ("G.Skill F5-…", "DDR5 6000 MT/s · 2 of 4 slots").
+    /// Memory row title and module detail from SMBIOS ("G.Skill F5-…", "6000 MT/s").
     modules: (String, String),
     disks: Vec<DiskRow>,
     /// Performance counters unavailable (turned off or damaged): the reason.
@@ -238,7 +238,7 @@ fn header(v: &mut Vec<Node>, text: &str) {
     });
 }
 
-/// Value text: usage, then the temperature when known ("23% · 52 °C", "23%", "— · 52 °C").
+/// Value text: the temperature when known, then usage ("52 °C · 23%", "23%", "52 °C · —"; owner 2026-12-09).
 fn meter(title: &str, value: Option<f64>, temp: Option<f32>, detail: String) -> Node {
     let usage = value
         .map(|p| format!("{}%", sample::pct(p)))
@@ -246,7 +246,7 @@ fn meter(title: &str, value: Option<f64>, temp: Option<f32>, detail: String) -> 
     Node::Meter {
         title: title.into(),
         value: match temp {
-            Some(t) => format!("{usage} · {}", sample::celsius(t)),
+            Some(t) => format!("{} · {usage}", sample::celsius(t)),
             None => usage,
         },
         detail,
@@ -485,11 +485,11 @@ mod tests {
         );
         assert_eq!(
             value(meter("CPU", Some(23.4), Some(51.6), String::new())),
-            ("23% · 52 °C".into(), Some(23))
+            ("52 °C · 23%".into(), Some(23))
         );
         assert_eq!(
             value(meter("CPU", None, Some(40.0), String::new())),
-            ("— · 40 °C".into(), None)
+            ("40 °C · —".into(), None)
         );
         assert_eq!(value(meter("CPU", None, None, String::new())), ("—".into(), None));
     }

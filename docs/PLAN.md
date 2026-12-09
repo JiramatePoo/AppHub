@@ -234,8 +234,8 @@ References like (C5.2) point to Part C.
   icon `monitor_heart`. Exe 1,074,176 B (+58 KB incl. the 10.6 KB module): gate raised to 1.25 MB (owner). Page private
   RAM 7.3-7.6 MB, handles flat over 25 s of sampling. **Pending (owner, UAC):** install PawnIO and the new build, then
   compare Tctl/CCD with HWiNFO. Intel CPU temperature and RAM temperature not done (ADR 0013).
-  Same day (owner): page moved to second place (after Claude Code); temperature shown after the usage ("23% · 52 °C");
-  Memory row named after the modules (SMBIOS part number + brand) with type, running speed and slots; dedicated GPUs
+  Same day (owner): page moved to second place (after Claude Code); temperature shown with the usage ("52 °C · 23%", temperature first since the same day);
+  Memory row named after the modules (SMBIOS part number + brand) with the running speed; dedicated GPUs
   listed first; CPU row without a detail line (CCDs not shown), GPU detail "Memory 4.2 / 23.9 GB".
   Verified after installing PawnIO: Tctl 57-63 °C, CCD 1/2 40-55 / 36-45 °C on the 9950X. RAM: launcher start
   4.0-4.1 MB (unchanged), Performance 8.4-8.6 MB flat over 60 s, ~7.9 MB after leaving it (pdh.dll stays loaded).
@@ -537,10 +537,10 @@ Scan results are cached with their date; a rescan is explicit.
 ### C5.10 Performance (added 2026-12-09, ADR 0013), user rights + elevated sensors helper
 
 - Second page (after Claude Code; owner 2026-12-09); samples once a second only while shown (worker thread, PDH query per visit).
-- Each row: usage then temperature on the right ("23% · 52 °C"). CPU: `% Processor Utility` + name; temperature from `run\sensors` (AMD Zen, helper renewed every 20 s, lease 45 s)
+- Each row: temperature then usage on the right ("52 °C · 23%"). CPU: `% Processor Utility` + name; temperature from `run\sensors` (AMD Zen, helper renewed every 20 s, lease 45 s)
   or the hottest real ACPI thermal zone; else "not available (reason)".
 - GPU (each hardware adapter, dedicated first): busiest-engine utilization, dedicated memory used / total ("Memory"), driver temperature.
-- Memory: module name (SMBIOS part number + brand), in use / total, type, running speed (MT/s), slots used. Disk (each physical disk): active time, read/write speed, temperature (safe buses only).
+- Memory: module name (SMBIOS part number + brand), in use / total, running speed (MT/s). Disk (each physical disk): active time, read/write speed, temperature (safe buses only).
 - Details, units and gotchas: `docs/claude/performance.md`.
 
 ### C5.9 Self-update (decided 2026-12-07: public repo, manual check only)
