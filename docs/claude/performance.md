@@ -21,7 +21,8 @@ Radeon iGPU, Samsung 990 PRO NVMe; Windows 11 Home 26H2) on 2026-12-09 unless ma
 ## Gotchas
 - `pdh.dll` is loaded at first use (`LoadLibraryExW` System32): windows-sys links through raw-dylib, so a direct call
   would make it a load-time import of the launcher. `/DELAYLOAD` with windows-link has crash reports (windows-rs #5442).
-- Rate counters need two collections: the first sample shows "—".
+- Rate counters need two collections: the worker primes them 250 ms before its first snapshot (before 2026-12-09
+  the page opened with "—", no bars and no disk rows for a second).
 - RAM (measured 2026-12-09, release): launcher start unchanged by this page (4.0-4.1 MB private vs 4.0-4.3 MB before,
   `--measure`); on Performance 8.4-8.6 MB, flat over 60 s; back on another page ~7.9 MB, because pdh.dll and its
   counter data stay loaded for the session (`pdh::api` is a `OnceLock`). Measure the launcher with `last_page` set

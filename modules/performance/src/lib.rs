@@ -362,6 +362,15 @@ fn worker(alive: Arc<AtomicBool>, tx: Sender<Snapshot>, waker: Waker) {
     if let Err(e) = &counters {
         log::warn(&format!("performance: counters unavailable ({e})"));
     }
+    // Rate counters (CPU %, GPU %, disk activity) need two collections. Prime them 250 ms before the first snapshot so
+    // the page opens with values, not "—" and missing disk rows that fill in a second later (owner 2026-12-09).
+    if let Ok(c) = &mut counters {
+        let _ = c.q.collect();
+        std::thread::sleep(Duration::from_millis(250));
+        if !alive.load(Ordering::Relaxed) {
+            return;
+        }
+    }
     let mut drives: Vec<storage::Drive> = Vec::new();
     let mut disk_temps: Vec<(u32, Option<f32>)> = Vec::new();
     let mut last_request: Option<Instant> = None;
@@ -421,7 +430,7 @@ fn worker(alive: Arc<AtomicBool>, tx: Sender<Snapshot>, waker: Waker) {
             snap.gpus.push(GpuRow {
                 usage: engines.iter().find(|(l, _)| *l == a.luid).map(|x| x.1).or(
                     // An adapter with no engine instances is idle (no process uses it), once counters run.
-                    (tick > 0 && counters.is_ok()).then_some(0.0),
+                    counters.is_ok().then_some(0.0),
                 ),
                 used: vram.iter().find(|(l, _)| *l == a.luid).map(|x| x.1),
                 total: a.dedicated,
