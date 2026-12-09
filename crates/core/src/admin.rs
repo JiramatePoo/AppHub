@@ -58,6 +58,16 @@ fn new_id() -> u64 {
 
 /// Starts one admin action. Returns its request id (the result arrives in `result_path(id)`).
 pub fn request(action: Action) -> Result<u64, OpenError> {
+    request_with(action, false)
+}
+
+/// Like [`request`], without the success log line: for requests repeated every few seconds (the sensors lease).
+/// Failures are still logged.
+pub fn request_quiet(action: Action) -> Result<u64, OpenError> {
+    request_with(action, true)
+}
+
+fn request_with(action: Action, quiet: bool) -> Result<u64, OpenError> {
     let exe = installed_exe();
     if !exe.exists() {
         return Err(OpenError::NotInstalled);
@@ -67,7 +77,9 @@ pub fn request(action: Action) -> Result<u64, OpenError> {
     if !token::admin_protection_on() {
         match tasks::on_mta(|| tasks::run(TASK_ADMIN, &token)) {
             Ok(()) => {
-                log::info(&format!("admin: task started for {token}"));
+                if !quiet {
+                    log::info(&format!("admin: task started for {token}"));
+                }
                 return Ok(req.id);
             }
             Err(e) => log::warn(&format!("admin: task start failed ({e}); falling back to a UAC prompt")),

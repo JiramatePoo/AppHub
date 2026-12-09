@@ -15,7 +15,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  EXE_MAX_BYTES: 1048576
+  EXE_MAX_BYTES: 1310720
 
 jobs:
   release:

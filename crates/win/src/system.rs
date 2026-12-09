@@ -151,6 +151,16 @@ pub fn remove_restore_point(seq: u32) -> Result<()> {
     }
 }
 
+/// Physical memory: (total bytes, available bytes). Task Manager's "In use" is total − available.
+pub fn memory() -> Option<(u64, u64)> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut m: MEMORYSTATUSEX = unsafe_zeroed();
+    m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+    // SAFETY: struct sized and its length set as the API requires.
+    (unsafe { GlobalMemoryStatusEx(&mut m) } != 0 && m.ullTotalPhys > 0)
+        .then(|| (m.ullTotalPhys, m.ullAvailPhys.min(m.ullTotalPhys)))
+}
+
 fn unsafe_zeroed<T>() -> T {
     // SAFETY: only used for plain-old-data Win32 structs where all-zero is valid.
     unsafe { std::mem::zeroed() }

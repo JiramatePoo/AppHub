@@ -103,6 +103,15 @@ pub enum Node {
         /// `Some(pct)` shows a filled bar; `None` while running shows an "in progress" bar.
         pct: Option<u8>,
     },
+    /// A measurement row (Performance page): title and value on one line, a detail line under them, a flat bar for
+    /// `pct` (gliding to each new value, no wave). Groups with other `Meter` rows.
+    Meter {
+        title: String,
+        /// Right-aligned on the title line ("23%").
+        value: String,
+        detail: String,
+        pct: Option<u8>,
+    },
     /// "Sort by: Name ▾" button, right-aligned above a list. A click opens a menu of `options` (`(id, label)`, the
     /// current one checked); the chosen id comes back in [`App::action`]. `id` is the button's own id (never sent).
     Sort {

@@ -83,6 +83,10 @@ Read before writing Win32/COM code. Add new gotchas here with the date seen.
   --bin AppHub -- -C link-arg=/MAP:<file>`, sort symbols by size). Small ones: `OnceLock`, iterator chains,
   `Duration::from_secs_f64` cost hundreds of bytes each in hot UI code.
 
+- Exe size / start cost: windows-sys 0.101 links every function through raw-dylib, so any direct call makes its DLL a
+  load-time import of AppHub.exe. DLLs only one page needs (pdh.dll) are loaded with `LoadLibraryExW(System32)` +
+  `GetProcAddress` like srclient.dll (2026-12-09); `/DELAYLOAD` with windows-link has crash reports (windows-rs #5442).
+
 ## Build
 - Cargo never deletes old test executables: each change leaves `target\<profile>\build\<crate>\<hash>\out\*.exe` + pdb
   (~10 GB in one day, 2026-12-07). `tools/clean-stale.ps1` runs `cargo clean -p` for our crates only (deps stay; next

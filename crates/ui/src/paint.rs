@@ -474,6 +474,7 @@ fn group_kind(n: Option<&Node>) -> u8 {
         Some(Node::Item { text, .. }) if !text.is_empty() => 1,
         Some(Node::Entry { .. }) => 1,
         Some(Node::StepRow { .. }) => 2,
+        Some(Node::Meter { .. }) => 3,
         _ => 0,
     }
 }
@@ -625,6 +626,20 @@ fn content(s: &mut State, p: &P, x: i32, mut y: i32, width: i32) -> i32 {
                     s,
                     p,
                     (title, *state, detail, *pct),
+                    (x, y, width),
+                    (prev_same, next_same),
+                );
+            }
+            Node::Meter {
+                title,
+                value,
+                detail,
+                pct,
+            } => {
+                y = meter(
+                    s,
+                    p,
+                    (title, value, detail, *pct, i as u32),
                     (x, y, width),
                     (prev_same, next_same),
                 );
@@ -914,15 +929,93 @@ fn step_row(
     draw_text(p.hdc, df, dc, detail, rect(dx, top, dx + dw, top + th), DT_WORDBREAK);
     if running {
         let cy = top + th + s.sc(8) + bar_h / 2;
-        progress(s, p, (tx, x + width - px, cy), pct, title);
+        progress(s, p, (tx, x + width - px, cy), pct, title, false);
     }
     row_bottom(s, r.bottom, next_same)
 }
 
-/// M3 Expressive linear progress: wavy active part, gap, flat track, stop dot. `None` = indeterminate.
-fn progress(s: &mut State, p: &P, (x0, x1, cy): (i32, i32, i32), pct: Option<u8>, name: &str) {
+/// A measurement row: title + value, detail, flat bar (`Node::Meter`). `index` keeps bars of equal titles apart.
+fn meter(
+    s: &mut State,
+    p: &P,
+    (title, value, detail, pct, index): (&str, &str, &str, Option<u8>, u32),
+    (x, y, width): (i32, i32, i32),
+    (prev_same, next_same): (bool, bool),
+) -> i32 {
     let t = s.theme;
-    let still = t.reduce_motion;
+    let (px, py) = (s.sc(tk::ROW_PAD_X), s.sc(12));
+    let tf = s.fonts.get(Type::LabelLarge);
+    let df = s.fonts.get(Type::BodyMedium);
+    let inner = (width - 2 * px).max(s.sc(60));
+    let line = text_height(p.hdc, tf, "Ag", inner);
+    let vw = if value.is_empty() {
+        0
+    } else {
+        text_width(p.hdc, tf, value)
+    };
+    let dh = if detail.is_empty() {
+        0
+    } else {
+        text_height(p.hdc, df, detail, inner)
+    };
+    let bar_h = s.sc(tk::PROGRESS_H) + 2 * s.sc(3);
+    let has_bar = pct.is_some();
+    let rh = 2 * py + line + if dh > 0 { s.sc(2) + dh } else { 0 } + if has_bar { s.sc(8) + bar_h } else { 0 };
+    let r = rect(x, y, x + width, y + rh);
+    if r.bottom <= s.clip.0 || r.top >= s.clip.1 {
+        return row_bottom(s, r.bottom, next_same);
+    }
+    p.g.fill_corners(tuple(&r), row_corners(s, prev_same, next_same), t.s.surface_container);
+    if t.hc {
+        p.g.stroke_round(tuple(&r), s.sc(tk::ROW_INNER), t.s.outline_variant, 1.0);
+    }
+    let (tx, top) = (x + px, y + py);
+    let right = x + width - px;
+    let one = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX;
+    let title_r = (right - vw - if vw > 0 { s.sc(12) } else { 0 }).max(tx + s.sc(40));
+    draw_text(
+        p.hdc,
+        tf,
+        t.s.on_surface,
+        title,
+        rect(tx, top, title_r, top + line),
+        one,
+    );
+    if vw > 0 {
+        draw_text(
+            p.hdc,
+            tf,
+            t.s.on_surface,
+            value,
+            rect(right - vw, top, right, top + line),
+            DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_NOPREFIX,
+        );
+    }
+    let mut cy = top + line;
+    if dh > 0 {
+        cy += s.sc(2);
+        draw_text(
+            p.hdc,
+            df,
+            t.s.on_surface_variant,
+            detail,
+            rect(tx, cy, right, cy + dh),
+            DT_WORDBREAK | DT_NOPREFIX,
+        );
+        cy += dh;
+    }
+    if has_bar {
+        let key = format!("{index}\u{1}{title}");
+        progress(s, p, (tx, right, cy + s.sc(8) + bar_h / 2), pct, &key, true);
+    }
+    row_bottom(s, r.bottom, next_same)
+}
+
+/// M3 Expressive linear progress: wavy active part, gap, flat track, stop dot. `None` = indeterminate. `flat`: a
+/// meter (no wave and no frames of its own; the fill still glides through `follow`).
+fn progress(s: &mut State, p: &P, (x0, x1, cy): (i32, i32, i32), pct: Option<u8>, name: &str, flat: bool) {
+    let t = s.theme;
+    let still = t.reduce_motion || flat;
     if !still {
         s.wants_frames = true;
     }

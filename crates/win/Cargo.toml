@@ -1,6 +1,6 @@
 [package]
 name = "apphub-win"
-description = "Safe Win32 wrappers: registry, paths, tokens, single instance, secure folders, environment, processes, tasks, shortcuts."
+description = "Safe Win32 wrappers: registry, paths, tokens, single instance, secure folders, environment, processes, tasks, shortcuts, hardware sensors."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies.windows-sys]
 workspace = true
 features = [
+  "Wdk_Graphics_Direct3D",
   "Win32_Foundation",
   "Win32_Globalization",
   "Win32_Networking_WinHttp",
@@ -23,7 +24,10 @@ features = [
   "Win32_System_EventLog",
   "Win32_System_LibraryLoader",
   "Win32_System_IO",
+  "Win32_System_Ioctl",
+  "Win32_System_Performance",
   "Win32_System_Pipes",
+  "Win32_System_Power",
   "Win32_System_Registry",
   "Win32_System_RemoteDesktop",
   "Win32_System_Restore",

@@ -7,13 +7,13 @@
 - **Toolchain:** Rust 1.100.1 pinned in `rust-toolchain.toml`, edition 2024, MSVC target only, static CRT (`.cargo/config.toml`).
   `windows-sys` 0.101 for Win32; `windows` 0.101 only where COM/WinRT is needed. cargo is in `%USERPROFILE%\.cargo\bin` (prepend it to PATH
   in shells started before the install).
-- **Budgets (docs/PLAN.md C9):** exe < 1 MB (CI hard gate), launcher window < 60 ms, < 5 MB private RAM (launcher), < 15 MB (Maintenance page),
+- **Budgets (docs/PLAN.md C9):** exe < 1.25 MB (CI hard gate; 1 MB until 2026-12-09, ADR 0013), launcher window < 60 ms, < 5 MB private RAM (launcher), < 15 MB (Maintenance page),
   GDI handles flat over 100 open/close cycles. Runtime limits are measured on the dev PC before a release.
 - **Name:** shown as **App Hub** (windows, Start menu, Apps list, dialogs, release titles; 2026-12-07). Internal ids stay
   `AppHub`: exe, `C:\Program Files\AppHub`, task names, registry keys, mutexes, repo, manifest `name`.
 - **Install:** `C:\Program Files\AppHub\AppHub.exe` only (tasks run it elevated; never a user-writable path). Admin settings
   `HKLM\SOFTWARE\AppHub`; user settings `%LOCALAPPDATA%\AppHub\settings.toml`. Elevated code never reads user-writable state (one exception: the light/dark theme DWORD, read as a bool; ADR 0003 amendment).
-- **Layout:** `app/` (exe), `crates/{core,ui,win,engine,winget}`, `modules/{launcher,maintenance,updates,apps,selfupdate}` (Home, Startup apps, Disk space removed 2026-12-07),
+- **Layout:** `app/` (exe), `crates/{core,ui,win,engine,winget}`, `modules/{launcher,maintenance,updates,apps,performance,selfupdate}` (Home, Startup apps, Disk space removed 2026-12-07),
   `tools/keygen` (release signing, never shipped), `tools/icons` (icon font subsets), `tools/ui-shots.ps1` (screenshots), `tools/clean-stale.ps1` (stale build output), `docs/`. Each crate/module folder gets a `CLAUDE.md` map once it has real code; gotchas go to `docs/claude/<area>.md`.
 - **Step check (every runbook step):** `cargo build --release`, `cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`, footprint gate, maps/docs updated, box ticked in `docs/PLAN.md`, commit + push, CI green.

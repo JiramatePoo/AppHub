@@ -16,7 +16,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   # Budgets from docs/PLAN.md C9. Exe size is a hard gate; runtime numbers are measured on this PC before a release.
-  EXE_MAX_BYTES: 1048576
+  EXE_MAX_BYTES: 1310720
 
 jobs:
   build:

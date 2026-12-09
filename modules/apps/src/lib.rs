@@ -457,6 +457,19 @@ impl AppsPage {
         }
     }
 
+    /// Adds an install of winget package `id` to the queue (another page asked, e.g. Performance for PawnIO); the user
+    /// starts the queue as usual.
+    pub fn queue_install(&mut self, name: &str, id: &str) {
+        self.enqueue(
+            name.to_string(),
+            Action::Install {
+                id: id.to_string(),
+                source: "winget".into(),
+                version: None,
+            },
+        );
+    }
+
     fn enqueue(&mut self, name: String, action: Action) {
         let key = action.key();
         if self

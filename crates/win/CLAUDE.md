@@ -37,6 +37,12 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
   the old file with delete sharing; else MoveFileEx with retries).
 - `tasks.rs`: Task Scheduler COM (root folder): register from XML, run with `$(Arg0)`, enable, `runs_highest`, delete. `Com` guard.
 - `shortcut.rs`: `.lnk` via IShellLinkW (makes its own COM guard; test on a fresh thread).
+- Hardware (Performance page, ADR 0013): `pdh.rs` (PDH query; pdh.dll loaded from System32 at first use, English
+  counter paths, wildcard arrays), `gpu.rs` (D3DKMT adapters: name, VRAM, deci-°C temperature; handles closed every
+  call), `storage.rs` (physical drives with access-0 handles: model, bus, SSD, temperature only on safe buses and
+  powered-on disks, NVMe health-log fallback), `cpu.rs` (CPUID vendor/family/model), `pawnio.rs` (PawnIO driver
+  IOCTLs, `PciLock` = `Global\Access_PCI`; elevated helper only), `system::memory`. Units: `docs/claude/performance.md`.
+- `instance.rs` also: `AdminEvent` (auto-reset event in the admin namespace; sensors lease renewal).
 - `window.rs`: focus another instance, `wake_all(class)` (posts the widget kit's wake-up; elevated → user window is
   allowed by UIPI), message box.
 
@@ -47,4 +53,4 @@ Gotchas: `docs/claude/rust-win32.md`. Decisions: ADR 0003 (privilege levels), 00
 - `http.rs`: HTTPS GET via WinHTTP (system proxy, HTTPS-only redirects, size cap, `HttpError` text for 403/429 limits);
   `hash.rs`: SHA-256 via CNG; `random.rs`: system RNG (keygen, admin request ids, aside names).
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09

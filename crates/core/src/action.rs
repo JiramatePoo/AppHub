@@ -76,6 +76,9 @@ pub enum Action {
     },
     /// Install App Hub release `tag` (the helper checks GitHub itself).
     SelfUpdate(String),
+    /// Start or renew the CPU temperature sampler (ADR 0013): it writes `run\sensors` once a second for 45 s after the
+    /// last request. No arguments.
+    Sensors,
 }
 
 /// An action plus the request id the user window waits for.
@@ -172,6 +175,7 @@ impl Request {
                 format!("startup.{}.{key}.{}", source.code(), on_off_text(*on))
             }
             Action::SelfUpdate(tag) => format!("selfupdate.{}", hex_encode(tag)),
+            Action::Sensors => "sensors".to_string(),
         };
         format!("{body}.n{:016x}", self.id)
     }
@@ -225,6 +229,7 @@ impl Request {
                 key: Some(key.to_string()).filter(|k| valid_key(k)).ok_or("startup key")?,
                 on: on_off(v).ok_or("on/off")?,
             },
+            ["sensors"] => Action::Sensors,
             ["selfupdate", h] => Action::SelfUpdate(hex_decode(h).filter(|s| valid_tag(s)).ok_or("tag")?),
             _ => return Err("unknown action"),
         };
@@ -262,6 +267,7 @@ mod tests {
                 on: false,
             },
             Action::SelfUpdate("v1.2.3-test".into()),
+            Action::Sensors,
         ]
     }
 
@@ -360,6 +366,8 @@ mod tests {
             "startup.t.0123456789abcdef0123456789abcdef.maybe.n0000000000000001",
             "selfupdate.312e30.n0000000000000001",
             "run-due.extra.n0000000000000001",
+            "sensors.on.n0000000000000001",
+            "sensors.n0000000000000001.x",
         ] {
             assert!(Request::parse(bad).is_err(), "{bad:?} accepted");
         }

@@ -228,6 +228,13 @@ References like (C5.2) point to Part C.
   admin log records failed writes of last-run times, the crash-check time, the run state (once), policy keys and the
   auto-run choice.
 
+- [x] **Added 2026-12-09 (owner): Performance page** (ADR 0013, C5.10, `docs/claude/performance.md`). Usage of CPU,
+  each GPU, memory and each disk, temperatures of GPUs and drives (no admin), CPU temperature on AMD Zen through the
+  elevated sensors helper + PawnIO (offered as an Apps install when missing). Rows with flat bars (`Node::Meter`), nav
+  icon `monitor_heart`. Exe 1,074,176 B (+58 KB incl. the 10.6 KB module): gate raised to 1.25 MB (owner). Page private
+  RAM 7.3-7.6 MB, handles flat over 25 s of sampling. **Pending (owner, UAC):** install PawnIO and the new build, then
+  compare Tctl/CCD with HWiNFO. Intel CPU temperature and RAM temperature not done (ADR 0013).
+
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
 
@@ -239,7 +246,7 @@ screen reader support (C3.1); Authenticode signing (only if Smart App Control is
 
 1. One app, Start menu entry, dark UI like today's picker.
 2. Modules: **Claude Code launcher**, **Maintenance**, **Updates** (block/unblock/pin/hide/defer), **Apps** (search/install/uninstall through winget, app sets for setting up a new PC), **Home**, **Startup**, **Disk space**, and future ones without touching the core.
-3. Lightest possible: targets in C9 (exe < 1 MB, window < 60 ms, < 5 MB private RAM for the launcher).
+3. Lightest possible: targets in C9 (exe < 1.25 MB since 2026-12-09, ADR 0013; was < 1 MB; window < 60 ms, < 5 MB private RAM for the launcher).
 4. No PowerShell scripts left. External Windows tools are still called where Windows has no API for the job (C6).
 5. Safety at least as strong as the reviewed `maintenance.ps1` (2026-11-15): elevated code never trusts anything a normal program can change.
 
@@ -522,6 +529,15 @@ Scan results are cached with their date; a rescan is explicit.
   uploads to published ones); test tags never reused; `.gitattributes` LF; `Cargo.lock` committed; MSVC toolchain only (GNU builds draw more
   Defender `!ml` false positives).
 
+### C5.10 Performance (added 2026-12-09, ADR 0013), user rights + elevated sensors helper
+
+- Page between Apps and Settings; samples once a second only while shown (worker thread, PDH query per visit).
+- CPU: `% Processor Utility` + name; temperature from `run\sensors` (AMD Zen, helper renewed every 20 s, lease 45 s)
+  or the hottest real ACPI thermal zone; else "not available (reason)".
+- GPU (each hardware adapter): busiest-engine utilization, dedicated memory used / total, driver temperature.
+- Memory: in use / total. Disk (each physical disk): active time, read/write speed, temperature (safe buses only).
+- Details, units and gotchas: `docs/claude/performance.md`.
+
 ### C5.9 Self-update (decided 2026-12-07: public repo, manual check only)
 
 - **Where:** GitHub Releases of `JiramatePoo/AppHub` (public; no token needed on any PC). Each release has `AppHub.exe` + `AppHub.manifest.json` (version, SHA-256 of the exe, minimum Windows build) + `AppHub.manifest.sig`.
@@ -566,7 +582,7 @@ no timed restarts (Restart now only); no holding while busy; self-update manual 
 
 ## C9. Tests and gates
 
-- Footprint gate on every build: exe < 1 MB, launcher window < 60 ms, private RAM < 5 MB (launcher), < 15 MB (Maintenance page with lists), GDI handle count flat after 100 open/close cycles.
+- Footprint gate on every build: exe < 1.25 MB (raised from 1 MB on 2026-12-09 for the Performance page, ADR 0013), launcher window < 60 ms, private RAM < 5 MB (launcher), < 15 MB (Maintenance page with lists; Performance page too), GDI handle count flat after 100 open/close cycles.
 - Unit tests: wt argument building, winget table parser (captured real outputs incl. Thai/odd names, "> 3.22" versions, second table, error lines), Unity GUID lookup, cache round trip, engine ordering/locks, per-step due check, settings parsing.
 - Integration (dry run): every step on this PC, compared with the old script's dry run before cutover.
 - Security tests: link-safe delete suite (junction swap race, hard links, redirected root), elevated env rebuild with poisoned TEMP/PATH, `--admin-action` with bad arguments.

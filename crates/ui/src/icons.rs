@@ -34,6 +34,7 @@ pub enum Icon {
     OpenInNew = 0xE89E,
     Add = 0xE145,
     Update = 0xE923,
+    MonitorHeart = 0xEAA2,
 }
 
 impl Icon {

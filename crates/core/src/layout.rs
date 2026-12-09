@@ -45,6 +45,11 @@ pub fn run_dir() -> PathBuf {
     data_dir().join("run")
 }
 
+/// CPU temperature written by the elevated sensors helper (ADR 0013): admins write, users read.
+pub fn sensors_file() -> PathBuf {
+    run_dir().join("sensors")
+}
+
 /// Private admin temp folder (admins only).
 pub fn admin_temp_dir() -> PathBuf {
     data_dir().join("temp")

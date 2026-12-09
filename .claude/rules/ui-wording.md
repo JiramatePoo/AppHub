@@ -37,6 +37,7 @@ itself shows for the same thing. Note the source in the reply. Strings already o
 | Test run (no changes) | Dry run |
 | Install or repair | Install / repair |
 | required (Windows updates that can't be hidden) | mandatory |
+| Performance, Utilization, In use, Dedicated GPU memory, Read / Write speed (Task Manager) | Usage page, Load, Used RAM, VRAM |
 
 Last verified: 2026-12-07 (sources: learn.microsoft.com/windows/apps/design/style/writing-style,
 learn.microsoft.com/windows/win32/uxguide/mess-error)

@@ -79,6 +79,51 @@ pub fn admin_running(name: &str) -> bool {
     }
 }
 
+/// An auto-reset event inside the admin-bounded private namespace: elevated App Hub processes signal each other with
+/// it (the sensors helper's lease renewal, ADR 0013); normal-rights programs can neither create nor open it.
+#[derive(Debug)]
+pub struct AdminEvent(HANDLE);
+
+// SAFETY: an event handle may be used from any thread.
+unsafe impl Send for AdminEvent {}
+
+impl Drop for AdminEvent {
+    fn drop(&mut self) {
+        // SAFETY: owned handle.
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+impl AdminEvent {
+    /// Creates or opens `AppHub\<name>`. Fails when not elevated.
+    pub fn open(name: &str) -> Result<AdminEvent> {
+        use windows_sys::Win32::System::Threading::CreateEventW;
+        admin_namespace()?;
+        let n = wz(&format!("AppHub\\{name}"));
+        // SAFETY: NUL-terminated name in the private namespace (kept open for the process lifetime); auto-reset,
+        // not signalled.
+        let h = unsafe { CreateEventW(null(), 0, 0, n.as_ptr()) };
+        if h.is_null() {
+            return Err(WinError::last());
+        }
+        Ok(AdminEvent(h))
+    }
+
+    pub fn set(&self) {
+        use windows_sys::Win32::System::Threading::SetEvent;
+        // SAFETY: valid event handle.
+        unsafe { SetEvent(self.0) };
+    }
+
+    /// Waits up to `ms`; true when the event was signalled (and is reset again).
+    pub fn wait(&self, ms: u32) -> bool {
+        use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
+        // SAFETY: valid event handle.
+        unsafe { WaitForSingleObject(self.0, ms) == WAIT_OBJECT_0 }
+    }
+}
+
 fn finish(h: HANDLE) -> Result<Claim> {
     if h.is_null() {
         return Err(WinError::last());

@@ -2,15 +2,17 @@ param(
     [Parameter(Mandatory)] [string]$Exe,
     [Parameter(Mandatory)] [string]$OutDir,
     [string]$Tag = "",
-    [int]$Pages = 5,
+    [int]$Pages = 6,
     # Page left selected at the end (the user window remembers its last page).
     [int]$RestorePage = 0,
     # Debug builds read APPHUB_TEST_LOOK=light|dark|hc, APPHUB_TEST_ACCENT=RRGGBB, APPHUB_TEST_MOTION=off,
     # APPHUB_TEST_DPI=144, APPHUB_FRAME_STATS=<file>.
     [hashtable]$EnvVars = @{},
-    # Nav rail geometry in dp (first item centre, item pitch): expanded rail, 5 items at 920 x 600.
+    # Nav rail geometry in dp (first item centre, item pitch): expanded rail, 6 items at 920 x 600.
     [int]$NavTop = 40,
-    [int]$NavStep = 52
+    [int]$NavStep = 52,
+    # Wait after each page click before the capture (Performance needs ~2500 for its rate counters).
+    [int]$WaitMs = 900
 )
 # Captures every nav page of the user window with PrintWindow (PW_RENDERFULLCONTENT), never CopyFromScreen (that would
 # capture whatever window is in front). Clicks are posted messages, so the real mouse is not moved.
@@ -49,7 +51,7 @@ try {
         [void][Shot.W]::PostMessageW($h, 0x0202, [IntPtr]0, $l)
     }
     for ($i = 0; $i -lt $Pages; $i++) {
-        Click-Nav $i; Start-Sleep -Milliseconds 900
+        Click-Nav $i; Start-Sleep -Milliseconds $WaitMs
         Save-Shot ("p{0}{1}" -f $i, $Tag)
     }
     Click-Nav $RestorePage; Start-Sleep -Milliseconds 400

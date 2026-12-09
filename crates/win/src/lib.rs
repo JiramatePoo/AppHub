@@ -4,16 +4,20 @@
 //! (`user_*`), and every path handed to another process is absolute and quoted by the caller.
 
 pub mod child;
+pub mod cpu;
 pub mod dialog;
 pub mod env;
 pub mod events;
 pub mod files;
+pub mod gpu;
 pub mod hash;
 pub mod http;
 pub mod instance;
 pub mod net;
 pub mod package;
 pub mod paths;
+pub mod pawnio;
+pub mod pdh;
 pub mod power;
 pub mod process;
 pub mod random;
@@ -22,6 +26,7 @@ pub mod safe_delete;
 pub mod secure_dir;
 pub mod shortcut;
 pub mod spawn;
+pub mod storage;
 pub mod system;
 pub mod tasks;
 pub mod token;

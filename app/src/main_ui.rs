@@ -5,6 +5,7 @@ use apphub_apps::AppsPage;
 use apphub_core::layout;
 use apphub_core::settings::{self, Settings};
 use apphub_launcher::{Launcher, Outcome};
+use apphub_performance::PerformancePage;
 use apphub_selfupdate::UpdatePage;
 use apphub_ui::{App, BannerKind, Ctx, Node, Waker};
 use apphub_updates::UpdatesPage;
@@ -12,13 +13,21 @@ use apphub_win::{dialog, process, token};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Pages (owner 2026-12-07: Home, Startup apps and Disk space removed).
-const NAV: [&str; 5] = ["Claude Code", "Maintenance", "Updates", "Apps", "Settings"];
+/// Pages (owner 2026-12-07: Home, Startup apps and Disk space removed; 2026-12-09: Performance added).
+const NAV: [&str; 6] = [
+    "Claude Code",
+    "Maintenance",
+    "Updates",
+    "Apps",
+    "Performance",
+    "Settings",
+];
 const PAGE_CLAUDE: usize = 0;
 const PAGE_MAINT: usize = 1;
 const PAGE_UPDATES: usize = 2;
 const PAGE_APPS: usize = 3;
-const PAGE_SETTINGS: usize = 4;
+const PAGE_PERF: usize = 4;
+const PAGE_SETTINGS: usize = 5;
 const ACT_REPAIR: u32 = 2;
 const ACT_ADD_ROOT: u32 = 3;
 const ACT_REMOVE_ROOT: u32 = 100; // + root index
@@ -40,6 +49,8 @@ pub struct MainUi {
     updates_started: bool,
     apps: AppsPage,
     apps_started: bool,
+    /// Samples only while its page is shown.
+    perf: PerformancePage,
     update: UpdatePage,
     /// Settings sub-page (one of the TAB_ ids).
     settings_tab: u32,
@@ -78,6 +89,7 @@ impl MainUi {
             updates_started: false,
             apps: AppsPage::new(),
             apps_started: false,
+            perf: PerformancePage::new(),
             update: UpdatePage::new(),
             settings_tab: TAB_GENERAL,
             restart,
@@ -127,6 +139,10 @@ impl MainUi {
         {
             self.apps.start(w);
             self.apps_started = true;
+        }
+        match self.waker {
+            Some(w) if self.selected == PAGE_PERF => self.perf.start(w),
+            _ => self.perf.stop(),
         }
     }
 
@@ -243,6 +259,7 @@ impl App for MainUi {
             Icon::Build,
             Icon::SystemUpdate,
             Icon::Apps,
+            Icon::MonitorHeart,
             Icon::Settings,
         ]
         .get(index)
@@ -283,6 +300,7 @@ impl App for MainUi {
         self.launcher.wake();
         self.updates.wake();
         self.apps.wake();
+        self.perf.wake();
         self.update.wake();
         self.maint.wake();
         if let Some(seen) = self.signin_watch {
@@ -309,6 +327,7 @@ impl App for MainUi {
             PAGE_MAINT => v.extend(self.maint.nodes()),
             PAGE_UPDATES => v.extend(self.updates.nodes()),
             PAGE_APPS => v.extend(self.apps.nodes()),
+            PAGE_PERF => v.extend(self.perf.nodes()),
             PAGE_CLAUDE => {
                 if self.elevated {
                     v.push(Node::Banner(
@@ -345,6 +364,15 @@ impl MainUi {
             return;
         }
         if self.selected == PAGE_APPS && self.apps.action(id, ctx) {
+            return;
+        }
+        if self.selected == PAGE_PERF && self.perf.wants_pawnio(id) {
+            // The Apps queue installs it (winget, the installer's own Windows prompt); the user starts the queue there.
+            self.apps.queue_install("PawnIO", apphub_performance::PAWNIO_ID);
+            self.selected = PAGE_APPS;
+            self.settings.last_page = Some(NAV[PAGE_APPS].to_string());
+            self.save();
+            self.ensure_updates();
             return;
         }
         if self.selected == PAGE_SETTINGS {

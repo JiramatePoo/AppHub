@@ -95,6 +95,7 @@ No motion when `SPI_GETCLIENTAREAANIMATION` is off or in a Remote Desktop sessio
 | List row (Item, StepRow) | min 48 (density -2 for a desktop window), padding 16 x 10; buttons needing more than half the row go on their own line at its bottom; consecutive rows form a group: 2 dp gaps, outer corners 16, inner 4; container surfaceContainer; a row with empty text is just its buttons |
 | Banner | tonal card, corner 16, icon 24 + bodyMedium |
 | Text field | outlined, corner 4, 1 dp outline, 2 dp primary when focused (fades on effects fast), bodyLarge; optional filled button right after it on the same row, same height (Search) |
+| Meter (`Node::Meter`, Performance) | list-row container and grouping; labelLarge title left, value (e.g. "23%") right, bodyMedium onSurfaceVariant detail under them, flat determinate progress (no wave, no frame clock) |
 | Progress | value glides on a spring 1.0 / 50 (Compose ProgressAnimationSpec); 4 dp track + 4 dp gap + 4 dp stop dot; wavy (amplitude 3, wavelength 40) while running without a percentage |
 | Tiles | plate corner 23 % of the icon, state layers, ≤ 2 dp spring lift on hover |
 | Sort (`Node::Sort`) | "Sort by: <choice> ▾" row button (tonal, small) right-aligned above a list, with the list's other row buttons (Refresh) to its left on the same line; opens the menu under it, current choice checked (primary). Lists sort only their display order: row buttons keep the item's index |

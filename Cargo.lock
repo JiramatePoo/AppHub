@@ -11,6 +11,7 @@ dependencies = [
  "apphub-engine",
  "apphub-launcher",
  "apphub-maintenance",
+ "apphub-performance",
  "apphub-selfupdate",
  "apphub-ui",
  "apphub-updates",
@@ -67,6 +68,15 @@ dependencies = [
  "apphub-ui",
  "apphub-win",
  "apphub-winget",
+]
+
+[[package]]
+name = "apphub-performance"
+version = "0.1.0"
+dependencies = [
+ "apphub-core",
+ "apphub-ui",
+ "apphub-win",
 ]
 
 [[package]]

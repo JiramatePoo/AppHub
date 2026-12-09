@@ -25,6 +25,7 @@ apphub-maintenance = { path = "modules/maintenance" }
 apphub-updates = { path = "modules/updates" }
 apphub-apps = { path = "modules/apps" }
 apphub-selfupdate = { path = "modules/selfupdate" }
+apphub-performance = { path = "modules/performance" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

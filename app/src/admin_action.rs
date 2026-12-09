@@ -75,6 +75,10 @@ pub fn run(req: Request, elevated: bool) -> i32 {
         log::warn(&format!("refused --admin {token}: process is not elevated"));
         return 65;
     }
+    // The sensors lease is renewed every 20 s: no answer file, no log lines per renewal (ADR 0013).
+    if req.action == Action::Sensors {
+        return apphub_performance::sensors::run();
+    }
     clean_old_results();
     log::info(&format!("admin: action {token}"));
     write_result(req.id, &Outcome::Running);
@@ -97,6 +101,7 @@ pub fn run(req: Request, elevated: bool) -> i32 {
         // Startup apps left App Hub (2026-12-07); the token stays parseable for old windows.
         Action::Startup { .. } => Err("Startup apps are no longer part of App Hub".into()),
         Action::SelfUpdate(tag) => self_update(&tag),
+        Action::Sensors => Ok(String::new()), // handled above
     };
     match &r {
         Ok(t) => log::info(&format!("admin: done: {t}")),

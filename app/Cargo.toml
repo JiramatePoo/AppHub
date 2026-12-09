@@ -17,6 +17,7 @@ apphub-engine.workspace = true
 apphub-selfupdate.workspace = true
 apphub-launcher.workspace = true
 apphub-maintenance.workspace = true
+apphub-performance.workspace = true
 apphub-updates.workspace = true
 apphub-ui.workspace = true
 apphub-win.workspace = true
