@@ -237,7 +237,8 @@ References like (C5.2) point to Part C.
   Same day (owner): page moved to second place (after Claude Code); temperature shown after the usage ("23% · 52 °C");
   Memory row named after the modules (SMBIOS part number + brand) with type, running speed and slots; dedicated GPUs
   listed first.
-  Verified after installing PawnIO: Tctl 57-63 °C, CCD 1/2 40-55 / 36-45 °C on the 9950X.
+  Verified after installing PawnIO: Tctl 57-63 °C, CCD 1/2 40-55 / 36-45 °C on the 9950X. RAM: launcher start
+  4.0-4.1 MB (unchanged), Performance 8.4-8.6 MB flat over 60 s, ~7.9 MB after leaving it (pdh.dll stays loaded).
 
 Not in this session (later, if wanted): WinGet Configuration export/apply (C5.4); measured startup impact per entry (C5.5);
 screen reader support (C3.1); Authenticode signing (only if Smart App Control is turned on).
